@@ -22,6 +22,7 @@
 #include "map.h"
 #include "mui.h"
 #include "pipboy.h"
+#include "quest_guidance.h"
 #include "scripts.h"
 #include "settings.h"
 #include "sfall_config.h"
@@ -406,6 +407,7 @@ static int elevatorSelectLevelMobile(int elevator, Map* mapPtr, int* elevationPt
     view.onTravel = [levels](int from, int to) {
         soundPlayFile(gElevatorSoundEffects[levels - 2][std::abs(to - from)]);
     };
+    view.recommendedLevel = questGuidanceGetRecommendedElevatorLevel(elevator);
 
     int level = muiElevatorRun(view);
 

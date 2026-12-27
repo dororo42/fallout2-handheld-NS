@@ -33,6 +33,9 @@
 #include "object.h"
 #include "pipboy.h"
 #include "platform_compat.h"
+// [QUEST_GUIDANCE_HOOK:BEGIN]
+#include "quest_guidance.h"
+// [QUEST_GUIDANCE_HOOK:END]
 #include "quest_tracker.h"
 #include "scripts.h"
 #include "settings.h"
@@ -843,6 +846,9 @@ namespace {
 
         auto handleTogglePin = [&](int questKey) {
             QuestPinToggleResult res = questTrackerTogglePin(questKey);
+            // [QUEST_GUIDANCE_HOOK:BEGIN]
+            questGuidanceInvalidateCache();
+            // [QUEST_GUIDANCE_HOOK:END]
             if (res == QuestPinToggleResult::Pinned) {
                 _gsound_med_butt_press(-1, 0);
                 muiNotify(muiText(1650, "Quest pinned to tracker"), MuiNoticeKind::Log);
@@ -881,6 +887,17 @@ namespace {
                 pinTapped = ui.touchable(pinId, pinBtnRect, &pinPressed);
                 pinFocused = ui.isFocused(pinId);
             }
+            // [QUEST_GUIDANCE_HOOK:BEGIN]
+            bool isPrimaryWaypoint = canTrack && questTrackerIsPrimaryPin(item.questKey);
+            MuiRect activeBtnRect = {};
+            bool activePressed = false;
+            bool activeTapped = false;
+            float activeBtnW = ui.dp(tall ? 88.0f : 76.0f);
+            if (canTrack && !isPrimaryWaypoint && cardRect.w > trackBtnW + activeBtnW + ui.dp(130.0f)) {
+                activeBtnRect = { pinBtnRect.x - ui.dp(6.0f) - activeBtnW, pinBtnRect.y, activeBtnW, trackBtnH };
+                activeTapped = ui.touchable(scrollId + ".primary." + std::to_string(i), activeBtnRect, &activePressed);
+            }
+            // [QUEST_GUIDANCE_HOOK:END]
 
             std::string cardId = scrollId + ".card." + std::to_string(i);
             bool cardPressed = false;
@@ -944,6 +961,20 @@ namespace {
                     handleTogglePin(item.questKey);
                 }
             }
+            // [QUEST_GUIDANCE_HOOK:BEGIN]
+            if (activeBtnRect.w > 0.0f) {
+                headerRightLimit = activeBtnRect.x - ui.dp(6.0f);
+                muiFillRoundRect(activeBtnRect, ui.dp(4.0f), activePressed ? theme.buttonPressed : theme.button);
+                muiStrokeRoundRect(activeBtnRect, ui.dp(4.0f), ui.dp(1.0f), pal.warningAccent.withAlpha(185));
+                std::u32string actLabel = ceText(1906, "Set Active");
+                muiDrawTextAligned(actLabel, activeBtnRect.inset(ui.dp(4.0f), 0.0f), muiFitTextSize(actLabel, activeBtnRect.w - ui.dp(8.0f), ui.dp(11.0f), ui.dp(8.5f)), pal.warningAccent, MuiAlign::Center, MuiAlign::Center);
+                if (activeTapped && !scrolling && questTrackerPromotePrimaryPin(item.questKey)) {
+                    questGuidanceInvalidateCache();
+                    _gsound_med_butt_press(-1, 0);
+                    muiNotify(muiText(1907, "Active Waypoint"), MuiNoticeKind::Log);
+                }
+            }
+            // [QUEST_GUIDANCE_HOOK:END]
 
             float curX = headerTextX;
             if (showLocationTag && !item.locationName.empty()) {
@@ -964,7 +995,19 @@ namespace {
                 muiFillRoundRect(tagRect, ui.dp(3.0f), pal.panelBg.withAlpha(220));
                 muiStrokeRoundRect(tagRect, ui.dp(3.0f), ui.dp(1.0f), pal.phosphorPrimary.withAlpha(180));
                 muiDrawTextAligned(curTag, tagRect, muiFitTextSize(curTag, tagW - ui.dp(4.0f), tagSz, ui.dp(8.5f)), pal.phosphorBright, MuiAlign::Center, MuiAlign::Center);
+                curX += tagW + ui.dp(6.0f);
             }
+            // [QUEST_GUIDANCE_HOOK:BEGIN]
+            if (isPrimaryWaypoint && curX + ui.dp(44.0f) < headerRightLimit) {
+                std::u32string wpTag = ceText(1907, "Active Waypoint");
+                float wpSz = ui.dp(10.5f);
+                float wpW = std::min(headerRightLimit - curX, muiTextWidth(wpTag, wpSz) + ui.dp(10.0f));
+                MuiRect wpRect = { curX, headerY + (headerH - ui.dp(18.0f)) * 0.5f, wpW, ui.dp(18.0f) };
+                muiFillRoundRect(wpRect, ui.dp(3.0f), pal.selectedFill);
+                muiStrokeRoundRect(wpRect, ui.dp(3.0f), ui.dp(1.0f), pal.warningAccent);
+                muiDrawTextAligned(wpTag, wpRect, muiFitTextSize(wpTag, wpW - ui.dp(4.0f), wpSz, ui.dp(8.5f)), pal.warningAccent, MuiAlign::Center, MuiAlign::Center);
+            }
+            // [QUEST_GUIDANCE_HOOK:END]
 
             float textY = headerY + headerH + ui.dp(4.0f);
             MuiColor descCol = item.completed ? theme.textDim : theme.text;

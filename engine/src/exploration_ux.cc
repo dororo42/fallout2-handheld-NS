@@ -48,6 +48,9 @@
 #include "proto.h"
 #include "proto_instance.h"
 #include "proto_types.h"
+// [QUEST_GUIDANCE_HOOK:BEGIN]
+#include "quest_guidance.h"
+// [QUEST_GUIDANCE_HOOK:END]
 #include "quest_tracker.h"
 #include "settings.h"
 #include "skill.h"
@@ -2284,6 +2287,10 @@ namespace {
             }
         }
 
+        // [QUEST_GUIDANCE_HOOK:BEGIN]
+        questGuidanceDrawMapOverlay(ui, centerX, centerY, static_cast<float>(cxTile), static_cast<float>(cyTile), pxPerTile, inner.w, inner.h, true);
+        // [QUEST_GUIDANCE_HOOK:END]
+
         // Player pulsing center marker
         muiFillCircle(centerX, centerY, ui.dp(4.8f), muiRgb(0xFFFFFF, 65));
         muiFillCircle(centerX, centerY, ui.dp(2.6f), muiRgb(0xFF5A4A));
@@ -3463,6 +3470,10 @@ void explorationUxCollectRichMapMarkers(
             }
         }
     }
+
+    // [QUEST_GUIDANCE_HOOK:BEGIN]
+    questGuidanceAppendMapMarkers(elevation, outMarkers);
+    // [QUEST_GUIDANCE_HOOK:END]
 }
 
 namespace {

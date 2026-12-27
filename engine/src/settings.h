@@ -478,6 +478,10 @@ struct HandheldSettings {
     bool cheat_infinite_car_fuel = false;
     // Optional custom HTTPS relay endpoint override for one-click feedback.
     std::string feedback_endpoint;
+    // Phase-4 Quest Guidance & Cross-Map Navigation:
+    int quest_overhead_markers = 2; // 0 = Off, 1 = Available & Turn-In, 2 = All (with In-Progress)
+    bool quest_compass_tracker = true;
+    bool quest_auto_track_new = false;
 };
 
 struct MapperSettings {

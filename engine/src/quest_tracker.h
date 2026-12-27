@@ -22,6 +22,8 @@ struct QuestItemView {
     std::string locationName;
     std::string description;
     int gvar = 0;
+    int displayThreshold = 0;
+    int completedThreshold = 0;
     bool completed = false;
     bool pinned = false;
     bool isCurrentCity = false;
@@ -38,6 +40,7 @@ struct QuestTransitionToast {
 struct QuestPollResult {
     bool anyAccepted = false;
     bool anyCompleted = false;
+    int firstNewlyAcceptedKey = -1;
 };
 
 // Pure-logic quest description tuple used to repair stale vanilla Den (1501)
@@ -97,7 +100,10 @@ public:
     void getCounts(int* outActive, int* outCompleted, int* outTotal) const;
 
     QuestPinToggleResult togglePin(int questKey);
+    bool promotePrimaryPin(int questKey);
     bool isPinned(int questKey) const;
+    bool isPrimaryPin(int questKey) const;
+    bool getPrimaryPinnedQuest(QuestItemView* outItem) const;
     bool cityHasPinnedQuest(int worldAreaIdOrLocationMsgId) const;
     bool cityNameHasPinnedQuest(const char* cityName) const;
 
@@ -139,7 +145,10 @@ std::vector<QuestItemView> questTrackerGetItems(QuestFilterTab tab);
 void questTrackerGetCounts(int* outActive, int* outCompleted, int* outTotal);
 
 QuestPinToggleResult questTrackerTogglePin(int questKey);
+bool questTrackerPromotePrimaryPin(int questKey);
 bool questTrackerIsPinned(int questKey);
+bool questTrackerIsPrimaryPin(int questKey);
+bool questTrackerGetPrimaryPinnedQuest(QuestItemView* outItem);
 bool questTrackerCityHasPinnedQuest(int worldAreaIdOrLocationMsgId);
 bool questTrackerCityNameHasPinnedQuest(const char* cityName);
 

@@ -1,8 +1,10 @@
+#include "quest_guidance.h"
 #include "quest_guidance_logic.h"
 
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <limits>
 #include <string>
 #include <unordered_map>
@@ -695,6 +697,40 @@ int main()
         }
         EvaluatorBufferCapacities afterCaps = eval.getBufferCapacities();
         CHECK(beforeCaps == afterCaps);
+    }
+
+    // 5. Read-only LVAR probe zero-side-effect memory-byte invariance (SPEC.md §2 Rule 2).
+    {
+        std::vector<int> lvarMem = { 0x11223344, 0, 5, -7, 0x55AA1234, 42, 99, 0x7FFFFFFF };
+        const std::vector<int> snapshot = lvarMem;
+        int out = 12345;
+
+        // Valid reads within script slice [offset=2, count=4]
+        CHECK(questPeekLvarFromTable(4, 2, 4, lvarMem.data(), static_cast<int>(lvarMem.size()), 0, &out) && out == 5);
+        CHECK(questPeekLvarFromTable(4, 2, 4, lvarMem.data(), static_cast<int>(lvarMem.size()), 1, &out) && out == -7);
+        CHECK(questPeekLvarFromTable(4, 2, 4, lvarMem.data(), static_cast<int>(lvarMem.size()), 3, &out) && out == 42);
+
+        // Reject uninitialized offset == -1, zero count, system script (type == 0), invalid type (< 0)
+        out = 777;
+        CHECK(!questPeekLvarFromTable(4, -1, 4, lvarMem.data(), static_cast<int>(lvarMem.size()), 0, &out) && out == 0);
+        out = 777;
+        CHECK(!questPeekLvarFromTable(4, 2, 0, lvarMem.data(), static_cast<int>(lvarMem.size()), 0, &out) && out == 0);
+        out = 777;
+        CHECK(!questPeekLvarFromTable(0, 2, 4, lvarMem.data(), static_cast<int>(lvarMem.size()), 0, &out) && out == 0);
+        out = 777;
+        CHECK(!questPeekLvarFromTable(-1, 2, 4, lvarMem.data(), static_cast<int>(lvarMem.size()), 0, &out) && out == 0);
+
+        // Reject negative index, index >= localVarsCount, index beyond mapLocalVarsLength, null buffer, overflow
+        CHECK(!questPeekLvarFromTable(4, 2, 4, lvarMem.data(), static_cast<int>(lvarMem.size()), -1, &out) && out == 0);
+        CHECK(!questPeekLvarFromTable(4, 2, 4, lvarMem.data(), static_cast<int>(lvarMem.size()), 4, &out) && out == 0);
+        CHECK(!questPeekLvarFromTable(4, 6, 4, lvarMem.data(), static_cast<int>(lvarMem.size()), 2, &out) && out == 0);
+        CHECK(!questPeekLvarFromTable(4, 2, 4, nullptr, static_cast<int>(lvarMem.size()), 0, &out) && out == 0);
+        CHECK(!questPeekLvarFromTable(4, 2, 4, lvarMem.data(), 0, 0, &out) && out == 0);
+        CHECK(!questPeekLvarFromTable(4, std::numeric_limits<int>::max() - 1, 10, lvarMem.data(), static_cast<int>(lvarMem.size()), 5, &out) && out == 0);
+
+        // Byte-for-byte invariant: zero mutation of gMapLocalVars memory and length.
+        CHECK(lvarMem.size() == snapshot.size());
+        CHECK(std::memcmp(lvarMem.data(), snapshot.data(), lvarMem.size() * sizeof(int)) == 0);
     }
 
     std::printf("quest_guidance_test: ok\n");

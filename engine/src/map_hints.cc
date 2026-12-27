@@ -24,6 +24,9 @@
 #include "mui_skin.h"
 #include "object.h"
 #include "player_commands.h"
+// [QUEST_GUIDANCE_HOOK:BEGIN]
+#include "quest_guidance.h"
+// [QUEST_GUIDANCE_HOOK:END]
 #include "settings.h"
 #include "svga.h"
 #include "tactical_view.h"
@@ -503,6 +506,9 @@ namespace {
 
         combatTacticsDrawOverlay(ui);
         explorationUxDrawOverlay(ui);
+        // [QUEST_GUIDANCE_HOOK:BEGIN]
+        questGuidanceDrawWorldOverlay(ui);
+        // [QUEST_GUIDANCE_HOOK:END]
 
         // Non-critter targets (e.g. breakable doors): show hit chance capsule above target.
         if (gAttackTarget != nullptr && FrmId(gAttackTarget).objectType() != OBJ_TYPE_CRITTER) {

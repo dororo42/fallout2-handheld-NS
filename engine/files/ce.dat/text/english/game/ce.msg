@@ -980,3 +980,19 @@
 {1892}{}{Direct Relay}
 {1893}{}{No email app needed}
 {1894}{}{Hex opcodes preserved}
+{1900}{}{Quest Overhead Markers}
+{1901}{}{Off}
+{1902}{}{Available & Turn-In}
+{1903}{}{All (with In-Progress)}
+{1904}{}{Quest Waypoint & Compass}
+{1905}{}{Auto-Track New Quest}
+{1906}{}{Set Active}
+{1907}{}{Active Waypoint}
+{1908}{}{Exit Area -> %s}
+{1909}{}{Go to: %s}
+{1910}{}{Elevator -> Level %d}
+{1911}{}{Entered Quest Search Area}
+{1912}{}{Location Unknown - Investigate Clues}
+{1913}{}{%d targets remaining}
+{1914}{}{Path Locked - Check Prerequisites}
+{1915}{}{Quest Guidance}

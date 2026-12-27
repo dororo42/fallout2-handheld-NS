@@ -38,6 +38,9 @@
 #include "object.h"
 #include "platform_compat.h"
 #include "preferences.h"
+// [QUEST_GUIDANCE_HOOK:BEGIN]
+#include "quest_guidance.h"
+// [QUEST_GUIDANCE_HOOK:END]
 #include "settings.h"
 #include "sfall_ext.h"
 #include "svga.h"
@@ -292,6 +295,11 @@ namespace {
         bool worldmapSpeedCtrl;
         bool loadoutPresetsEnabled;
         bool lanSaveTransfer;
+        // [QUEST_GUIDANCE_HOOK:BEGIN]
+        int questOverheadMarkers;
+        bool questCompassTracker;
+        bool questAutoTrackNew;
+        // [QUEST_GUIDANCE_HOOK:END]
     };
 
     Values currentValues()
@@ -370,6 +378,11 @@ namespace {
         values.worldmapSpeedCtrl = settings.handheld.worldmap_speed_ctrl;
         values.loadoutPresetsEnabled = settings.handheld.loadout_presets_enabled;
         values.lanSaveTransfer = settings.handheld.lan_save_transfer;
+        // [QUEST_GUIDANCE_HOOK:BEGIN]
+        values.questOverheadMarkers = std::clamp(settings.handheld.quest_overhead_markers, 0, 2);
+        values.questCompassTracker = settings.handheld.quest_compass_tracker;
+        values.questAutoTrackNew = settings.handheld.quest_auto_track_new;
+        // [QUEST_GUIDANCE_HOOK:END]
         return values;
     }
 
@@ -453,6 +466,11 @@ namespace {
         values.worldmapSpeedCtrl = hh.worldmap_speed_ctrl;
         values.loadoutPresetsEnabled = hh.loadout_presets_enabled;
         values.lanSaveTransfer = hh.lan_save_transfer;
+        // [QUEST_GUIDANCE_HOOK:BEGIN]
+        values.questOverheadMarkers = std::clamp(hh.quest_overhead_markers, 0, 2);
+        values.questCompassTracker = hh.quest_compass_tracker;
+        values.questAutoTrackNew = hh.quest_auto_track_new;
+        // [QUEST_GUIDANCE_HOOK:END]
         return values;
     }
 
@@ -500,6 +518,12 @@ namespace {
         settings.handheld.worldmap_speed_ctrl = values.worldmapSpeedCtrl;
         settings.handheld.loadout_presets_enabled = values.loadoutPresetsEnabled;
         settings.handheld.lan_save_transfer = values.lanSaveTransfer;
+        // [QUEST_GUIDANCE_HOOK:BEGIN]
+        settings.handheld.quest_overhead_markers = std::clamp(values.questOverheadMarkers, 0, 2);
+        settings.handheld.quest_compass_tracker = values.questCompassTracker;
+        settings.handheld.quest_auto_track_new = values.questAutoTrackNew;
+        questGuidanceInvalidateCache();
+        // [QUEST_GUIDANCE_HOOK:END]
     }
 
     void applyHandheldRowSetting(int textId, const Values& values)
@@ -563,6 +587,11 @@ namespace {
         applied.worldmapSpeedCtrl = edited.worldmapSpeedCtrl;
         applied.loadoutPresetsEnabled = edited.loadoutPresetsEnabled;
         applied.lanSaveTransfer = edited.lanSaveTransfer;
+        // [QUEST_GUIDANCE_HOOK:BEGIN]
+        applied.questOverheadMarkers = edited.questOverheadMarkers;
+        applied.questCompassTracker = edited.questCompassTracker;
+        applied.questAutoTrackNew = edited.questAutoTrackNew;
+        // [QUEST_GUIDANCE_HOOK:END]
     }
 
     void applyHudPresetValues(Values& values, int preset)
@@ -1350,6 +1379,19 @@ namespace {
             rows.push_back(row);
         }
         toggle(Section::HandheldDisplay, 1535, "Rich Map Markers (Loot / Obj / NPC)", Origin::Port, &Values::automapRichMarkers);
+        // [QUEST_GUIDANCE_HOOK:BEGIN]
+        {
+            Row row { Section::HandheldDisplay, RowKind::Choice, 1900, "Quest Overhead Markers", Origin::Port };
+            row.options = { 1901, 1902, 1903 };
+            row.optionsFromCe = true;
+            row.optionFallbacks = { "Off", "Available & Turn-In", "All (with In-Progress)" };
+            row.get = [](const Values& values) { return static_cast<float>(std::clamp(values.questOverheadMarkers, 0, 2)); };
+            row.set = [](Values& values, float value) { values.questOverheadMarkers = static_cast<int>(value); };
+            rows.push_back(row);
+        }
+        toggle(Section::HandheldDisplay, 1904, "Quest Waypoint & Compass", Origin::Port, &Values::questCompassTracker);
+        toggle(Section::HandheldDisplay, 1905, "Auto-Track New Quest", Origin::Port, &Values::questAutoTrackNew);
+        // [QUEST_GUIDANCE_HOOK:END]
         toggle(Section::HandheldDisplay, 1534, "Smart Idle Power Saver (30 FPS)", Origin::Port, &Values::idlePowerSaver);
 
         // Handheld Tab 3: Combat & Exploration Assist
@@ -3176,6 +3218,11 @@ namespace {
             edited.hudMinimap = def.hudMinimap;
             edited.hudMinimapSize = def.hudMinimapSize;
             edited.automapRichMarkers = def.automapRichMarkers;
+            // [QUEST_GUIDANCE_HOOK:BEGIN]
+            edited.questOverheadMarkers = def.questOverheadMarkers;
+            edited.questCompassTracker = def.questCompassTracker;
+            edited.questAutoTrackNew = def.questAutoTrackNew;
+            // [QUEST_GUIDANCE_HOOK:END]
             edited.idlePowerSaver = def.idlePowerSaver;
             settings.touch.hud_scale = edited.interfaceSize;
             settings.touch.game_text_scale = edited.gameTextSize;
