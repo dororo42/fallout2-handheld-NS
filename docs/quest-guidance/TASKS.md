@@ -14,7 +14,7 @@
 - [x] **`T1-A`** — Wave 1A：离线地图拓扑构建器 `tools/build_quest_guidance_db.py`、`00_script_portals.ini` 与 `map_portals.dat`（168/168 解析 0 错、204 剧情节点 100% 可达） (`9aa4ee1` · 168/168 maps 0 err, 528 edges, 183/183 HF162D & 143/143 Vanilla reachable 0 islands, 157-quest draft mined, --verify-bundled PASS)
 - [x] **`T1-B`** — Wave 1B：无依赖 C++ 核心 `quest_guidance_logic.{h,cc}` + `quest_guidance_test.cc` + Tier 1 内存 Benchmark（`quest_guidance_benchmark.cc` + `quest_guidance_scenarios.ini`，B2/B3/B4 全绿） (`7609b81` · 28/28 ctest ASan+UBSan, B1 12/12, B2 57121 pairs 0 unreachable / 0.0206ms / 0-alloc, B3 14/14, B4 2000 fuzz 0 inv)
 - [x] **`T2-A`** — Wave 2A：C++ 引擎绑定 `quest_guidance.{h,cc}`、只读 `LVAR` 探针、`objectId` 缓存、`elevator` 高亮、5 处薄挂钩与 `ce.msg` `1900..1949`（`ASan+UBSan` `ce_unit_tests` 全绿） (`a34df51` · fallout2-ce + 28/28 ctest ASan+UBSan PASS, 0 scriptGetLocalVar, 0 cross-frame Object*, 5 thin hooks marked, ce.msg 1900..1915 3-lang parity & 0 missing glyphs)
-- [ ] **`T2-B`** — Wave 2B：前五章 48 任务精校分片 `01_ch1_5_early.ini`（Tier 1 B1 `48/48` 100%、`IQ=2` 0 假叹号、Tier 3 `--verify-bundled` PASS）
+- [x] **`T2-B`** — Wave 2B：前五章 48 任务精校分片 `01_ch1_5_early.ini`（Tier 1 B1 `48/48` 100%、`IQ=2` 0 假叹号、Tier 3 `--verify-bundled` PASS） (`11688cc` · 48/48 Ch.1-5 quests [42 Vanilla+6 RPU], B1 48/48, IQ=2 0/40, B2 7887 queries 0 unreachable / 0.0098ms, B3 11/11 PASS, B4 2000 fuzz 0 inv, --verify-bundled PASS)
 - [ ] **`T3-A`** — Wave 3（硬卡点 Gate 1）：独立 Code Review + Tier 2 真实引擎无头内存注入 Benchmark `handheld_quest_guidance_bench`（真 `LVAR` 0 字节变、0 UAF、16:9 & `4:3` 碰撞==0、`SAVE.DAT` 0 污染）
 - [ ] **`T4-A`** — Wave 4A：中西部区域 26 任务分片 `02_mid_west.ini`（蜥蜴城/破碎丘/瑞丁/15 & 13 号避难所，Tier 1 + Tier 3 PASS）
 - [ ] **`T4-B`** — Wave 4B：新里诺 & NCR 30 任务分片 `03_reno_ncr.ini`（四大家族互斥与游骑兵/奴隶主互斥，Tier 1 + Tier 3 PASS）
