@@ -19,7 +19,7 @@
 - [x] **`T4-A`** — Wave 4A：中西部区域 26 任务分片 `02_mid_west.ini`（蜥蜴城/破碎丘/瑞丁/15 & 13 号避难所，Tier 1 + Tier 3 PASS） (`1b564c2` · 26/26 Gecko/BH/Redding/V15+V13 [22 Vanilla+4 RPU], B1 26/26, IQ=2 0/20, B2 6214 queries 0 unreachable / 0.0117ms, B4 2000 fuzz 0 inv)
 - [x] **`T4-B`** — Wave 4B：新里诺 & NCR 30 任务分片 `03_reno_ncr.ini`（四大家族互斥与游骑兵/奴隶主互斥，Tier 1 + Tier 3 PASS） (`3996862` · 30/30 New Reno+NCR [27 Vanilla+3 RPU], B1 30/30, IQ=2 0/23, B2 6931 queries 0 unreachable / 0.0085ms, B4 2000 fuzz 0 inv)
 - [x] **`T4-C`** — Wave 4C：三番市 & 那瓦罗 27 任务分片 `04_sf_navarro.ini`（位掩码 32/64、油轮/潜艇与 4 电梯，Tier 1 + Tier 3 PASS） (`08be0fd` · 27/27 SF+Navarro [20 Vanilla+7 RPU], B1 27/27, IQ=2 0/18, B2 3346 queries 0 unreachable / 0.0114ms, B3 5/5 SF Elron 32/64 PASS, B4 2000 fuzz 0 inv)
-- [ ] **`T4-D`** — Wave 4D：RPU 扩展区 26 任务分片 `05_rpu_expansions.ini`（修道院/暗影部落/EPA，全标 `rpu_only=1`，Tier 1 + Tier 3 PASS）
+- [x] **`T4-D`** — Wave 4D：RPU 扩展区 26 任务分片 `05_rpu_expansions.ini`（修道院/暗影部落/EPA，全标 `rpu_only=1`，Tier 1 + Tier 3 PASS） (`5524509` · 26/26 Abbey/Tribe/EPA [26/26 rpu_only=1], B1 26/26, IQ=2 0/18, B2 4780 queries 0 unreachable / 0.0095ms, B4 2000 fuzz 0 inv / Vanilla 0 OOB)
 - [ ] **`T5-A`** — Wave 5：全量 157 任务合并编译、`tools/verify_release.py` 门禁集成、全套 `M1..M10` Benchmark Scorecard 100% PASS
 - [ ] **`T6-MERGE`** — Wave 6（待 Track A 合入 `main` 后）：`rebase main`、5 处薄挂钩融入新版复古 UI 与统一发版准备
 
