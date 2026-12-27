@@ -1,8 +1,27 @@
 # 四期「魔兽 + 老滚 5 式任务追踪与跨图导航」多 Agent 执行编排任务单（TASKS）
 
 > **工作目录**：`../fallout2-handheld-quest`（分支 `feat/quest-guidance`，与主仓 `feat/retro-ui-redesign` 物理隔离）
-> **上游必读**：[PARALLEL_TRACKS_CONTRACT.md](../PARALLEL_TRACKS_CONTRACT.md) · [SPEC.md](SPEC.md) · [RESEARCH.md](RESEARCH.md)
-> **使用说明**：每张任务卡均为**独立可派发的原子 Agent Brief**。派发 Agent 时，要求其先读完本卡与上述 3 份文档的对应章节，**严格遵守允许改动白名单与禁区清单**，并跑通卡内规定的全部验收命令后再交付。
+> **上游必读**：[PARALLEL_TRACKS_CONTRACT.md](../PARALLEL_TRACKS_CONTRACT.md) · [SPEC.md](SPEC.md) · [BENCHMARK.md](BENCHMARK.md) · [RESEARCH.md](RESEARCH.md) · [START_PROMPT.md](START_PROMPT.md)
+> **使用说明**：每张任务卡均为**独立可派发的原子 Agent Brief**。派发 Agent 时，要求其先读完本卡与上述文档的对应章节，**严格遵守允许改动白名单与禁区清单**，跑通卡内规定的全部 Benchmark 与验收命令后，**立即在下方「实时进度总板」将该项标记为 `[x]` 并附上提交哈希与 Benchmark 摘要**。
+
+---
+
+## 实时进度总板（完成一项标记一项）
+
+> **更新规则**：仅当任务卡的全部验收命令与对应 `BENCHMARK.md` 指标（M1~M10）通过、且改动已提交至 `feat/quest-guidance` 后，才可将 `- [ ]` 改为 `- [x]`，并在行尾注明 `(<short-sha> · <关键指标>)`。
+
+- [x] **`Wave 0`** — 双轨契约（`main` `4e604f1`）、独立 Worktree、正式规格 `SPEC.md` / `BENCHMARK.md` / `TASKS.md` / `START_PROMPT.md` 落盘
+- [ ] **`T1-A`** — Wave 1A：离线地图拓扑构建器 `tools/build_quest_guidance_db.py`、`00_script_portals.ini` 与 `map_portals.dat`（168/168 解析 0 错、204 剧情节点 100% 可达）
+- [ ] **`T1-B`** — Wave 1B：无依赖 C++ 核心 `quest_guidance_logic.{h,cc}` + `quest_guidance_test.cc` + Tier 1 内存 Benchmark（`quest_guidance_benchmark.cc` + `quest_guidance_scenarios.ini`，B2/B3/B4 全绿）
+- [ ] **`T2-A`** — Wave 2A：C++ 引擎绑定 `quest_guidance.{h,cc}`、只读 `LVAR` 探针、`objectId` 缓存、`elevator` 高亮、5 处薄挂钩与 `ce.msg` `1900..1949`（`ASan+UBSan` `ce_unit_tests` 全绿）
+- [ ] **`T2-B`** — Wave 2B：前五章 48 任务精校分片 `01_ch1_5_early.ini`（Tier 1 B1 `48/48` 100%、`IQ=2` 0 假叹号、Tier 3 `--verify-bundled` PASS）
+- [ ] **`T3-A`** — Wave 3（硬卡点 Gate 1）：独立 Code Review + Tier 2 真实引擎无头内存注入 Benchmark `handheld_quest_guidance_bench`（真 `LVAR` 0 字节变、0 UAF、16:9 & `4:3` 碰撞==0、`SAVE.DAT` 0 污染）
+- [ ] **`T4-A`** — Wave 4A：中西部区域 26 任务分片 `02_mid_west.ini`（蜥蜴城/破碎丘/瑞丁/15 & 13 号避难所，Tier 1 + Tier 3 PASS）
+- [ ] **`T4-B`** — Wave 4B：新里诺 & NCR 30 任务分片 `03_reno_ncr.ini`（四大家族互斥与游骑兵/奴隶主互斥，Tier 1 + Tier 3 PASS）
+- [ ] **`T4-C`** — Wave 4C：三番市 & 那瓦罗 27 任务分片 `04_sf_navarro.ini`（位掩码 32/64、油轮/潜艇与 4 电梯，Tier 1 + Tier 3 PASS）
+- [ ] **`T4-D`** — Wave 4D：RPU 扩展区 26 任务分片 `05_rpu_expansions.ini`（修道院/暗影部落/EPA，全标 `rpu_only=1`，Tier 1 + Tier 3 PASS）
+- [ ] **`T5-A`** — Wave 5：全量 157 任务合并编译、`tools/verify_release.py` 门禁集成、全套 `M1..M10` Benchmark Scorecard 100% PASS
+- [ ] **`T6-MERGE`** — Wave 6（待 Track A 合入 `main` 后）：`rebase main`、5 处薄挂钩融入新版复古 UI 与统一发版准备
 
 ---
 
@@ -46,28 +65,30 @@
 
 ---
 
-### 任务卡 `T1-B`：C++ 纯逻辑内核与 ASan/UBSan 单元测试（TDD）
+### 任务卡 `T1-B`：C++ 纯逻辑内核 + Tier 1 纯内存 Benchmark 套件（TDD）
 
-- **Agent 角色**：`C++ Core Logic Engineer`
-- **前置阅读**：`docs/PARALLEL_TRACKS_CONTRACT.md`、`docs/quest-guidance/SPEC.md`（第二、三、四、五节）、`engine/src/quest_tracker.{h,cc}`
+- **Agent 角色**：`C++ Core Logic & Benchmark Engineer`
+- **前置阅读**：`docs/PARALLEL_TRACKS_CONTRACT.md`、`docs/quest-guidance/SPEC.md`（第二、三、四、五节）、`docs/quest-guidance/BENCHMARK.md`（第二节 Tier 1）、`engine/src/quest_tracker.{h,cc}`
 - **允许写入文件白名单**：
   - `engine/src/quest_guidance_logic.h`（新建）
   - `engine/src/quest_guidance_logic.cc`（新建）
   - `engine/tests/quest_guidance_test.cc`（新建）
-  - `engine/CMakeLists.txt`（仅追加 `quest_guidance_logic.cc` 与 `quest_guidance_test` 测试目标）
+  - `engine/tests/quest_guidance_benchmark.cc`（新建：Tier 1 内存 Benchmark 主程序，实现 B1/B2/B3/B4 与 JSON/Scorecard 输出）
+  - `engine/tests/quest_guidance_scenarios.ini`（新建：10 张首批声明式黄金场景卡）
+  - `engine/CMakeLists.txt`（仅追加 `quest_guidance_logic.cc`、`quest_guidance_test` 与 `quest_guidance_benchmark` 测试目标）
 - **严禁触碰**：所有 `mui_*.cc`、`touch_hud.*`、`hud_layout.*`、`exploration_ux.*`、`settings.*`、`ce.msg`、`VERSION`
 - **核心交付要求**：
-  1. `quest_guidance_logic.{h,cc}` **零 SDL / 零引擎全局依赖**（纯 C++17 STL），支持独立编译进单元测试；
+  1. `quest_guidance_logic.{h,cc}` **零 SDL / 零引擎全局依赖**（纯 C++17 STL），支持独立编译进单元测试与 Benchmark；
   2. **条件表达式编译与求值器**：完整支持 `()`、`!`、`&`、`|`，比较运算 `==/!=/<=/>=/</>`，原语 `gvar`/`mvar`/`lvar`/`stat`/`skill`/`item`/`perk`/`level`/`karma`/`time_hour`/`area_known`/`map_is`/`elev_is` 以及位掩码 `gvar_bit`/`gvar_nbit`/`mvar_bit`/`mvar_nbit`/`lvar_bit`/`lvar_nbit`（支持十进制与 `0x` 十六进制）；预编译为扁平 `ExprNode` 池，求值热路径零堆分配；
   3. **`map_portals.dat` 与 `quest_guidance.ini` 解析器**：容错处理空行/注释/CRLF，完整解析 `rpu_only`、多阶段 `stage1..stageN`、`failed_cond`、`town_enemy_gvar`、`hostile_lvar`、`mode (exact|multi_target|radius)`；
   4. **`MapGraph` BFS 多跳路由器**：支持同图同层直达、跨子图/跨楼层最短路（锁定条件边附加高权值 `+100` 且返回 `portalBlocked` 标志）、跨城回退最近 `WorldmapExit` 或脚本脱困边、输出 `elevatorId`/`elevatorLevel`、按 `QuestGuidanceProfile` 自动过滤 `rpu_only` 边；
   5. **任务状态机与单 NPC 多任务聚合器**：实现 5 态求值（Completed / Failed / Active-Stage / Available / Hidden）及严格优先级聚合（`TrackedTurnInGold` > `TurnInGoldQuestion` > `AvailableAmberExclaim` > `TrackedTargetDiamond` > `InProgressSilverQuestion`）；
-  6. **单元测试 `quest_guidance_test.cc`**：覆盖上述全部核心算法 + 边界/恶意畸形表达式输入 + `Fo2Vanilla` 过滤 `rpu_only` + `Unsupported` 熔断。
+  6. **Tier 1 内存 Benchmark（`quest_guidance_benchmark.cc` + `quest_guidance_scenarios.ini`）**：完整实现 `BENCHMARK.md` 第二节定义的 B1（全量任务 6 状态回放）、B2（全对全拓扑矩阵 + 单次 BFS `< 0.05 ms` + 稳态 0 堆分配断言）、B3（声明式场景卡驱动 + 10 张黄金卡）、B4（2,000 轮固定种子 Fuzz 5 条全局不变量）及 `--min-quests` / `--json-out` 参数。
 - **验收命令（WSL2 Linux `ASan+UBSan` 必须全绿）**：
   ```bash
   cd engine
-  cmake --build out/build/linux-asan --target quest_guidance_test ce_unit_tests -j
-  ctest --test-dir out/build/linux-asan -R quest_guidance_test --output-on-failure
+  cmake --build out/build/linux-asan --target quest_guidance_test quest_guidance_benchmark ce_unit_tests -j
+  ctest --test-dir out/build/linux-asan -R "quest_guidance_test|quest_guidance_benchmark" --output-on-failure
   ctest --test-dir out/build/linux-asan --output-on-failure
   ```
 
@@ -129,30 +150,25 @@
      - 收集交付类任务补齐 `item(PID)>=K` 触发动态亮金 `?`；
      - 调查类任务（如鬼农场尸体线索、丹恩城教堂侦查）配置反剧透 `radius` 模式；
      - 多阶段共享 GVAR 任务链（如 `GVAR 101/371/454/529/631/693`）阶段边界衔接严密无重叠；
-  3. 跑通 `build_quest_guidance_db.py --build` 与 `--verify-bundled` 零警告通过。
+  3. 跑通 `build_quest_guidance_db.py --build`、`--verify-bundled` 零警告通过，并通过 **Tier 1 内存 Benchmark（`--min-quests 48`）** B1 `48/48` (100%)、M2 `0` 假叹号与 B3 黄金场景卡全绿。
 
 ---
 
 ## Wave 3（硬卡点 Gate 1 — 独立审查与 MVP 实景验收）
 
-### 任务卡 `T3-A`：独立 Code Review + WSLg/Android MVP 全链路验收
+### 任务卡 `T3-A`：独立 Code Review + Tier 2 真实引擎无头内存注入 Benchmark
 
 - **Agent 角色**：`Independent QA & Code Reviewer`（**必须由未参与 Wave 1–2 编码的全新 Agent 担任**）
 - **依赖**：`T2-A` 与 `T2-B` 均已完成
 - **允许写入文件白名单**：
-  - `engine/src/dev_autotest.cc`（新增独立剧本 `handheld_quest_guidance_mvp`）
+  - `engine/src/dev_autotest.cc`（新增 Tier 2 无头内存注入剧本 `handheld_quest_guidance_bench`）
   - 审查发现的缺陷清单直接回传修复（如轻微 bug 可在复核轮修复）
-- **核心审查与验收清单（全部通过才能放行 Wave 4）**：
-  1. **契约合规审计**：执行 `git diff --stat main..HEAD`，核实**未触碰任何 Track A 独占文件**、5 个共享文件内全部带有 `// [QUEST_GUIDANCE_HOOK]` 边界标记、`ce.msg` ID 全部位于 `1900..1949`、`VERSION`/`CHANGELOG.md` 未被改动；
-  2. **内存与只读红线审计**：确认零 `scriptGetLocalVar()` 调用、零跨帧裸 `Object*` 缓存、渲染期零堆分配；
-  3. **WSLg `ASan+UBSan` 实景剧本 `handheld_quest_guidance_mvp`**：
-     - 弱智角色（`STAT_IQ=2`）在克拉马斯/丹恩城验证常规高智力任务 **0 假叹号**；
-     - 接取收集任务并动态给予物品，验证委托人头顶即时由银 `?` 切为亮金 `?`；
-     - 追踪“营救斯迈利”验证多跳接力（城内西出口 → 大地图毒洞 → 毒洞梯子 → 地下室目标 + 电梯面板目标楼层标亮）；
-     - 进入战斗验证全部 `!`/`?`/罗盘瞬间隐藏；攻击/杀死发包人验证当帧清标；
-     - 验证 `Fo2Vanilla` 模拟配置跳过 `rpu_only=1`、`Unsupported` 模拟配置完全静默；
-     - 验证保存的 `SAVE.DAT` 二进制零扩展污染；
-  4. **Android 模拟器多比例视觉验收**：构建 ARM64/模拟器包在 `16:9` 与 `4:3 (640×480)` 实测截图，目视确认 18dp 头顶标清晰、浮动台词避让生效、边缘罗盘与小地图零重叠、三套主题（Classic/Industrial/Pip-Boy CRT）配色协调。
+- **核心审查与验收清单（对照 `BENCHMARK.md` 第三、四节，全部通过才能放行 Wave 4）**：
+  1. **契约合规审计（M10）**：执行 `git diff --stat main..HEAD`，核实**未触碰任何 Track A 独占文件**、5 个共享文件内全部带有 `// [QUEST_GUIDANCE_HOOK]` 边界标记、`ce.msg` ID 全部位于 `1900..1949`、`VERSION`/`CHANGELOG.md` 未被改动；
+  2. **内存与只读红线审计（M6/M7）**：确认零 `scriptGetLocalVar()` 调用、零跨帧裸 `Object*` 缓存、渲染期零堆分配；
+  3. **Tier 2 真实引擎无头内存注入 Benchmark（`handheld_quest_guidance_bench`，WSLg `ASan+UBSan`）**：
+     - 完整落实 `BENCHMARK.md` 第三节 5 大自动阶段：真 `gMapLocalVars` 字节级 `memcmp == 0`、真地图活体实体 100% 绑定、`IQ=2` 零假叹号、收集物品动态变金 `?`、毒洞多跳电梯接力与推荐层标亮、进战隐藏、`destroy_object` 0 UAF、`SAVE.DAT` 0 污染；
+     - `1920×1080` 与 `640×480` 双分辨率下代码强断言边缘罗盘与 `touchHudGetElementRect()` 交集面积 `== 0`，并自动落盘关键验收截图至临时目录供快速目视复核。
 
 ---
 
@@ -172,6 +188,7 @@
 ```powershell
 python tools/build_quest_guidance_db.py --game-dir "<HF 1.6.2D 游戏目录>" --build --only-fragment "<对应分片>"
 ```
+同时在 WSL2 中对合并后的分片运行 `quest_guidance_benchmark` 确认新增任务 B1 通过率 `100%`、M2 `0` 假叹号。
 
 ---
 
@@ -188,7 +205,7 @@ python tools/build_quest_guidance_db.py --game-dir "<HF 1.6.2D 游戏目录>" --
 - **核心交付要求**：
   1. 执行全量 `build_quest_guidance_db.py --build`，断言 `157/157` 条 `quests.txt` 任务全覆盖、所有 `map_id`/`city_id`/`script_index`/`gvar`/`tile` 有效、全任务所有阶段从城市入口 BFS 达标（**0 孤岛**）；
   2. 在 `tools/verify_release.py` 增加离线门禁：校验 APK 内 `assets/ce.dat/quests/{map_portals.dat,quest_guidance.ini}` 完整非空、格式合法、`ce.msg` 零缺字与 `1900..1949` 三语对齐；
-  3. 跑通全套 WSL2 `ASan+UBSan` `ce_unit_tests`、`script_serialization_test.py`、Gradle `:app:testDebugUnitTest` 与 `verify_release.py`。
+  3. 跑通全套 WSL2 `ASan+UBSan` `ce_unit_tests` + **Tier 1 Benchmark（`--min-quests 157`，B1 `157/157` 100%、B2/B3/B4 全绿）** + **Tier 2 WSLg 内存注入 Benchmark（`handheld_quest_guidance_bench`）** + `script_serialization_test.py` + Gradle `:app:testDebugUnitTest` + `verify_release.py`，并输出完整 `M1..M10` Benchmark Scorecard 汇总表。
 
 ---
 

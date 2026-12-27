@@ -301,16 +301,13 @@ void questGuidanceDrawMapOverlay(MuiContext& ui, float centerX, float centerY, f
 
 ---
 
-## 六、测试与防翻车验收门禁
+## 六、自动化内存 Benchmark 与量化验收门禁
 
-1. **C++ 纯逻辑单元测试（`engine/tests/quest_guidance_test.cc`，WSL2 `ASan+UBSan`）**：
-   - 条件表达式编译器/求值器：覆盖 `gvar_bit`/`gvar_nbit`、`&`/`|`/`!`/括号、`stat(4)>=4`、`item(PID)>=K`、未初始化 `lvar` 零副作用默认 0；
-   - `MapGraph` 多跳 BFS：覆盖同图换层（`dest_map == 0`）、3 跳跨图+电梯返回 `elevatorId`/`elevatorLevel`、条件锁定边高权绕行与阻断报告、跨城回退最近 `WorldmapExit`、无出口图沿脚本边脱困；
-   - 单 NPC 多任务优先级聚合（金 `?` > 琥珀 `!` > `◆` > 银 `?`）与 `failed_cond` / `town_enemy_gvar` 屏蔽；
-   - 双 Profile 熔断测试（`Fo2Hf162dRpu` 加载全部、`Fo2Vanilla` 自动跳过 `rpu_only=1`、`Unsupported` 全面静默）。
-2. **离线构建与发布门禁（`tools/verify_release.py`）**：
-   - `map_portals.dat` 与 `quest_guidance.ini` 存在且语法无错；
-   - 所有任务 `map_id`/`city_id`/`script_index`/`gvar`/`tile` 在界且全阶段 0 断路孤岛；
-   - `ce.msg` `1900..1949` 三语对齐、Big5 零 `0x7D` 尾字节冲突、`MiSans-Medium.ttf` 零缺字。
-3. **WSLg `dev_autotest` & Android 模拟器实景验收**：
-   - 新增剧本 `handheld_quest_guidance_mvp`：验证 `智力=2` 弱智号零假叹号、捡齐物品即时变金 `?`、毒洞梯子+电梯接力与电梯面板高亮、进战自动隐藏、存档 `SAVE.DAT` 零污染、以及 `16:9` / `4:3 640×480` 零重叠截图。
+本系统的完整测试与量化验收规范见权威文档 **[BENCHMARK.md](BENCHMARK.md)**（涵盖 **Tier 1 纯内存全量 Benchmark**、**Tier 2 真实引擎 WSLg 无头内存注入 Benchmark**、**Tier 3 离线静态门禁** 以及 **`M1..M10` 十项量化评分卡**），实现**零手动逐个跑图测试**：
+
+1. **Tier 1 纯内存全量 Benchmark（`engine/tests/quest_guidance_benchmark.cc` + `engine/tests/quest_guidance_scenarios.ini`，`< 1 秒`）**：
+   - 加载真实 `map_portals.dat` 与 `quest_guidance.ini`，自动执行 B1（157 任务全生命周期 + `IQ=2` 防假叹号 + 敌对/死亡/失败态 + 物品动态变金 `?`）、B2（~50,000 全对全跨图路由矩阵 + `< 0.05 ms` BFS + 稳态 0 堆分配）、B3（10+ 声明式黄金场景卡含原版跳过 RPU 与非 FO2 熔断）及 B4（2,000 轮随机 Fuzz 不变量测试）。
+2. **Tier 2 真实引擎无头内存注入 Benchmark（`dev_autotest.cc` `handheld_quest_guidance_bench`，WSLg `ASan+UBSan`，`~15 秒`）**：
+   - 直接内存瞬移与状态注入，自动校验真实 `gMapLocalVars` 0 字节副作用、真实 `.map` 活体实体 100% 绑定、销毁目标 0 UAF、`SAVE.DAT` 0 污染，以及 `1920×1080` 与 `640×480` 下边缘罗盘与 HUD 矩形交集面积 `== 0`，并自动落盘关键截图。
+3. **Tier 3 离线构建与发布门禁（`tools/build_quest_guidance_db.py --verify-bundled` + `tools/verify_release.py`）**：
+   - 全量校验 `map_id`/`city_id`/`script_index`/`pid`/`gvar`/`tile` 合法性、原版子集兼容性、全任务阶段 BFS 0 孤岛，以及 `ce.msg` `1900..1949` 三语对齐、0 Big5 `0x7D` 冲突与 `MiSans-Medium.ttf` 0 缺字。
