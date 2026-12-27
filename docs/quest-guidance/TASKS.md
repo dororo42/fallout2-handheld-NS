@@ -12,7 +12,7 @@
 
 - [x] **`Wave 0`** — 双轨契约（`main` `4e604f1`）、独立 Worktree、正式规格 `SPEC.md` / `BENCHMARK.md` / `TASKS.md` / `START_PROMPT.md` 落盘
 - [ ] **`T1-A`** — Wave 1A：离线地图拓扑构建器 `tools/build_quest_guidance_db.py`、`00_script_portals.ini` 与 `map_portals.dat`（168/168 解析 0 错、204 剧情节点 100% 可达）
-- [ ] **`T1-B`** — Wave 1B：无依赖 C++ 核心 `quest_guidance_logic.{h,cc}` + `quest_guidance_test.cc` + Tier 1 内存 Benchmark（`quest_guidance_benchmark.cc` + `quest_guidance_scenarios.ini`，B2/B3/B4 全绿）
+- [x] **`T1-B`** — Wave 1B：无依赖 C++ 核心 `quest_guidance_logic.{h,cc}` + `quest_guidance_test.cc` + Tier 1 内存 Benchmark（`quest_guidance_benchmark.cc` + `quest_guidance_scenarios.ini`，B2/B3/B4 全绿） (`7609b81` · 28/28 ctest ASan+UBSan, B1 12/12, B2 57121 pairs 0 unreachable / 0.0206ms / 0-alloc, B3 14/14, B4 2000 fuzz 0 inv)
 - [ ] **`T2-A`** — Wave 2A：C++ 引擎绑定 `quest_guidance.{h,cc}`、只读 `LVAR` 探针、`objectId` 缓存、`elevator` 高亮、5 处薄挂钩与 `ce.msg` `1900..1949`（`ASan+UBSan` `ce_unit_tests` 全绿）
 - [ ] **`T2-B`** — Wave 2B：前五章 48 任务精校分片 `01_ch1_5_early.ini`（Tier 1 B1 `48/48` 100%、`IQ=2` 0 假叹号、Tier 3 `--verify-bundled` PASS）
 - [ ] **`T3-A`** — Wave 3（硬卡点 Gate 1）：独立 Code Review + Tier 2 真实引擎无头内存注入 Benchmark `handheld_quest_guidance_bench`（真 `LVAR` 0 字节变、0 UAF、16:9 & `4:3` 碰撞==0、`SAVE.DAT` 0 污染）
