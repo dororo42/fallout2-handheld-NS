@@ -144,9 +144,10 @@ namespace {
             return obj->id;
         }
         if (obj->sid > 0) {
-            return -(100000 + (obj->sid & 0x00FFFFFF));
+            // Preserve script type bits (24..27) so critter/item/scenery SIDs never collide.
+            return -(100000 + (obj->sid & 0x0FFFFFFF));
         }
-        return -(2000000 + std::max(0, obj->tile));
+        return -(0x20000000 + std::max(0, obj->tile));
     }
 
     int resolveObjectScriptIndexReadOnly(Object* obj)
@@ -1037,6 +1038,9 @@ void questGuidanceUpdateFrame(bool forceImmediate)
         || compassEnabled != gLastCompassEnabled;
 
     if (!stateChanged && static_cast<uint32_t>(now - gLastEvalMs) < kEvalThrottleMs) {
+        if (settings.handheld.hud_minimap && !gHasCachedMinimapRect) {
+            gHasCachedMinimapRect = muiGetWidgetRect("minimap.open_automap", &gCachedMinimapNormRect);
+        }
         return;
     }
 

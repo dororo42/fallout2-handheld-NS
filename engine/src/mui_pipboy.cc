@@ -995,7 +995,9 @@ namespace {
                 muiFillRoundRect(tagRect, ui.dp(3.0f), pal.panelBg.withAlpha(220));
                 muiStrokeRoundRect(tagRect, ui.dp(3.0f), ui.dp(1.0f), pal.phosphorPrimary.withAlpha(180));
                 muiDrawTextAligned(curTag, tagRect, muiFitTextSize(curTag, tagW - ui.dp(4.0f), tagSz, ui.dp(8.5f)), pal.phosphorBright, MuiAlign::Center, MuiAlign::Center);
+                // [QUEST_GUIDANCE_HOOK:BEGIN]
                 curX += tagW + ui.dp(6.0f);
+                // [QUEST_GUIDANCE_HOOK:END]
             }
             // [QUEST_GUIDANCE_HOOK:BEGIN]
             if (isPrimaryWaypoint && curX + ui.dp(44.0f) < headerRightLimit) {

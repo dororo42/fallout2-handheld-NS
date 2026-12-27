@@ -64,6 +64,7 @@ namespace {
         bool travelling = false;
         unsigned int travelStart = 0;
         unsigned int arrived = 0;
+        std::vector<SDL_FPoint> recommendedDiamond_;
 
         void choose(int level);
         float gaugePosition(unsigned int now);
@@ -73,6 +74,7 @@ namespace {
         : view(view)
     {
         modal = true;
+        recommendedDiamond_.reserve(4);
     }
 
     void ElevatorScreen::back()
@@ -242,14 +244,13 @@ namespace {
                 float dSize = ui.dp(6.5f);
                 float dx = std::min(target.right() - dSize - ui.dp(2.0f), button.right() + dSize + ui.dp(6.0f));
                 float dy = button.centerY();
-                std::vector<SDL_FPoint> diamond = {
-                    { dx, dy - dSize },
-                    { dx + dSize, dy },
-                    { dx, dy + dSize },
-                    { dx - dSize, dy },
-                };
-                muiFillConvex(diamond, amber);
-                muiDrawPolyline(diamond, ui.dp(1.2f), pal.crtShadow, true);
+                recommendedDiamond_.clear();
+                recommendedDiamond_.push_back({ dx, dy - dSize });
+                recommendedDiamond_.push_back({ dx + dSize, dy });
+                recommendedDiamond_.push_back({ dx, dy + dSize });
+                recommendedDiamond_.push_back({ dx - dSize, dy });
+                muiFillConvex(recommendedDiamond_, amber);
+                muiDrawPolyline(recommendedDiamond_, ui.dp(1.2f), pal.crtShadow, true);
             }
         }
     }
