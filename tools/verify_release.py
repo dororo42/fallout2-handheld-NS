@@ -418,6 +418,158 @@ def read_project_version(root_dir: Path) -> str:
     return ver
 
 
+def check_quest_guidance_assets(
+    root_dir: Path,
+    apk_path: Path | None = None,
+    min_quests: int = 157,
+) -> None:
+    """Offline gate for Phase-4 Quest Guidance bundled assets, ce.msg 1900..1949, and APK packaging."""
+    ce_dat_dir = root_dir / "engine" / "files" / "ce.dat"
+    quests_dir = ce_dat_dir / "quests"
+    portals_path = quests_dir / "map_portals.dat"
+    quests_path = quests_dir / "quest_guidance.ini"
+
+    for p in (portals_path, quests_path):
+        if not p.is_file() or p.stat().st_size == 0:
+            raise AssertionError(f"Missing or empty bundled quest guidance asset: {p}")
+
+    portals_txt = portals_path.read_text(encoding="ascii")
+    if not portals_txt.splitlines() or portals_txt.splitlines()[0].strip() != "# MapPortals v1":
+        raise AssertionError(f"Invalid header in {portals_path}: expected '# MapPortals v1'")
+
+    quests_txt = quests_path.read_text(encoding="ascii")
+    if not quests_txt.splitlines() or quests_txt.splitlines()[0].strip() != "; QuestGuidance v1":
+        raise AssertionError(f"Invalid header in {quests_path}: expected '; QuestGuidance v1'")
+
+    quest_sections = [
+        ln.strip()
+        for ln in quests_txt.splitlines()
+        if ln.strip().startswith("[Quest.") and ln.strip().endswith("]")
+    ]
+    if len(quest_sections) < min_quests:
+        raise AssertionError(
+            f"Bundled {quests_path.name} has {len(quest_sections)} quest(s), expected >= {min_quests}"
+        )
+
+    builder_script = root_dir / "tools" / "build_quest_guidance_db.py"
+    if not builder_script.is_file():
+        raise AssertionError(f"Missing quest guidance validator script: {builder_script}")
+    proc = subprocess.run(
+        [sys.executable, "-B", str(builder_script), "--verify-bundled"],
+        cwd=str(root_dir),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise AssertionError(
+            f"build_quest_guidance_db.py --verify-bundled failed ({proc.returncode}):\n"
+            f"{proc.stdout}\n{proc.stderr}"
+        )
+
+    def _verify_qg_ce_msg(
+        msg_bytes_by_lang: Dict[str, bytes],
+        font_bytes: bytes,
+        origin_label: str,
+    ) -> int:
+        supported_cps = parse_ttf_cmap(font_bytes)
+        lang_encodings = {
+            "english": "cp1252",
+            "chinese": "gb18030",
+            "cht": "cp950",
+        }
+        qg_entries: Dict[str, Dict[int, str]] = {}
+        for lang, enc in lang_encodings.items():
+            parsed = parse_msg_entries(msg_bytes_by_lang[lang], enc, label=f"{origin_label}:{lang}/ce.msg")
+            qg_entries[lang] = {mid: txt for mid, txt in parsed.items() if 1900 <= mid <= 1949}
+
+        eng_ids = set(qg_entries["english"])
+        chs_ids = set(qg_entries["chinese"])
+        cht_ids = set(qg_entries["cht"])
+        if not eng_ids:
+            raise AssertionError(f"{origin_label}: no Quest Guidance ce.msg IDs found in 1900..1949")
+        if eng_ids != chs_ids or eng_ids != cht_ids:
+            raise AssertionError(
+                f"{origin_label}: ce.msg 1900..1949 3-language ID mismatch: "
+                f"eng={sorted(eng_ids)}, chs={sorted(chs_ids)}, cht={sorted(cht_ids)}"
+            )
+
+        big5_7d_conflicts: List[Tuple[int, str]] = []
+        for mid, txt in sorted(qg_entries["cht"].items()):
+            for ch in txt:
+                encoded = ch.encode("cp950", errors="strict")
+                if len(encoded) == 2 and encoded[1] == 0x7D:
+                    big5_7d_conflicts.append((mid, ch))
+        if big5_7d_conflicts:
+            raise AssertionError(
+                f"{origin_label}: Big5 0x7D ('}}') trailing-byte conflict in cht ce.msg 1900..1949: "
+                f"{big5_7d_conflicts[:10]}"
+            )
+
+        missing_glyphs: List[Tuple[str, int, str]] = []
+        for lang in ("english", "chinese", "cht"):
+            for mid, txt in sorted(qg_entries[lang].items()):
+                for ch in txt:
+                    cp = ord(ch)
+                    if cp >= 0x20 and cp not in supported_cps:
+                        missing_glyphs.append((lang, mid, ch))
+        if missing_glyphs:
+            raise AssertionError(
+                f"{origin_label}: missing MiSans-Medium.ttf glyphs in ce.msg 1900..1949: {missing_glyphs[:10]}"
+            )
+        return len(eng_ids)
+
+    src_font = ce_dat_dir / "fonts" / "cjk" / "MiSans-Medium.ttf"
+    if not src_font.is_file():
+        raise AssertionError(f"Missing bundled font: {src_font}")
+    src_msg_bytes: Dict[str, bytes] = {}
+    for lang in ("english", "chinese", "cht"):
+        p = ce_dat_dir / "text" / lang / "game" / "ce.msg"
+        if not p.is_file():
+            raise AssertionError(f"Missing bundled ce.msg: {p}")
+        src_msg_bytes[lang] = p.read_bytes()
+    qg_msg_count = _verify_qg_ce_msg(src_msg_bytes, src_font.read_bytes(), "ce.dat")
+
+    apk_note = ""
+    if apk_path is not None and apk_path.is_file():
+        with zipfile.ZipFile(apk_path, "r") as zf:
+            names = set(zf.namelist())
+            for rel in ("assets/ce.dat/quests/map_portals.dat", "assets/ce.dat/quests/quest_guidance.ini"):
+                if rel not in names:
+                    raise AssertionError(f"APK missing Quest Guidance asset: {rel}")
+                if zf.getinfo(rel).file_size == 0:
+                    raise AssertionError(f"APK contains 0-byte Quest Guidance asset: {rel}")
+            apk_portals = zf.read("assets/ce.dat/quests/map_portals.dat").decode("ascii")
+            if not apk_portals.splitlines() or apk_portals.splitlines()[0].strip() != "# MapPortals v1":
+                raise AssertionError("APK assets/ce.dat/quests/map_portals.dat has invalid header")
+            apk_quests = zf.read("assets/ce.dat/quests/quest_guidance.ini").decode("ascii")
+            if not apk_quests.splitlines() or apk_quests.splitlines()[0].strip() != "; QuestGuidance v1":
+                raise AssertionError("APK assets/ce.dat/quests/quest_guidance.ini has invalid header")
+            apk_q_count = sum(
+                1
+                for ln in apk_quests.splitlines()
+                if ln.strip().startswith("[Quest.") and ln.strip().endswith("]")
+            )
+            if apk_q_count < min_quests:
+                raise AssertionError(
+                    f"APK quest_guidance.ini has {apk_q_count} quest(s), expected >= {min_quests}"
+                )
+            apk_msg_bytes = {
+                lang: zf.read(f"assets/ce.dat/text/{lang}/game/ce.msg")
+                for lang in ("english", "chinese", "cht")
+            }
+            apk_font_bytes = zf.read("assets/ce.dat/fonts/cjk/MiSans-Medium.ttf")
+            _verify_qg_ce_msg(apk_msg_bytes, apk_font_bytes, f"APK({apk_path.name})")
+            apk_note = f", APK quests/ assets verified ({apk_q_count} quests)"
+
+    print(
+        f"[PASS] Quest Guidance assets verified: map_portals.dat ({portals_path.stat().st_size:,} B) & "
+        f"quest_guidance.ini ({len(quest_sections)} quests, --verify-bundled PASS), "
+        f"ce.msg 1900..1949 ({qg_msg_count} aligned 3-lang IDs, 0 Big5 0x7D conflicts, 0 missing MiSans glyphs)"
+        f"{apk_note}"
+    )
+
+
 def main() -> int:
     root_dir = Path(__file__).resolve().parents[1]
     app_version = read_project_version(root_dir)
@@ -472,7 +624,16 @@ def main() -> int:
         action="store_true",
         help="Skip verifying that libfallout2-ce.so embeds the current git HEAD short hash",
     )
+    parser.add_argument(
+        "--check-quest-guidance",
+        action="store_true",
+        help="Run offline Quest Guidance asset & ce.msg 1900..1949 verification only (no APK required)",
+    )
     args = parser.parse_args()
+
+    if args.check_quest_guidance:
+        check_quest_guidance_assets(root_dir, apk_path=args.apk if args.apk.is_file() else None)
+        return 0
 
     if not args.apk.is_file():
         print(f"[FAIL] Missing APK: {args.apk}", file=sys.stderr)
@@ -787,6 +948,7 @@ def main() -> int:
         f"[PASS] Physical overlay verified: {len(expected_inis)} GBK INIs + "
         f"handheld_guide.txt ({len(overlay_chapters)} chapters, synced with ce.dat) in {overlay_dir}"
     )
+    check_quest_guidance_assets(root_dir, apk_path=args.apk)
     print(f"[PASS] Release APK size: {args.apk.stat().st_size:,} bytes ({args.apk.stat().st_size / (1024 * 1024):.2f} MiB)")
     return 0
 
