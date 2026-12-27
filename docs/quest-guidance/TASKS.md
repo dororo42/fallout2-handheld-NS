@@ -20,7 +20,7 @@
 - [x] **`T4-B`** — Wave 4B：新里诺 & NCR 30 任务分片 `03_reno_ncr.ini`（四大家族互斥与游骑兵/奴隶主互斥，Tier 1 + Tier 3 PASS） (`3996862` · 30/30 New Reno+NCR [27 Vanilla+3 RPU], B1 30/30, IQ=2 0/23, B2 6931 queries 0 unreachable / 0.0085ms, B4 2000 fuzz 0 inv)
 - [x] **`T4-C`** — Wave 4C：三番市 & 那瓦罗 27 任务分片 `04_sf_navarro.ini`（位掩码 32/64、油轮/潜艇与 4 电梯，Tier 1 + Tier 3 PASS） (`08be0fd` · 27/27 SF+Navarro [20 Vanilla+7 RPU], B1 27/27, IQ=2 0/18, B2 3346 queries 0 unreachable / 0.0114ms, B3 5/5 SF Elron 32/64 PASS, B4 2000 fuzz 0 inv)
 - [x] **`T4-D`** — Wave 4D：RPU 扩展区 26 任务分片 `05_rpu_expansions.ini`（修道院/暗影部落/EPA，全标 `rpu_only=1`，Tier 1 + Tier 3 PASS） (`5524509` · 26/26 Abbey/Tribe/EPA [26/26 rpu_only=1], B1 26/26, IQ=2 0/18, B2 4780 queries 0 unreachable / 0.0095ms, B4 2000 fuzz 0 inv / Vanilla 0 OOB)
-- [ ] **`T5-A`** — Wave 5：全量 157 任务合并编译、`tools/verify_release.py` 门禁集成、全套 `M1..M10` Benchmark Scorecard 100% PASS
+- [x] **`T5-A`** — Wave 5：全量 157 任务合并编译、`tools/verify_release.py` 门禁集成、全套 `M1..M10` Benchmark Scorecard 100% PASS (`28338f9` · 157/157 quests [111 Vanilla+46 RPU] 0 err/0 warn, 28/28 ctest ASan+UBSan, Tier1 M1 157/157 / M2 0 / M3 23422q 0 unreach maxHops 7 / M4 B3 14/14 0 skip & B4 2000 fuzz 0 inv / M5 0 OOB / M7 0.008246ms 0-alloc, Tier2 16:9 & 4:3 PASS [LVAR 0B, 0 UAF, HUD overlap=0.00, SAVE.DAT 0 pollution], script_serialization + Gradle testDebugUnitTest + verify_release --check-quest-guidance PASS, M10 0 Track-A)
 - [ ] **`T6-MERGE`** — Wave 6（待 Track A 合入 `main` 后）：`rebase main`、5 处薄挂钩融入新版复古 UI 与统一发版准备
 
 ---
