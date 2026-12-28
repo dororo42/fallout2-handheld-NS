@@ -46,6 +46,9 @@
 #include "party_member.h"
 #include "perk.h"
 #include "proto.h"
+// [QUEST_GUIDANCE_HOOK:BEGIN]
+#include "quest_guidance.h"
+// [QUEST_GUIDANCE_HOOK:END]
 #include "quest_tracker.h"
 #include "queue.h"
 #include "random.h"
@@ -978,6 +981,13 @@ void gameDialogEnter(Object* speaker, int mode)
     // can lead to crash depending on the environment (confirmed on Android and
     // MSVC debug builds).
     int sid = speaker->sid;
+    // [QUEST_GUIDANCE_HOOK:BEGIN]
+    struct QuestDialogSessionGuard {
+        int speakerSid;
+        explicit QuestDialogSessionGuard(Object* spk, int s) : speakerSid(s) { questGuidanceOnDialogSessionBegin(spk); }
+        ~QuestDialogSessionGuard() { questGuidanceOnDialogSessionEnd(speakerSid, _gdDialogWentOff); }
+    } questDialogSessionGuard(speaker, sid);
+    // [QUEST_GUIDANCE_HOOK:END]
     if (sid != -1) {
         scriptExecProc(speaker->sid, SCRIPT_PROC_TALK);
     }

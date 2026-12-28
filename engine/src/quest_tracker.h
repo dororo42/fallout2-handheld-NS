@@ -22,6 +22,8 @@ struct QuestItemView {
     std::string locationName;
     std::string description;
     int gvar = 0;
+    int displayThreshold = 0;
+    int completedThreshold = 0;
     bool completed = false;
     bool pinned = false;
     bool isCurrentCity = false;
@@ -33,11 +35,13 @@ struct QuestTransitionToast {
     bool isCompleted = false;
     std::string locationName;
     std::string description;
+    bool isCustom = false;
 };
 
 struct QuestPollResult {
     bool anyAccepted = false;
     bool anyCompleted = false;
+    int firstNewlyAcceptedKey = -1;
 };
 
 // Pure-logic quest description tuple used to repair stale vanilla Den (1501)
@@ -89,15 +93,22 @@ public:
     // auto-unpins completed quests, and queues coalesced at-most-once transition toasts.
     QuestPollResult pollTransitions(const std::vector<QuestDefInput>& defs);
 
-    std::string serializeMetaIni(int playerLevel = -1) const;
+    std::string serializeMetaIni(int playerLevel = -1, const std::string& extraSections = "") const;
     bool deserializeMetaIni(const std::string& iniText);
     static int parsePlayerLevelFromMetaIni(const std::string& iniText);
+
+    const std::string& preservedQuestGuidanceSection() const { return preservedQuestGuidanceSection_; }
+    void setPreservedQuestGuidanceSection(const std::string& sectionText) { preservedQuestGuidanceSection_ = sectionText; }
+    void pushCustomToast(const std::string& text);
 
     std::vector<QuestItemView> getItems(QuestFilterTab tab) const;
     void getCounts(int* outActive, int* outCompleted, int* outTotal) const;
 
     QuestPinToggleResult togglePin(int questKey);
+    bool promotePrimaryPin(int questKey);
     bool isPinned(int questKey) const;
+    bool isPrimaryPin(int questKey) const;
+    bool getPrimaryPinnedQuest(QuestItemView* outItem) const;
     bool cityHasPinnedQuest(int worldAreaIdOrLocationMsgId) const;
     bool cityNameHasPinnedQuest(const char* cityName) const;
 
@@ -119,6 +130,7 @@ private:
     std::unordered_map<int, KnownQuestRecord> knownRecords_;
     std::vector<int> pinnedKeys_;
     std::vector<QuestTransitionToast> toastQueue_;
+    std::string preservedQuestGuidanceSection_;
     uint32_t nextSeq_ = 1;
     bool baselineSynced_ = false;
 };
@@ -134,12 +146,17 @@ bool questTrackerSaveSlotMeta(const std::string& slotDirPath);
 int questTrackerReadSlotPlayerLevel(int slotIndex);
 std::string questTrackerSerializeMetaIni();
 bool questTrackerDeserializeMetaIni(const std::string& iniText);
+const std::string& questTrackerGetLoadedQuestGuidanceMetaIni();
+void questTrackerPushCustomToast(const std::string& text);
 
 std::vector<QuestItemView> questTrackerGetItems(QuestFilterTab tab);
 void questTrackerGetCounts(int* outActive, int* outCompleted, int* outTotal);
 
 QuestPinToggleResult questTrackerTogglePin(int questKey);
+bool questTrackerPromotePrimaryPin(int questKey);
 bool questTrackerIsPinned(int questKey);
+bool questTrackerIsPrimaryPin(int questKey);
+bool questTrackerGetPrimaryPinnedQuest(QuestItemView* outItem);
 bool questTrackerCityHasPinnedQuest(int worldAreaIdOrLocationMsgId);
 bool questTrackerCityNameHasPinnedQuest(const char* cityName);
 

@@ -15,6 +15,7 @@
 #include "game_sound.h"
 #include "input.h"
 #include "kb.h"
+#include "mui_skin.h"
 #include "svga.h"
 
 namespace fallout {
@@ -63,6 +64,7 @@ namespace {
         bool travelling = false;
         unsigned int travelStart = 0;
         unsigned int arrived = 0;
+        std::vector<SDL_FPoint> recommendedDiamond_;
 
         void choose(int level);
         float gaugePosition(unsigned int now);
@@ -72,6 +74,7 @@ namespace {
         : view(view)
     {
         modal = true;
+        recommendedDiamond_.reserve(4);
     }
 
     void ElevatorScreen::back()
@@ -229,6 +232,25 @@ namespace {
             }
             if (pressedButton != nullptr && (pressed || this->target == level)) {
                 muiDrawTexture(pressedButton, button);
+            }
+            if (level == view.recommendedLevel) {
+                const MuiThemePalette& pal = muiSkinPalette();
+                float pulse = muiReduceMotion()
+                    ? 0.5f
+                    : (0.5f + 0.5f * std::sin(static_cast<float>(ui.now) * 0.006f));
+                MuiColor amber = pal.warningAccent;
+                MuiColor glow = pal.focusBracket.withAlpha(static_cast<Uint8>(175 + 80 * pulse));
+                muiStrokeRoundRect(button.inset(-ui.dp(2.0f)), ui.dp(4.0f), ui.dp(2.0f), glow);
+                float dSize = ui.dp(6.5f);
+                float dx = std::min(target.right() - dSize - ui.dp(2.0f), button.right() + dSize + ui.dp(6.0f));
+                float dy = button.centerY();
+                recommendedDiamond_.clear();
+                recommendedDiamond_.push_back({ dx, dy - dSize });
+                recommendedDiamond_.push_back({ dx + dSize, dy });
+                recommendedDiamond_.push_back({ dx, dy + dSize });
+                recommendedDiamond_.push_back({ dx - dSize, dy });
+                muiFillConvex(recommendedDiamond_, amber);
+                muiDrawPolyline(recommendedDiamond_, ui.dp(1.2f), pal.crtShadow, true);
             }
         }
     }

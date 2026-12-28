@@ -58,6 +58,7 @@
 #include "platform_compat.h"
 #include "preferences.h"
 #include "proto.h"
+#include "quest_guidance.h"
 #include "quest_tracker.h"
 #include "queue.h"
 #include "random.h"
@@ -2407,6 +2408,7 @@ static int lsgLoadGameInSlot(int slot)
     gGameLoaded = true;
     gSaveCatalog.loaded(slot);
     questTrackerSyncBaseline(slot);
+    questGuidanceOnGameLoaded();
 
     char title[32];
     snprintf(title, sizeof(title), "loaded slot %d", slot + 1);

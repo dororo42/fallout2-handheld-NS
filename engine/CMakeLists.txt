@@ -394,6 +394,10 @@ set(FALLOUT_ENGINE_SOURCES
     "src/worldmap.h"
     "src/xfile.cc"
     "src/xfile.h"
+    "src/quest_guidance_logic.cc"
+    "src/quest_guidance_logic.h"
+    "src/quest_guidance.cc"
+    "src/quest_guidance.h"
 )
 
 set(FALLOUT_PLATFORM_SOURCES
@@ -1089,6 +1093,17 @@ if(UNIX AND NOT ANDROID AND NOT IOS AND NOT CMAKE_SYSTEM_NAME MATCHES "Emscripte
     target_compile_definitions(handheld_invariants_property_test PRIVATE QUEST_TRACKER_LOGIC_ONLY SFALL_MOD_POLICY_ONLY CHEAT_CONTROLLER_LOGIC_ONLY)
     add_test(NAME handheld_invariants_property_test
         COMMAND handheld_invariants_property_test "${CMAKE_CURRENT_SOURCE_DIR}/files/ce.dat")
+    ce_add_test(quest_guidance_test "src/quest_guidance_logic.cc" "src/quest_guidance.cc")
+    target_compile_definitions(quest_guidance_test PRIVATE QUEST_GUIDANCE_LOGIC_ONLY)
+    add_executable(quest_guidance_benchmark EXCLUDE_FROM_ALL
+        "tests/quest_guidance_benchmark.cc"
+        "src/quest_guidance_logic.cc"
+    )
+    target_include_directories(quest_guidance_benchmark PRIVATE "src")
+    add_test(NAME quest_guidance_benchmark
+        COMMAND quest_guidance_benchmark
+            --self-test
+            --scenarios "${CMAKE_CURRENT_SOURCE_DIR}/tests/quest_guidance_scenarios.ini")
 
     add_executable(mui_retro_ui_test EXCLUDE_FROM_ALL
         "tests/mui_retro_ui_test.cc"
@@ -1131,5 +1146,7 @@ if(UNIX AND NOT ANDROID AND NOT IOS AND NOT CMAKE_SYSTEM_NAME MATCHES "Emscripte
             game_language_test
             p0_regressions_test
             handheld_invariants_property_test
+            quest_guidance_test
+            quest_guidance_benchmark
     )
 endif()

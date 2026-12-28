@@ -73,6 +73,7 @@
 #include "preferences.h"
 #include "proto.h"
 #include "proto_instance.h"
+#include "quest_guidance.h"
 #include "quest_tracker.h"
 #include "queue.h"
 #include "save_storage.h"
@@ -5299,6 +5300,49 @@ static const DevAutotestStep kDevAutotestHandheldProtagonistEditorSteps[] = {
     { DEV_AUTOTEST_ACTION_HANDHELD_VERIFY, 27, 10, 0, 4, "pe_37_finalize_pass" },
 };
 
+// Tier 2 real-engine headless in-memory injection benchmark for Phase-4 / Phase-4B Quest Guidance
+// (docs/quest-guidance/BENCHMARK.md §3 & PROGRESSIVE_UX_SPEC.md). Runs at both 16:9 (1920x1080) and 4:3 (640x480).
+static const DevAutotestStep kDevAutotestHandheldQuestGuidanceBenchSteps[] = {
+    { DEV_AUTOTEST_ACTION_WAIT_MAP_LOADED, 1500, 0, 0, 15, "qg_00_boot" },
+    // Mode 0 (Progressive Explorer, default): Stage 1 fingerprint + gMapLocalVars 0-byte mutation + clean outdoors + roof occlusion
+    { DEV_AUTOTEST_ACTION_HANDHELD_VERIFY, 29, 0, 0, 4, "qg_01_progressive_clean_outdoors" },
+    // Mode 0: Revisit-NPC deepening (0->1), L1 Chinese Field Note from quest_hints_chs.ini, SAVE.DAT purity + handheld_meta.ini reload
+    { DEV_AUTOTEST_ACTION_HANDHELD_VERIFY, 29, 1, 0, 4, "qg_p_revisit_save_reload" },
+    // Mode 0: Open Pip-Boy Quests view showing unlocked L1 Field Note + stepped clue button
+    { DEV_AUTOTEST_ACTION_COMMAND, static_cast<int>(GameCommandType::Pipboy), 0, 0, 20, "qg_02_pipboy_progressive_clues" },
+    { DEV_AUTOTEST_ACTION_BACK, 0, 0, 0, 12, "qg_p_close_pipboy" },
+    // Mode 0: Step to L2 + 3-second Sense Pulse + HUD zero-overlap assertion -> capture -> verify fade-out after > 3000ms
+    { DEV_AUTOTEST_ACTION_HANDHELD_VERIFY, 29, 2, 0, 3, "qg_03_l2_area_circle_and_pulse" },
+    { DEV_AUTOTEST_ACTION_HANDHELD_VERIFY, 29, 3, 0, 2, "qg_p_pulse_fadeout" },
+    // Mode 2 (Classic Guided): Arroyo transition -> 36/36 live .map entity binding + IQ=2->6 + roof occlusion (>=3 indoor NPCs hidden, outdoor '!' refined)
+    { DEV_AUTOTEST_ACTION_MAP_TRANSITION, 0, -1, 0, 5, "qg_s2_goto_arroyo", "arvillag.map" },
+    { DEV_AUTOTEST_ACTION_KEY, SDL_SCANCODE_ESCAPE, 0, 0, 5, "qg_s2_skip_arroyo_movie" },
+    { DEV_AUTOTEST_ACTION_WAIT_MAP_LOADED, 1500, 0, 0, 5, "qg_s2_arroyo_ready" },
+    { DEV_AUTOTEST_ACTION_HANDHELD_VERIFY, 29, 4, 0, 4, "qg_04_classic_roof_occluded_retro" },
+    // Mode 2: Roof lift reveal + floating text avoidance above unoccluded NPC
+    { DEV_AUTOTEST_ACTION_HANDHELD_VERIFY, 29, 5, 0, 4, "qg_s5b_roof_lift_float_setup" },
+    { DEV_AUTOTEST_ACTION_HANDHELD_VERIFY, 29, 6, 0, 2, "qg_s5b_verify_float_avoid" },
+    // Mode 2: Den Anna & Smitty silver->gold '?' flip with refined CRT retro diamond+'?'
+    { DEV_AUTOTEST_ACTION_HANDHELD_VERIFY, 29, 7, 0, 6, "qg_05_den_retro_gold_turnin" },
+    // Mode 2: Klamath Smiley classic offscreen edge compass HUD zero-overlap
+    { DEV_AUTOTEST_ACTION_HANDHELD_VERIFY, 29, 8, 0, 4, "qg_s3b_classic_compass_hud" },
+    // Mode 2: Toxic Caves elev 0 LadderDown -> elev 2 Elevator 13 highlight -> elev 1 Smiley DirectTarget
+    { DEV_AUTOTEST_ACTION_HANDHELD_VERIFY, 29, 9, 0, 4, "qg_s3c_toxic_caves_ladder" },
+    { DEV_AUTOTEST_ACTION_HANDHELD_VERIFY, 29, 10, 0, 4, "qg_s3c_toxic_caves_elev2" },
+    { DEV_AUTOTEST_ACTION_OPEN_ELEVATOR, 13, 0, 0, 6, "qg_s3c_open_elev13" },
+    { DEV_AUTOTEST_ACTION_NONE, 0, 0, 0, 6, "qg_s3c_elevator13_highlight" },
+    { DEV_AUTOTEST_ACTION_BACK, 0, 0, 0, 10, "qg_s3c_close_elev13" },
+    { DEV_AUTOTEST_ACTION_HANDHELD_VERIFY, 29, 11, 0, 4, "qg_s3c_toxic_caves_elev1_smiley" },
+    // Mode 2: Combat hide (overhead == 0, compass == 0)
+    { DEV_AUTOTEST_ACTION_HANDHELD_VERIFY, 29, 12, 0, 4, "qg_s4a_prep_combat" },
+    { DEV_AUTOTEST_ACTION_START_COMBAT, 0, 0, 0, 8, "qg_s4a_enter_combat" },
+    { DEV_AUTOTEST_ACTION_NONE, 0, 0, 0, 6, "qg_s4a_in_combat_render" },
+    { DEV_AUTOTEST_ACTION_HANDHELD_VERIFY, 29, 13, 0, 4, "qg_s4a_verify_combat_hide" },
+    { DEV_AUTOTEST_ACTION_COMMAND, static_cast<int>(GameCommandType::EndCombat), 0, 0, 25, "qg_s4a_end_combat" },
+    // Mode 2: destroy_object anti-UAF stress (5 render frames under ASan+UBSan) + final PASS summary
+    { DEV_AUTOTEST_ACTION_HANDHELD_VERIFY, 29, 14, 0, 4, "qg_s4b_destroy_uaf_stress" },
+};
+
 // simtester P0/stacking regression scenarios (Y700 tablet resolution).
 // Mode 17: NearbyListScreen open when script-initiated talk starts (user P0 softlock).
 static const DevAutotestStep kDevAutotestSimP0NearbyScriptTalkSteps[] = {
@@ -5764,6 +5808,7 @@ static const DevAutotestScenario kDevAutotestScenarios[] = {
     devAutotestScenario("handheld_v132_e2e", kDevAutotestHandheldV132E2eSteps),
     devAutotestScenario("handheld_v132_combat_hud", kDevAutotestHandheldV132CombatHudSteps),
     devAutotestScenario("handheld_protagonist_editor", kDevAutotestHandheldProtagonistEditorSteps),
+    devAutotestScenario("handheld_quest_guidance_bench", kDevAutotestHandheldQuestGuidanceBenchSteps),
     devAutotestScenario("handheld_ota_resume", kDevAutotestHandheldOtaResumeSteps),
     devAutotestScenario("handheld_ota_bg_ingame", kDevAutotestHandheldOtaBgInGameSteps),
     devAutotestScenario("handheld_feedback_center", kDevAutotestHandheldFeedbackCenterSteps),
@@ -12834,6 +12879,882 @@ void devAutotestTick()
                     settings.handheld.ui_form_factor = 0; // Restore Auto
                     settings.handheld.hud_menu_style = 0; // Restore Mechanical Wheel
                     devAutotestLog("  retro_ui_three_devices PASS (%dx%d)\n", screenGetWidth(), screenGetHeight());
+                }
+            } else if (mode == 29) {
+                // handheld_quest_guidance_bench: Tier 2 real-engine headless in-memory injection benchmark
+                // (docs/quest-guidance/BENCHMARK.md §3.1 — all 5 stages with hard assertions).
+                static int sOrigBaseIq = 6;
+                static int sOrigBonusIq = 0;
+                static int sSmileyKey = -1;
+                static int sWhiskeyBobKey = -1;
+                static bool sCombatEndBySitOrig = true;
+
+                auto resolveObjScriptIdx = [](Object* obj) -> int {
+                    if (obj == nullptr) {
+                        return -1;
+                    }
+                    if (obj->sid != -1 && obj->sid != 0) {
+                        ScriptType st = scriptTypeFromSid(obj->sid);
+                        if (st > SCRIPT_TYPE_SYSTEM && st < SCRIPT_TYPE_COUNT) {
+                            Script* sc = nullptr;
+                            if (scriptGetScript(obj->sid, &sc) == 0 && sc != nullptr && sc->index >= 0) {
+                                return sc->index;
+                            }
+                        }
+                    }
+                    return obj->scriptIndex;
+                };
+
+                auto findEntityOnElevation = [&](int elev, int scriptIdx, int pid, bool allowHidden) -> Object* {
+                    for (Object* obj = objectFindFirstAtElevation(static_cast<MapElevation>(elev)); obj != nullptr; obj = objectFindNextAtElevation()) {
+                        if (obj == gDude || !tileIsValid(obj->tile)) {
+                            continue;
+                        }
+                        if (!allowHidden && (obj->flags & OBJECT_HIDDEN) != 0) {
+                            continue;
+                        }
+                        if (resolveObjScriptIdx(obj) != scriptIdx) {
+                            continue;
+                        }
+                        if (pid >= 0 && obj->pid != pid) {
+                            continue;
+                        }
+                        if (FrmId(obj).objectType() == OBJ_TYPE_CRITTER && critterIsDead(obj)) {
+                            continue;
+                        }
+                        return obj;
+                    }
+                    return nullptr;
+                };
+
+                auto findActiveQuestKey = [](int locationMsgId, int gvar) -> int {
+                    std::vector<QuestItemView> active = questTrackerGetItems(QuestFilterTab::Active);
+                    for (const QuestItemView& item : active) {
+                        if (item.locationMsgId == locationMsgId && item.gvar == gvar) {
+                            return item.questKey;
+                        }
+                    }
+                    return -1;
+                };
+
+                auto giveDudeItem = [](int pid, int qty) -> bool {
+                    Object* item = nullptr;
+                    if (objectCreateWithProtoId(&item, ProtoId(pid)) != 0 || item == nullptr) {
+                        return false;
+                    }
+                    if (itemAdd(gDude, item, qty) != 0) {
+                        objectDestroy(item, nullptr);
+                        return false;
+                    }
+                    _obj_disconnect(item, nullptr);
+                    return true;
+                };
+
+                auto removeAllDudeItemsByPid = [](int pid) {
+                    while (true) {
+                        Object* found = nullptr;
+                        Inventory* inv = &gDude->data.inventory;
+                        for (int i = 0; i < inv->length; ++i) {
+                            if (inv->items[i].item != nullptr && inv->items[i].item->pid == pid) {
+                                found = inv->items[i].item;
+                                break;
+                            }
+                        }
+                        if (found == nullptr) {
+                            break;
+                        }
+                        int qty = itemGetQuantity(gDude, found);
+                        itemRemove(gDude, found, std::max(1, qty));
+                        objectDestroy(found, nullptr);
+                    }
+                };
+
+                auto rectInterArea = [](float ax, float ay, float aw, float ah, float bx, float by, float bw, float bh) -> float {
+                    float x1 = std::max(ax, bx);
+                    float y1 = std::max(ay, by);
+                    float x2 = std::min(ax + aw, bx + bw);
+                    float y2 = std::min(ay + ah, by + bh);
+                    if (x2 <= x1 || y2 <= y1) {
+                        return 0.0f;
+                    }
+                    return (x2 - x1) * (y2 - y1);
+                };
+
+                auto liftRoofOverTile = [](int tile) {
+                    int sq = squareTileFromTile(tile);
+                    if (squareGridTileIsValid(sq)) {
+                        Rect changed {};
+                        tile_fill_roof(sq % SQUARE_GRID_WIDTH, sq / SQUARE_GRID_WIDTH, gElevation, false, &changed);
+                        if (changed.right >= changed.left) {
+                            tileWindowRefreshRect(&changed, gElevation);
+                        }
+                    }
+                };
+
+                auto verifyCompassZeroHudOverlap = [&](const char* label) {
+                    int outW = screenGetWidth();
+                    int outH = screenGetHeight();
+                    if (gSdlRenderer != nullptr) {
+                        SDL_GetRendererOutputSize(gSdlRenderer, &outW, &outH);
+                    }
+                    QuestGuidanceOverlayStats cStats = questGuidanceGetLastOverlayStats();
+                    if (!cStats.compassDrawn || cStats.lastCompassRect.w <= 0.0f || cStats.lastCompassRect.h <= 0.0f) {
+                        devAutotestLog("FAIL: qg %s edge compass did not render at %dx%d (drawn=%d w=%.1f h=%.1f)\n",
+                            label, outW, outH, cStats.compassDrawn ? 1 : 0, cStats.lastCompassRect.w, cStats.lastCompassRect.h);
+                        exit(EXIT_FAILURE);
+                    }
+                    const QuestScreenRect& cr = cStats.lastCompassRect;
+                    if (cr.x < -0.5f || cr.y < -0.5f || cr.right() > outW + 0.5f || cr.bottom() > outH + 0.5f) {
+                        devAutotestLog("FAIL: qg %s compass out of screen bounds (%.1f,%.1f,%.1f,%.1f) vs %dx%d\n",
+                            label, cr.x, cr.y, cr.w, cr.h, outW, outH);
+                        exit(EXIT_FAILURE);
+                    }
+
+                    int checkedHudRects = 0;
+                    for (int i = 0; i < static_cast<int>(HudElementId::Count); ++i) {
+                        MuiRect hr {};
+                        if (!touchHudGetElementRect(static_cast<HudElementId>(i), &hr) || hr.w <= 0.0f || hr.h <= 0.0f) {
+                            continue;
+                        }
+                        ++checkedHudRects;
+                        float area = rectInterArea(cr.x, cr.y, cr.w, cr.h, hr.x, hr.y, hr.w, hr.h);
+                        if (area > 0.0f) {
+                            devAutotestLog("FAIL: qg %s %dx%d compass (%.1f,%.1f,%.1f,%.1f) overlaps HUD[%d] (%.1f,%.1f,%.1f,%.1f) area=%.2f\n",
+                                label, outW, outH, cr.x, cr.y, cr.w, cr.h, i, hr.x, hr.y, hr.w, hr.h, area);
+                            exit(EXIT_FAILURE);
+                        }
+                    }
+                    MuiRect mmNorm {};
+                    if (settings.handheld.hud_minimap && muiGetWidgetRect("minimap.open_automap", &mmNorm) && mmNorm.w > 0.0f && mmNorm.h > 0.0f) {
+                        ++checkedHudRects;
+                        float mmX = mmNorm.x * outW;
+                        float mmY = mmNorm.y * outH;
+                        float mmW = mmNorm.w * outW;
+                        float mmH = mmNorm.h * outH;
+                        float area = rectInterArea(cr.x, cr.y, cr.w, cr.h, mmX, mmY, mmW, mmH);
+                        if (area > 0.0f) {
+                            devAutotestLog("FAIL: qg %s %dx%d compass overlaps minimap area=%.2f\n", label, outW, outH, area);
+                            exit(EXIT_FAILURE);
+                        }
+                    }
+                    if (checkedHudRects == 0) {
+                        devAutotestLog("FAIL: qg %s no visible HUD rects found at %dx%d\n", label, outW, outH);
+                        exit(EXIT_FAILURE);
+                    }
+                    devAutotestLog("  [%s PASS] %dx%d compass=(%.1f,%.1f,%.1fx%.1f) checkedHudRects=%d overlapArea=0.00\n",
+                        label, outW, outH, cr.x, cr.y, cr.w, cr.h, checkedHudRects);
+                };
+
+                if (phase == 0) {
+                    // Mode 0 (Progressive Explorer, default): Fingerprint + gMapLocalVars 0-byte mutation + clean outdoors + roof occlusion
+                    if (gDude == nullptr || gGameGlobalVars == nullptr) {
+                        devAutotestLog("FAIL: qg Stage1 gDude or gGameGlobalVars null\n");
+                        exit(EXIT_FAILURE);
+                    }
+                    settings.handheld.handheld_theme = 1; // RetroAuthentic
+                    settings.handheld.hud_minimap = true;
+                    settings.handheld.active_search_pulse = true;
+                    settings.handheld.quest_guidance_mode = 0; // Progressive Explorer (default)
+                    settings.handheld.quest_overhead_markers = 2;
+                    settings.handheld.quest_compass_tracker = true;
+                    settings.handheld.quest_auto_track_new = false;
+                    // Mark Vault Suit movie seen so Pip-Boy is worn in --dev-new-game runs
+                    // (without needing to walk out of Arroyo Temple of Trials first).
+                    gameMovieMarkSeen(MOVIE_VSUIT);
+                    sOrigBaseIq = critterGetBaseStat(gDude, STAT_INTELLIGENCE);
+                    sOrigBonusIq = critterGetBonusStat(gDude, STAT_INTELLIGENCE);
+
+                    critterSetBonusStat(gDude, STAT_INTELLIGENCE, 0);
+                    critterSetBaseStat(gDude, STAT_INTELLIGENCE, 6);
+                    int iqNow = critterGetStat(gDude, STAT_INTELLIGENCE);
+                    if (iqNow < 6) {
+                        critterSetBonusStat(gDude, STAT_INTELLIGENCE, 6 - iqNow);
+                    }
+
+                    if (mapLoadById(MAP_KLAMATH_1) != 0) {
+                        devAutotestLog("FAIL: qg Mode0 mapLoadById(MAP_KLAMATH_1) failed\n");
+                        exit(EXIT_FAILURE);
+                    }
+                    gGameGlobalVars[68] = 0;
+                    gGameGlobalVars[197] = 0;
+                    gGameGlobalVars[198] = 0;
+                    gGameGlobalVars[182] = 0;
+                    gGameGlobalVars[734] = 0;
+                    gGameGlobalVars[205] = 0;
+                    gGameGlobalVars[391] = 0;
+                    gGameGlobalVars[71] = 0;
+
+                    objectSetLocation(gDude, 24890, ELEVATION_FIRST, nullptr);
+                    worldViewSetZoom(screenGetWidth() <= 640 ? 1.0f : 1.35f, -1, -1);
+                    tileSetCenter(23488, TILE_SET_CENTER_REFRESH_WINDOW);
+
+                    questGuidanceOnGameLoaded();
+                    questGuidanceUpdateFrame(true);
+
+                    QuestGuidanceProfile prof = questGuidanceGetActiveProfile();
+                    if (prof != QuestGuidanceProfile::Fo2Hf162dRpu || !questGuidanceIsEnabled()) {
+                        devAutotestLog("FAIL: qg Stage1 profile=%s enabled=%d (expected Fo2Hf162dRpu & enabled=1)\n",
+                            questGuidanceProfileName(prof), questGuidanceIsEnabled() ? 1 : 0);
+                        exit(EXIT_FAILURE);
+                    }
+
+                    // Snapshot entire gMapLocalVars array before 10 frames of guidance update + render
+                    const int snapLen = gMapLocalVarsLength;
+                    std::vector<int> snapVars;
+                    if (snapLen > 0 && gMapLocalVars != nullptr) {
+                        snapVars.assign(gMapLocalVars, gMapLocalVars + snapLen);
+                    }
+
+                    for (int frame = 0; frame < 10; ++frame) {
+                        questGuidanceUpdateFrame(true);
+                        renderPresent();
+                    }
+
+                    if (gMapLocalVarsLength != snapLen) {
+                        devAutotestLog("FAIL: qg Stage1 gMapLocalVarsLength mutated %d -> %d\n",
+                            snapLen, gMapLocalVarsLength);
+                        exit(EXIT_FAILURE);
+                    }
+                    if (snapLen > 0 && (gMapLocalVars == nullptr
+                            || memcmp(gMapLocalVars, snapVars.data(), static_cast<size_t>(snapLen) * sizeof(int)) != 0)) {
+                        devAutotestLog("FAIL: qg Stage1 gMapLocalVars bytes mutated during guidance frames!\n");
+                        exit(EXIT_FAILURE);
+                    }
+
+                    Object* buckner = findEntityOnElevation(0, 76, 16777275, false);
+                    if (buckner == nullptr || !questIsObjectOccludedByRoof(buckner)) {
+                        devAutotestLog("FAIL: qg Mode0 expected Buckner(76) physically roof-occluded outdoors (found=%d occluded=%d)\n",
+                            buckner != nullptr ? 1 : 0, buckner != nullptr && questIsObjectOccludedByRoof(buckner) ? 1 : 0);
+                        exit(EXIT_FAILURE);
+                    }
+                    QuestGuidanceOverlayStats m0Stats = questGuidanceGetLastOverlayStats();
+                    if (m0Stats.overheadMarkersDrawn != 0 || m0Stats.compassDrawn || m0Stats.roofOccludedCount < 3) {
+                        devAutotestLog("FAIL: qg Mode0 clean outdoors violated (overhead=%d compass=%d roofOccluded=%d)\n",
+                            m0Stats.overheadMarkersDrawn, m0Stats.compassDrawn ? 1 : 0, m0Stats.roofOccludedCount);
+                        exit(EXIT_FAILURE);
+                    }
+                    devAutotestLog("  [Stage 1 + Mode0 Clean Outdoors PASS] profile=%s gMapLocalVarsLength=%d memcmp==0 overhead=0 compass=0 roofOccluded=%d\n",
+                        questGuidanceProfileName(prof), snapLen, m0Stats.roofOccludedCount);
+                } else if (phase == 1) {
+                    // Mode 0: Klamath Smiley revisit deepening (0->1) + quest_hints_chs.ini + SAVE.DAT purity + reload roundtrip
+                    gGameGlobalVars[68] = 0;
+                    gGameGlobalVars[197] = 1; // Klamath Smiley active
+                    gGameGlobalVars[198] = 1; // Klamath Whiskey Bob active
+                    gGameGlobalVars[205] = 0;
+                    gGameGlobalVars[601] = 1;
+                    wmAreaSetVisibleState(CITY_KLAMATH_TOXIC_CAVES, CITY_STATE_KNOWN, 0);
+
+                    questTrackerReset();
+                    questTrackerSyncBaseline(-1);
+                    sSmileyKey = findActiveQuestKey(1502, 197);
+                    sWhiskeyBobKey = findActiveQuestKey(1502, 198);
+                    if (sSmileyKey < 0 || sWhiskeyBobKey < 0) {
+                        devAutotestLog("FAIL: qg Mode0 Revisit missing keys (smiley=%d bob=%d)\n", sSmileyKey, sWhiskeyBobKey);
+                        exit(EXIT_FAILURE);
+                    }
+                    questTrackerTogglePin(sWhiskeyBobKey);
+                    if (!questTrackerPromotePrimaryPin(sSmileyKey) || !questTrackerIsPrimaryPin(sSmileyKey)) {
+                        devAutotestLog("FAIL: qg Mode0 Revisit promote primary pin failed\n");
+                        exit(EXIT_FAILURE);
+                    }
+                    questGuidanceUpdateFrame(true);
+
+                    QuestPipboyCardGuidance beforeCard = questGuidanceGetPipboyCardInfo(1502, 197, 1, 2);
+                    if (!beforeCard.available || beforeCard.hintTier != 0) {
+                        devAutotestLog("FAIL: qg Mode0 Revisit expected Smiley available=1 tier=0 before revisit, got avail=%d tier=%d\n",
+                            beforeCard.available ? 1 : 0, beforeCard.hintTier);
+                        exit(EXIT_FAILURE);
+                    }
+
+                    // Leave Klamath (map 9) -> Toxic Caves (map 12) -> return to Klamath (map 9) to satisfy revisit maturity
+                    if (mapLoadById(MAP_KLAMATH_TOXICCAVES) != 0) {
+                        devAutotestLog("FAIL: qg Mode0 Revisit mapLoadById(MAP_KLAMATH_TOXICCAVES) failed\n");
+                        exit(EXIT_FAILURE);
+                    }
+                    questGuidanceUpdateFrame(true);
+                    if (mapLoadById(MAP_KLAMATH_1) != 0) {
+                        devAutotestLog("FAIL: qg Mode0 Revisit reload MAP_KLAMATH_1 failed\n");
+                        exit(EXIT_FAILURE);
+                    }
+                    questGuidanceUpdateFrame(true);
+
+                    Object* buckner = findEntityOnElevation(0, 76, 16777275, false);
+                    if (buckner == nullptr) {
+                        devAutotestLog("FAIL: qg Mode0 Revisit kcardin.int(76) missing on Klamath\n");
+                        exit(EXIT_FAILURE);
+                    }
+                    questGuidanceOnDialogSessionBegin(buckner);
+                    questGuidanceOnDialogSessionEnd(buckner->sid, true);
+
+                    QuestPipboyCardGuidance afterCard = questGuidanceGetPipboyCardInfo(1502, 197, 1, 2);
+                    if (!afterCard.available || afterCard.hintTier != 1 || afterCard.l1HintUtf8.empty()) {
+                        devAutotestLog("FAIL: qg Mode0 Revisit expected Smiley tier=1 + non-empty L1 hint, got avail=%d tier=%d l1Len=%zu\n",
+                            afterCard.available ? 1 : 0, afterCard.hintTier, afterCard.l1HintUtf8.size());
+                        exit(EXIT_FAILURE);
+                    }
+
+                    // Verify SAVE.DAT zero pollution + handheld_meta.ini [quest_guidance] persistence & reload!
+                    if (lsgSaveGameToSlot(0, "QG_Tier2_Prog_Purity") != 0) {
+                        devAutotestLog("FAIL: qg Mode0 Save/Reload lsgSaveGameToSlot(0) failed\n");
+                        exit(EXIT_FAILURE);
+                    }
+                    std::string saveDatPath = lsgMobileSaveDatPath(0);
+                    size_t sep = saveDatPath.find_last_of("/\\");
+                    std::string metaPath = (sep != std::string::npos ? saveDatPath.substr(0, sep) : ".") + "/handheld_meta.ini";
+
+                    auto readWholeFile = [](const std::string& p, std::string* out) -> bool {
+                        FILE* f = compat_fopen(p.c_str(), "rb");
+                        if (f == nullptr) {
+                            return false;
+                        }
+                        char buf[4096];
+                        size_t n = 0;
+                        out->clear();
+                        while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
+                            out->append(buf, n);
+                        }
+                        fclose(f);
+                        return !out->empty();
+                    };
+
+                    std::string saveDatBytes;
+                    std::string metaBytes;
+                    if (!readWholeFile(saveDatPath, &saveDatBytes) || !readWholeFile(metaPath, &metaBytes)) {
+                        devAutotestLog("FAIL: qg Mode0 Save/Reload unreadable SAVE.DAT or handheld_meta.ini\n");
+                        exit(EXIT_FAILURE);
+                    }
+                    static const char kFo2SaveHeader[18] = "FALLOUT SAVE FILE";
+                    if (saveDatBytes.size() < 24 || memcmp(saveDatBytes.data(), kFo2SaveHeader, 18) != 0) {
+                        devAutotestLog("FAIL: qg Mode0 Save/Reload invalid SAVE.DAT header (size=%zu)\n", saveDatBytes.size());
+                        exit(EXIT_FAILURE);
+                    }
+                    if (saveDatBytes.find("quest_guidance") != std::string::npos
+                        || saveDatBytes.find("quest_tracker") != std::string::npos
+                        || saveDatBytes.find("handheld_meta") != std::string::npos) {
+                        devAutotestLog("FAIL: qg Mode0 Save/Reload SAVE.DAT polluted by quest guidance metadata!\n");
+                        exit(EXIT_FAILURE);
+                    }
+                    if (metaBytes.find("[quest_guidance]") == std::string::npos
+                        || metaBytes.find("version=1") == std::string::npos
+                        || metaBytes.find("Quest.KlamathRescueSmiley=1,1,1,") == std::string::npos) {
+                        devAutotestLog("FAIL: qg Mode0 Save/Reload handheld_meta.ini missing [quest_guidance] Smiley L1 entry:\n%s\n", metaBytes.c_str());
+                        exit(EXIT_FAILURE);
+                    }
+
+                    questTrackerReset();
+                    questGuidanceReset();
+                    if (lsgLoadGameFromSlot(0) != 0) {
+                        devAutotestLog("FAIL: qg Mode0 Save/Reload lsgLoadGameFromSlot(0) failed\n");
+                        exit(EXIT_FAILURE);
+                    }
+                    questGuidanceUpdateFrame(true);
+                    QuestPipboyCardGuidance reloadedCard = questGuidanceGetPipboyCardInfo(1502, 197, 1, 2);
+                    if (!reloadedCard.available || reloadedCard.hintTier != 1 || reloadedCard.l1HintUtf8.empty()
+                        || !questTrackerIsPrimaryPin(sSmileyKey) || !questTrackerIsPinned(sWhiskeyBobKey)) {
+                        devAutotestLog("FAIL: qg Mode0 Save/Reload mismatch (avail=%d tier=%d l1Len=%zu primary=%d bob=%d)\n",
+                            reloadedCard.available ? 1 : 0, reloadedCard.hintTier, reloadedCard.l1HintUtf8.size(),
+                            questTrackerIsPrimaryPin(sSmileyKey) ? 1 : 0, questTrackerIsPinned(sWhiskeyBobKey) ? 1 : 0);
+                        exit(EXIT_FAILURE);
+                    }
+                    devAutotestLog("  [Mode0 Revisit + Save/Reload Purity PASS] Smiley tier 0->1, L1 bytes=%zu, SAVE.DAT=%zu bytes (0 pollution), handheld_meta.ini=%zu bytes\n",
+                        reloadedCard.l1HintUtf8.size(), saveDatBytes.size(), metaBytes.size());
+                } else if (phase == 2) {
+                    // Mode 0: Step to L2 + trigger 3-second Sense Pulse + verify L2 area circle & pulse compass HUD zero-overlap
+                    settings.handheld.quest_guidance_mode = 0;
+                    gGameGlobalVars[68] = 0;
+                    gGameGlobalVars[197] = 1; // Klamath Smiley (offscreen WorldmapExit -> pulse compass)
+                    gGameGlobalVars[734] = 1; // Klamath Find Rustlers (map 9 tile 11890 radius 12 -> L2 dashed circle in minimap)
+                    gGameGlobalVars[182] = 0;
+                    wmAreaSetVisibleState(CITY_KLAMATH_TOXIC_CAVES, CITY_STATE_KNOWN, 0);
+                    questTrackerPollTransitions(true);
+                    questGuidanceUpdateFrame(true);
+
+                    QuestPipboyCardGuidance smileyCard = questGuidanceGetPipboyCardInfo(1502, 197, 1, 2);
+                    if (!smileyCard.available || questGuidanceStepHintTier(smileyCard.questIndex) != 2) {
+                        devAutotestLog("FAIL: qg Mode0 L2 failed to step Smiley to tier 2\n");
+                        exit(EXIT_FAILURE);
+                    }
+                    QuestPipboyCardGuidance rustlerCard = questGuidanceGetPipboyCardInfo(1502, 734, 1, 2);
+                    if (rustlerCard.available) {
+                        questGuidanceStepHintTier(rustlerCard.questIndex); // 0 -> 1
+                        questGuidanceStepHintTier(rustlerCard.questIndex); // 1 -> 2
+                    }
+
+                    objectSetLocation(gDude, 12692, ELEVATION_FIRST, nullptr);
+                    worldViewSetZoom(2.0f, -1, -1);
+                    tileSetCenter(12692, TILE_SET_CENTER_REFRESH_WINDOW);
+                    questGuidanceUpdateFrame(true);
+                    renderPresent();
+
+                    // Before pulse: Mode 0 compass MUST still be hidden
+                    QuestGuidanceOverlayStats prePulse = questGuidanceGetLastOverlayStats();
+                    if (prePulse.compassDrawn || prePulse.sensePulseActive) {
+                        devAutotestLog("FAIL: qg Mode0 L2 compass/pulse active before Search Pulse (compass=%d pulse=%d)\n",
+                            prePulse.compassDrawn ? 1 : 0, prePulse.sensePulseActive ? 1 : 0);
+                        exit(EXIT_FAILURE);
+                    }
+
+                    explorationUxTriggerSearchPulse();
+                    SDL_Delay(260); // past 200ms fade-in so alpha == 1.0 in hold plateau
+                    questGuidanceUpdateFrame(true);
+                    renderPresent();
+                    renderPresent();
+
+                    QuestGuidanceOverlayStats pulseStats = questGuidanceGetLastOverlayStats();
+                    if (!pulseStats.sensePulseActive || pulseStats.sensePulseAlpha < 0.8f) {
+                        devAutotestLog("FAIL: qg Mode0 L2 sense pulse not active at hold plateau (active=%d alpha=%.2f)\n",
+                            pulseStats.sensePulseActive ? 1 : 0, pulseStats.sensePulseAlpha);
+                        exit(EXIT_FAILURE);
+                    }
+                    verifyCompassZeroHudOverlap("Mode0 L2 SensePulse");
+                } else if (phase == 3) {
+                    // Mode 0: Wait > 3000ms and assert Sense Pulse fades out cleanly
+                    uint32_t waitStart = static_cast<uint32_t>(SDL_GetTicks());
+                    while (static_cast<uint32_t>(SDL_GetTicks() - waitStart) < 3150u) {
+                        SDL_Delay(60);
+                        renderPresent();
+                    }
+                    questGuidanceUpdateFrame(true);
+                    renderPresent();
+
+                    QuestGuidanceOverlayStats postPulse = questGuidanceGetLastOverlayStats();
+                    if (postPulse.sensePulseActive || postPulse.compassDrawn || postPulse.overheadMarkersDrawn != 0) {
+                        devAutotestLog("FAIL: qg Mode0 SensePulse did not fade out after >3000ms (pulse=%d alpha=%.2f compass=%d overhead=%d)\n",
+                            postPulse.sensePulseActive ? 1 : 0, postPulse.sensePulseAlpha,
+                            postPulse.compassDrawn ? 1 : 0, postPulse.overheadMarkersDrawn);
+                        exit(EXIT_FAILURE);
+                    }
+                    devAutotestLog("  [Mode0 SensePulse Fadeout PASS] >3000ms -> sensePulseActive=0, compassDrawn=0, overheadMarkersDrawn=0\n");
+                } else if (phase == 4) {
+                    // Mode 2 (Classic Guided): 36/36 live .map entity binding + IQ=2->6 + Klamath roof occlusion (>=3 hidden, outdoor '!' refined)
+                    settings.handheld.quest_guidance_mode = 2; // Classic Guided
+                    settings.handheld.quest_overhead_markers = 2;
+                    settings.handheld.quest_compass_tracker = true;
+
+                    struct ExpectedEntity {
+                        Map mapId;
+                        int elev;
+                        int scriptIdx;
+                        int pid;
+                        const char* label;
+                    };
+                    static const ExpectedEntity kExpected[] = {
+                        // Arroyo (map 4)
+                        { MAP_ARROYO_VILLAGE, 0, 11, 16777230, "Arroyo:Hakunin" },
+                        { MAP_ARROYO_VILLAGE, 0, 17, 16777232, "Arroyo:EvilPlant" },
+                        { MAP_ARROYO_VILLAGE, 0, 213, 16777220, "Arroyo:AuntMorlis" },
+                        { MAP_ARROYO_VILLAGE, 0, 220, 16777219, "Arroyo:Nagor" },
+                        { MAP_ARROYO_VILLAGE, 0, 10, 16777229, "Arroyo:Elder" },
+                        // Den Entrance (map 6)
+                        { MAP_DEN_ENTRANCE, 0, 44, 16777436, "Den1:Smitty" },
+                        { MAP_DEN_ENTRANCE, 0, 48, 16777245, "Den1:Anna" },
+                        { MAP_DEN_ENTRANCE, 0, 40, 16777250, "Den1:Joey" },
+                        { MAP_DEN_ENTRANCE, 0, 51, 16777277, "Den1:Becky" },
+                        { MAP_DEN_ENTRANCE, 0, 915, 16777270, "Den1:Fred" },
+                        { MAP_DEN_ENTRANCE, 0, 909, 16777257, "Den1:Lara" },
+                        // Den Business (map 7)
+                        { MAP_DEN_BUSINESS, 0, 49, 16777278, "Den2:Vic" },
+                        { MAP_DEN_BUSINESS, 0, 45, 16777506, "Den2:Metzger" },
+                        { MAP_DEN_BUSINESS, 0, 50, 16777274, "Den2:Frankie" },
+                        { MAP_DEN_BUSINESS, 0, 54, 16777277, "Den2:Mom" },
+                        { MAP_DEN_BUSINESS, 0, 903, 16777281, "Den2:Derek" },
+                        { MAP_DEN_BUSINESS, 0, 910, 16777256, "Den2:Tyler" },
+                        { MAP_DEN_BUSINESS, 0, 103, 16777412, "Den2:Karl" },
+                        // Klamath Downtown (map 9)
+                        { MAP_KLAMATH_1, 0, 73, 16777274, "Klamath:WhiskeyBob" },
+                        { MAP_KLAMATH_1, 0, 76, 16777275, "Klamath:MrsBuckner" },
+                        { MAP_KLAMATH_1, 0, 85, 16777219, "Klamath:Torr" },
+                        { MAP_KLAMATH_1, 0, 86, 16777276, "Klamath:Dunton" },
+                        { MAP_KLAMATH_1, 0, 79, 16777273, "Klamath:Maida" },
+                        // Modoc Main Street (map 18)
+                        { MAP_MODOC_MAINSTREET, 0, 96, 16777408, "Modoc:Balthas" },
+                        { MAP_MODOC_MAINSTREET, 0, 101, 16777414, "Modoc:Jo" },
+                        { MAP_MODOC_MAINSTREET, 0, 100, 16777409, "Modoc:Grisham" },
+                        // Vault City Courtyard (map 15)
+                        { MAP_VAULTCITY_COURTYARD, 0, 114, 16777283, "VC1:MrSmith" },
+                        { MAP_VAULTCITY_COURTYARD, 0, 110, 16777274, "VC1:Harry" },
+                        { MAP_VAULTCITY_COURTYARD, 0, 969, 16777282, "VC1:Amanda" },
+                        { MAP_VAULTCITY_COURTYARD, 0, 124, 16777764, "VC1:Connar" },
+                        // Vault City Downtown (map 16)
+                        { MAP_VAULTCITY_DOWNTOWN, 0, 668, 16777281, "VC2:Moore" },
+                        { MAP_VAULTCITY_DOWNTOWN, 0, 118, 16777673, "VC2:McClure" },
+                        { MAP_VAULTCITY_DOWNTOWN, 0, 120, 16777673, "VC2:Barkus" },
+                        { MAP_VAULTCITY_DOWNTOWN, 0, 964, 16777277, "VC2:Lydia" },
+                        { MAP_VAULTCITY_DOWNTOWN, 0, 971, 16777682, "VC2:Valerie" },
+                        { MAP_VAULTCITY_DOWNTOWN, 0, 122, 16777683, "VC2:Stark" },
+                    };
+                    Map loadedMap = static_cast<Map>(mapGetCurrentMap());
+                    int hits = 0;
+                    int total = static_cast<int>(sizeof(kExpected) / sizeof(kExpected[0]));
+                    for (int i = 0; i < total; ++i) {
+                        const ExpectedEntity& e = kExpected[i];
+                        if (loadedMap != e.mapId) {
+                            if (mapLoadById(e.mapId) != 0) {
+                                devAutotestLog("FAIL: qg Stage2 mapLoadById(%d) failed\n", static_cast<int>(e.mapId));
+                                exit(EXIT_FAILURE);
+                            }
+                            loadedMap = e.mapId;
+                        }
+                        Object* found = findEntityOnElevation(e.elev, e.scriptIdx, e.pid, true);
+                        if (found == nullptr) {
+                            devAutotestLog("FAIL: qg Stage2 missing live entity %s (map=%d elev=%d script=%d pid=%d)\n",
+                                e.label, static_cast<int>(e.mapId), e.elev, e.scriptIdx, e.pid);
+                            exit(EXIT_FAILURE);
+                        }
+                        ++hits;
+                    }
+                    devAutotestLog("  [Stage 2a PASS] real .map live entity binding=%d/%d (100%%) across 7 maps\n", hits, total);
+
+                    // Reload Klamath outdoors (closed roof) + IQ=2->6 check + Mode 2 roof occlusion check
+                    if (mapLoadById(MAP_KLAMATH_1) != 0) {
+                        devAutotestLog("FAIL: qg Mode2 reload MAP_KLAMATH_1 failed\n");
+                        exit(EXIT_FAILURE);
+                    }
+                    gGameGlobalVars[68] = 0;
+                    gGameGlobalVars[197] = 0;
+                    gGameGlobalVars[198] = 0;
+                    gGameGlobalVars[182] = 0;
+                    gGameGlobalVars[734] = 0;
+                    gGameGlobalVars[205] = 0;
+                    gGameGlobalVars[391] = 0;
+                    gGameGlobalVars[71] = 0;
+                    questTrackerReset();
+                    questTrackerSyncBaseline(-1);
+
+                    critterSetBonusStat(gDude, STAT_INTELLIGENCE, 0);
+                    critterSetBaseStat(gDude, STAT_INTELLIGENCE, 2);
+                    int iqNow = critterGetStat(gDude, STAT_INTELLIGENCE);
+                    if (iqNow > 3) {
+                        critterSetBonusStat(gDude, STAT_INTELLIGENCE, 2 - iqNow);
+                    }
+                    questGuidanceUpdateFrame(true);
+                    OverheadMarkerKind iq2Kind = questGuidanceGetCachedOverheadKindForScript(76, 16777275);
+                    if (iq2Kind != OverheadMarkerKind::None) {
+                        devAutotestLog("FAIL: qg Stage2b IQ=%d false marker on kcardin.int(76): %s\n",
+                            critterGetStat(gDude, STAT_INTELLIGENCE), overheadMarkerKindName(iq2Kind));
+                        exit(EXIT_FAILURE);
+                    }
+
+                    critterSetBonusStat(gDude, STAT_INTELLIGENCE, 0);
+                    critterSetBaseStat(gDude, STAT_INTELLIGENCE, 6);
+                    iqNow = critterGetStat(gDude, STAT_INTELLIGENCE);
+                    if (iqNow < 6) {
+                        critterSetBonusStat(gDude, STAT_INTELLIGENCE, 6 - iqNow);
+                    }
+                    questGuidanceUpdateFrame(true);
+                    OverheadMarkerKind iq6Kind = questGuidanceGetCachedOverheadKindForScript(76, 16777275);
+                    if (iq6Kind != OverheadMarkerKind::AvailableAmberExclaim) {
+                        devAutotestLog("FAIL: qg Stage2b IQ=%d expected AvailableAmberExclaim on kcardin.int(76), got %s\n",
+                            critterGetStat(gDude, STAT_INTELLIGENCE), overheadMarkerKindName(iq6Kind));
+                        exit(EXIT_FAILURE);
+                    }
+
+                    objectSetLocation(gDude, 24890, ELEVATION_FIRST, nullptr);
+                    worldViewSetZoom(screenGetWidth() <= 640 ? 1.0f : 1.35f, -1, -1);
+                    tileSetCenter(23488, TILE_SET_CENTER_REFRESH_WINDOW);
+                    renderPresent();
+                    renderPresent();
+
+                    Object* buckner = findEntityOnElevation(0, 76, 16777275, false);
+                    Object* torr = findEntityOnElevation(0, 85, 16777219, false);
+                    QuestGuidanceOverlayStats classicStats = questGuidanceGetLastOverlayStats();
+                    if (buckner == nullptr || !questIsObjectOccludedByRoof(buckner)) {
+                        devAutotestLog("FAIL: qg Mode2 expected Buckner(76) occluded by closed roof!\n");
+                        exit(EXIT_FAILURE);
+                    }
+                    if (torr == nullptr || questIsObjectOccludedByRoof(torr)) {
+                        devAutotestLog("FAIL: qg Mode2 expected outdoor Torr(85) NOT occluded by roof!\n");
+                        exit(EXIT_FAILURE);
+                    }
+                    if (classicStats.roofOccludedCount < 3 || classicStats.overheadMarkersDrawn < 1) {
+                        devAutotestLog("FAIL: qg Mode2 roof occlusion / outdoor badge mismatch (roofOccluded=%d overheadDrawn=%d)\n",
+                            classicStats.roofOccludedCount, classicStats.overheadMarkersDrawn);
+                        exit(EXIT_FAILURE);
+                    }
+                    devAutotestLog("  [Stage 2b + Mode2 Roof Occlusion PASS] IQ=2->None IQ=6->Exclaim, roofOccluded=%d (>=3), outdoor overheadDrawn=%d\n",
+                        classicStats.roofOccludedCount, classicStats.overheadMarkersDrawn);
+                } else if (phase == 5) {
+                    // Mode 2: Lift Buckner House roof -> verify live reveal & trigger floating text avoidance
+                    Object* buckner = findEntityOnElevation(0, 76, 16777275, false);
+                    if (buckner == nullptr) {
+                        devAutotestLog("FAIL: qg Stage5b kcardin.int missing\n");
+                        exit(EXIT_FAILURE);
+                    }
+                    liftRoofOverTile(buckner->tile);
+                    if (questIsObjectOccludedByRoof(buckner)) {
+                        devAutotestLog("FAIL: qg Stage5b Buckner still roof-occluded after lifting roof!\n");
+                        exit(EXIT_FAILURE);
+                    }
+                    tileSetCenter(buckner->tile, TILE_SET_CENTER_REFRESH_WINDOW);
+                    textObjectsReset();
+                    Rect textRect {};
+                    char floatMsg[] = "Smiley went out to the Toxic Caves!";
+                    int rc = textObjectAdd(buckner, floatMsg, 101, COLOR_LIGHT_YELLOW, COLOR_BLACK, &textRect);
+                    if (rc != 0) {
+                        devAutotestLog("FAIL: qg Stage5b textObjectAdd failed rc=%d\n", rc);
+                        exit(EXIT_FAILURE);
+                    }
+                    tileWindowRefreshRect(&textRect, gElevation);
+                } else if (phase == 6) {
+                    QuestGuidanceOverlayStats ftStats = questGuidanceGetLastOverlayStats();
+                    if (ftStats.floatingTextAvoidedCount < 1) {
+                        devAutotestLog("FAIL: qg Stage5b floating text avoidance did not trigger (count=%d, drawn=%d)\n",
+                            ftStats.floatingTextAvoidedCount, ftStats.overheadMarkersDrawn);
+                        exit(EXIT_FAILURE);
+                    }
+                    devAutotestLog("  [Stage 5b Roof-Lift + Float Avoid PASS] floatingTextAvoidedCount=%d (overheadMarkersDrawn=%d)\n",
+                        ftStats.floatingTextAvoidedCount, ftStats.overheadMarkersDrawn);
+                    textObjectsReset();
+                } else if (phase == 7) {
+                    // Stage 3a: Collect-item silver-to-gold flip on real MAP_DEN_ENTRANCE (6)
+                    if (mapLoadById(MAP_DEN_ENTRANCE) != 0) {
+                        devAutotestLog("FAIL: qg Stage3a mapLoadById(MAP_DEN_ENTRANCE) failed\n");
+                        exit(EXIT_FAILURE);
+                    }
+                    gGameGlobalVars[14] = 0;  // GVAR_ENEMY_DEN
+                    gGameGlobalVars[550] = 1; // GVAR_DEN_CAR_PART_PIP (Smitty, item 253)
+                    gGameGlobalVars[551] = 1; // GVAR_DEN_ANNA_LOCKET_PIP (Anna, item 252)
+                    removeAllDudeItemsByPid(252);
+                    removeAllDudeItemsByPid(253);
+
+                    Object* anna = findEntityOnElevation(0, 48, 16777245, true);
+                    if (anna == nullptr) {
+                        devAutotestLog("FAIL: qg Stage3a dcanna.int(48) missing on map 6\n");
+                        exit(EXIT_FAILURE);
+                    }
+                    anna->flags &= ~OBJECT_HIDDEN;
+
+                    questTrackerSyncBaseline(-1);
+                    int annaKey = findActiveQuestKey(1501, 551);
+                    int smittyKey = findActiveQuestKey(1501, 550);
+                    if (annaKey < 0 || smittyKey < 0) {
+                        devAutotestLog("FAIL: qg Stage3a quest keys missing (anna=%d smitty=%d)\n", annaKey, smittyKey);
+                        exit(EXIT_FAILURE);
+                    }
+                    if (!questTrackerPromotePrimaryPin(annaKey)) {
+                        devAutotestLog("FAIL: qg Stage3a questTrackerPromotePrimaryPin(annaKey) failed\n");
+                        exit(EXIT_FAILURE);
+                    }
+                    questGuidanceUpdateFrame(true);
+
+                    OverheadMarkerKind annaBefore = questGuidanceGetCachedOverheadKindForScript(48, 16777245);
+                    OverheadMarkerKind smittyBefore = questGuidanceGetCachedOverheadKindForScript(44, 16777436);
+                    if (annaBefore != OverheadMarkerKind::InProgressSilverQuestion
+                        || smittyBefore != OverheadMarkerKind::InProgressSilverQuestion) {
+                        devAutotestLog("FAIL: qg Stage3a before-item expected Silver?, got anna=%s smitty=%s\n",
+                            overheadMarkerKindName(annaBefore), overheadMarkerKindName(smittyBefore));
+                        exit(EXIT_FAILURE);
+                    }
+
+                    if (!giveDudeItem(252, 1) || !giveDudeItem(253, 1)) {
+                        devAutotestLog("FAIL: qg Stage3a failed to add collect items 252/253\n");
+                        exit(EXIT_FAILURE);
+                    }
+                    questGuidanceUpdateFrame(true);
+
+                    OverheadMarkerKind annaAfter = questGuidanceGetCachedOverheadKindForScript(48, 16777245);
+                    OverheadMarkerKind smittyAfter = questGuidanceGetCachedOverheadKindForScript(44, 16777436);
+                    if (annaAfter != OverheadMarkerKind::TrackedTurnInGold
+                        || smittyAfter != OverheadMarkerKind::TurnInGoldQuestion) {
+                        devAutotestLog("FAIL: qg Stage3a after-item expected anna=TrackedTurnInGold smitty=TurnInGoldQuestion, got anna=%s smitty=%s\n",
+                            overheadMarkerKindName(annaAfter), overheadMarkerKindName(smittyAfter));
+                        exit(EXIT_FAILURE);
+                    }
+                    // Enter Anna's ruined house (lift roof) and center on Anna for clean refined CRT gold '?' shot
+                    int nearAnna = tileGetTileInDirection(anna->tile, ROTATION_SE, 2);
+                    if (tileIsValid(nearAnna)) {
+                        objectSetLocation(gDude, nearAnna, static_cast<MapElevation>(gElevation), nullptr);
+                    }
+                    liftRoofOverTile(anna->tile);
+                    worldViewSetZoom(screenGetWidth() <= 640 ? 1.25f : 1.75f, -1, -1);
+                    tileSetCenter(anna->tile, TILE_SET_CENTER_REFRESH_WINDOW);
+                    devAutotestLog("  [Stage 3a PASS] Anna(1501:551) %s->%s, Smitty(1501:550) %s->%s\n",
+                        overheadMarkerKindName(annaBefore), overheadMarkerKindName(annaAfter),
+                        overheadMarkerKindName(smittyBefore), overheadMarkerKindName(smittyAfter));
+                } else if (phase == 8) {
+                    // Stage 3b + Stage 5a (Mode 2 Classic): Klamath Smiley worldmap exit + offscreen edge compass zero-overlap
+                    if (mapLoadById(MAP_KLAMATH_1) != 0) {
+                        devAutotestLog("FAIL: qg Stage3b mapLoadById(MAP_KLAMATH_1) failed\n");
+                        exit(EXIT_FAILURE);
+                    }
+                    gGameGlobalVars[68] = 0;
+                    gGameGlobalVars[197] = 1; // Smiley active
+                    gGameGlobalVars[205] = 0;
+                    gGameGlobalVars[601] = 1; // Toxic Caves power restored
+                    wmAreaSetVisibleState(CITY_KLAMATH_TOXIC_CAVES, CITY_STATE_KNOWN, 0);
+
+                    questTrackerSyncBaseline(-1);
+                    sSmileyKey = findActiveQuestKey(1502, 197);
+                    if (sSmileyKey < 0 || !questTrackerPromotePrimaryPin(sSmileyKey)) {
+                        devAutotestLog("FAIL: qg Stage3b could not promote Klamath Smiley primary pin (key=%d)\n", sSmileyKey);
+                        exit(EXIT_FAILURE);
+                    }
+                    questGuidanceUpdateFrame(true);
+
+                    QuestGuidanceOverlayStats kStats = questGuidanceGetLastOverlayStats();
+                    WorldmapGuidanceTarget wmTarget = questGuidanceGetPrimaryWorldmapTarget();
+                    if (kStats.primaryRouteStatus != RouteStatus::WorldmapExit
+                        || kStats.primaryFirstEdgeKind != PortalEdgeKind::WorldmapExit
+                        || !wmTarget.valid || wmTarget.targetCity != static_cast<int>(CITY_KLAMATH_TOXIC_CAVES)) {
+                        devAutotestLog("FAIL: qg Stage3b Klamath->ToxicCaves route mismatch (status=%s edge=%s wmValid=%d wmCity=%d)\n",
+                            routeStatusName(kStats.primaryRouteStatus), portalEdgeKindName(kStats.primaryFirstEdgeKind),
+                            wmTarget.valid ? 1 : 0, wmTarget.targetCity);
+                        exit(EXIT_FAILURE);
+                    }
+
+                    objectSetLocation(gDude, 12692, ELEVATION_FIRST, nullptr);
+                    worldViewSetZoom(2.0f, -1, -1);
+                    tileSetCenter(12692, TILE_SET_CENTER_REFRESH_WINDOW);
+                    questGuidanceUpdateFrame(true);
+                    renderPresent();
+                    renderPresent();
+                    verifyCompassZeroHudOverlap("Mode2 Classic Stage5a");
+                } else if (phase == 9) {
+                    // Stage 3c-1: Toxic Caves elev 0 -> LadderDown to elev 1
+                    if (mapLoadById(MAP_KLAMATH_TOXICCAVES) != 0) {
+                        devAutotestLog("FAIL: qg Stage3c mapLoadById(MAP_KLAMATH_TOXICCAVES) failed\n");
+                        exit(EXIT_FAILURE);
+                    }
+                    for (int e = 0; e < 3; ++e) {
+                        std::vector<Object*> toClear;
+                        for (Object* obj = objectFindFirstAtElevation(static_cast<MapElevation>(e)); obj != nullptr; obj = objectFindNextAtElevation()) {
+                            if (obj == gDude || FrmId(obj).objectType() != OBJ_TYPE_CRITTER) {
+                                continue;
+                            }
+                            if (resolveObjScriptIdx(obj) == 82) {
+                                continue;
+                            }
+                            toClear.push_back(obj);
+                        }
+                        for (Object* obj : toClear) {
+                            objectDestroy(obj, nullptr);
+                        }
+                    }
+                    mapSetElevation(ELEVATION_FIRST);
+                    questGuidanceUpdateFrame(true);
+                    QuestGuidanceOverlayStats tc0 = questGuidanceGetLastOverlayStats();
+                    if (tc0.primaryRouteStatus != RouteStatus::PortalHop
+                        || tc0.primaryFirstEdgeKind != PortalEdgeKind::LadderDown
+                        || tc0.primaryFirstEdgeNextMap != static_cast<int>(MAP_KLAMATH_TOXICCAVES)
+                        || tc0.primaryFirstEdgeNextElev != 1) {
+                        devAutotestLog("FAIL: qg Stage3c ToxicCaves elev0 expected PortalHop/LadderDown->(12,1), got status=%s kind=%s next=(%d,%d)\n",
+                            routeStatusName(tc0.primaryRouteStatus), portalEdgeKindName(tc0.primaryFirstEdgeKind),
+                            tc0.primaryFirstEdgeNextMap, tc0.primaryFirstEdgeNextElev);
+                        exit(EXIT_FAILURE);
+                    }
+                    int nearLadder = tileGetTileInDirection(20879, ROTATION_SW, 2);
+                    if (tileIsValid(nearLadder)) {
+                        objectSetLocation(gDude, nearLadder, ELEVATION_FIRST, nullptr);
+                    }
+                    worldViewSetZoom(1.5f, -1, -1);
+                    tileSetCenter(20879, TILE_SET_CENTER_REFRESH_WINDOW);
+                    devAutotestLog("  [Stage 3c-1 PASS] ToxicCaves elev0 -> LadderDown -> (12,1)\n");
+                } else if (phase == 10) {
+                    // Stage 3c-2: Toxic Caves elev 2 -> Elevator 13 recommends level 0 (to Smiley on elev 1)
+                    mapSetElevation(ELEVATION_THIRD);
+                    questGuidanceUpdateFrame(true);
+                    QuestGuidanceOverlayStats tc2 = questGuidanceGetLastOverlayStats();
+                    int recLvl13 = questGuidanceGetRecommendedElevatorLevel(13);
+                    int recLvlOther = questGuidanceGetRecommendedElevatorLevel(15);
+                    if (tc2.primaryRouteStatus != RouteStatus::PortalHop
+                        || tc2.primaryFirstEdgeKind != PortalEdgeKind::Elevator
+                        || tc2.primaryFirstEdgeElevatorId != 13
+                        || recLvl13 != 0
+                        || recLvlOther != -1) {
+                        devAutotestLog("FAIL: qg Stage3c ToxicCaves elev2 expected Elevator(13)->lvl 0, got status=%s kind=%s id=%d rec13=%d rec15=%d\n",
+                            routeStatusName(tc2.primaryRouteStatus), portalEdgeKindName(tc2.primaryFirstEdgeKind),
+                            tc2.primaryFirstEdgeElevatorId, recLvl13, recLvlOther);
+                        exit(EXIT_FAILURE);
+                    }
+                    devAutotestLog("  [Stage 3c-2 PASS] ToxicCaves elev2 -> Elevator(13) recommendedLevel=%d (other=-1)\n", recLvl13);
+                } else if (phase == 11) {
+                    // Stage 3c-3: Toxic Caves elev 1 -> direct target on live Smiley (script 82)
+                    mapSetElevation(ELEVATION_SECOND);
+                    questGuidanceUpdateFrame(true);
+                    QuestGuidanceOverlayStats tc1 = questGuidanceGetLastOverlayStats();
+                    OverheadMarkerKind smileyKind = questGuidanceGetCachedOverheadKindForScript(82, 16777311);
+                    if (tc1.primaryRouteStatus != RouteStatus::DirectTarget
+                        || smileyKind != OverheadMarkerKind::TrackedTargetDiamond) {
+                        devAutotestLog("FAIL: qg Stage3c ToxicCaves elev1 expected DirectTarget & TrackedTargetDiamond on Smiley(82), got status=%s kind=%s\n",
+                            routeStatusName(tc1.primaryRouteStatus), overheadMarkerKindName(smileyKind));
+                        exit(EXIT_FAILURE);
+                    }
+                    devAutotestLog("  [Stage 3c-3 PASS] ToxicCaves elev1 -> DirectTarget & TrackedTargetDiamond on kcsmiley(82)\n");
+                } else if (phase == 12) {
+                    // Stage 4a prep: return to Klamath with active markers & compass before entering combat
+                    if (mapLoadById(MAP_KLAMATH_1) != 0) {
+                        devAutotestLog("FAIL: qg Stage4a reload MAP_KLAMATH_1 failed\n");
+                        exit(EXIT_FAILURE);
+                    }
+                    gGameGlobalVars[68] = 0;
+                    gGameGlobalVars[197] = 1;
+                    gGameGlobalVars[198] = 0;
+                    questGuidanceUpdateFrame(true);
+                    if (questGuidanceGetCachedMarkerCount() == 0) {
+                        devAutotestLog("FAIL: qg Stage4a expected markers > 0 before combat\n");
+                        exit(EXIT_FAILURE);
+                    }
+                    sCombatEndBySitOrig = settings.enhancements.combat_end_buttons_by_situation;
+                    settings.enhancements.combat_end_buttons_by_situation = false;
+                } else if (phase == 13) {
+                    // Stage 4a verify: inside combat, overheadMarkersDrawn == 0 and compassDrawn == false
+                    if (!isInCombat()) {
+                        devAutotestLog("FAIL: qg Stage4a not in combat\n");
+                        exit(EXIT_FAILURE);
+                    }
+                    questGuidanceUpdateFrame(true);
+                    renderPresent();
+                    QuestGuidanceOverlayStats combatStats = questGuidanceGetLastOverlayStats();
+                    if (combatStats.overheadMarkersDrawn != 0 || combatStats.compassDrawn) {
+                        devAutotestLog("FAIL: qg Stage4a combat hide violated (overhead=%d compass=%d)\n",
+                            combatStats.overheadMarkersDrawn, combatStats.compassDrawn ? 1 : 0);
+                        exit(EXIT_FAILURE);
+                    }
+                    devAutotestLog("  [Stage 4a PASS] inCombat=1 -> overheadMarkersDrawn=0, compassDrawn=0\n");
+                } else if (phase == 14) {
+                    // Stage 4b: destroy_object anti-UAF stress under ASan+UBSan
+                    settings.enhancements.combat_end_buttons_by_situation = sCombatEndBySitOrig;
+                    if (isInCombat()) {
+                        devAutotestLog("FAIL: qg Stage4b failed to exit combat cleanly\n");
+                        exit(EXIT_FAILURE);
+                    }
+                    if (mapLoadById(MAP_KLAMATH_1) != 0) {
+                        devAutotestLog("FAIL: qg Stage4b reload MAP_KLAMATH_1 failed\n");
+                        exit(EXIT_FAILURE);
+                    }
+                    gGameGlobalVars[68] = 0;
+                    gGameGlobalVars[197] = 0;
+                    gGameGlobalVars[205] = 0;
+                    questGuidanceUpdateFrame(true);
+                    Object* victim = findEntityOnElevation(0, 76, 16777275, false);
+                    OverheadMarkerKind beforeKill = questGuidanceGetCachedOverheadKindForScript(76, 16777275);
+                    if (victim == nullptr || beforeKill != OverheadMarkerKind::AvailableAmberExclaim) {
+                        devAutotestLog("FAIL: qg Stage4b target kcardin(76) missing or not '!' (kind=%s)\n",
+                            overheadMarkerKindName(beforeKill));
+                        exit(EXIT_FAILURE);
+                    }
+                    liftRoofOverTile(victim->tile);
+                    tileSetCenter(victim->tile, TILE_SET_CENTER_REFRESH_WINDOW);
+                    renderPresent();
+
+                    objectDestroy(victim, nullptr);
+                    victim = nullptr;
+
+                    for (int f = 0; f < 5; ++f) {
+                        renderPresent();
+                    }
+                    questGuidanceUpdateFrame(true);
+                    OverheadMarkerKind afterRefresh = questGuidanceGetCachedOverheadKindForScript(76, 16777275);
+                    if (afterRefresh != OverheadMarkerKind::None) {
+                        devAutotestLog("FAIL: qg Stage4b destroyed NPC still had cached marker %s\n",
+                            overheadMarkerKindName(afterRefresh));
+                        exit(EXIT_FAILURE);
+                    }
+                    critterSetBaseStat(gDude, STAT_INTELLIGENCE, sOrigBaseIq);
+                    critterSetBonusStat(gDude, STAT_INTELLIGENCE, sOrigBonusIq);
+                    devAutotestLog("  [Stage 4b PASS] destroy_object + 5 render frames under ASan+UBSan: 0 UAF / 0 crash\n");
+                    devAutotestLog("  handheld_quest_guidance_bench PASS (%dx%d — DUAL-MODE PHASE 4B-3 ALL STAGES VERIFIED)\n",
+                        screenGetWidth(), screenGetHeight());
                 }
             }
             break;

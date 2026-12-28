@@ -980,6 +980,38 @@
 {1892}{}{Direct Relay}
 {1893}{}{No email app needed}
 {1894}{}{Hex opcodes preserved}
+{1900}{}{Quest Overhead Markers}
+{1901}{}{Off}
+{1902}{}{Available & Turn-In}
+{1903}{}{All (with In-Progress)}
+{1904}{}{Quest Waypoint & Compass}
+{1905}{}{Auto-Track New Quest}
+{1906}{}{Set Active}
+{1907}{}{Active Waypoint}
+{1908}{}{Exit Area -> %s}
+{1909}{}{Go to: %s}
+{1910}{}{Elevator -> Level %d}
+{1911}{}{Entered Quest Search Area}
+{1912}{}{Location Unknown - Investigate Clues}
+{1913}{}{%d targets remaining}
+{1914}{}{Path Locked - Check Prerequisites}
+{1915}{}{Quest Guidance}
+{1916}{}{Guidance Style}
+{1917}{}{Progressive Explorer}
+{1918}{}{Modern CRPG}
+{1919}{}{Classic Guided}
+{1920}{}{Off (Purist)}
+{1921}{}{Clue Level: %d/3}
+{1922}{}{Reveal Clue}
+{1923}{}{Mark Search Area}
+{1924}{}{Exact Waypoint}
+{1925}{}{Hide Hints}
+{1926}{}{Field Note}
+{1927}{}{Detailed Lead}
+{1928}{}{New clue noted after talking with %s}
+{1929}{}{New clues noted in Pip-Boy (%d quests)}
+{1930}{}{Area marked on Pip-Boy map}
+{1931}{}{Press Scan to pulse direction}
 {1950}{}{Device Form Factor}
 {1951}{}{Auto}
 {1952}{}{Handheld}

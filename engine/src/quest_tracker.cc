@@ -18,7 +18,9 @@
 #include "message.h"
 #include "pipboy.h"
 #include "platform_compat.h"
+#include "quest_guidance.h"
 #include "save_storage.h"
+#include "settings.h"
 #include "stat.h"
 #include "svga.h"
 #include "worldmap.h"
@@ -229,6 +231,8 @@ namespace {
         view.locationName = def.locationName;
         view.description = def.description;
         view.gvar = def.gvar;
+        view.displayThreshold = def.displayThreshold;
+        view.completedThreshold = def.completedThreshold;
         view.completed = completed;
         view.pinned = pinned;
         view.isCurrentCity = def.isCurrentCity;
@@ -295,8 +299,21 @@ void QuestTrackerState::reset()
     knownRecords_.clear();
     pinnedKeys_.clear();
     toastQueue_.clear();
+    preservedQuestGuidanceSection_.clear();
     nextSeq_ = 1;
     baselineSynced_ = false;
+}
+
+void QuestTrackerState::pushCustomToast(const std::string& text)
+{
+    if (text.empty()) {
+        return;
+    }
+    QuestTransitionToast toast;
+    toast.isCompleted = false;
+    toast.description = text;
+    toast.isCustom = true;
+    toastQueue_.push_back(std::move(toast));
 }
 
 void QuestTrackerState::syncBaseline(const std::vector<QuestDefInput>& defs)
@@ -440,6 +457,9 @@ QuestPollResult QuestTrackerState::pollTransitions(const std::vector<QuestDefInp
             rec.acceptedSeq = accSeq;
             if (!currCompleted) {
                 compSeq = 0;
+                if (result.firstNewlyAcceptedKey < 0) {
+                    result.firstNewlyAcceptedKey = key;
+                }
                 noteToastCandidate(def.gvar, false, def.displayThreshold, def);
             } else {
                 // Direct jump from hidden to completed.
@@ -497,7 +517,7 @@ QuestPollResult QuestTrackerState::pollTransitions(const std::vector<QuestDefInp
     return result;
 }
 
-std::string QuestTrackerState::serializeMetaIni(int playerLevel) const
+std::string QuestTrackerState::serializeMetaIni(int playerLevel, const std::string& extraSections) const
 {
     std::ostringstream out;
     out << "[quest_tracker]\n";
@@ -533,6 +553,13 @@ std::string QuestTrackerState::serializeMetaIni(int playerLevel) const
     if (playerLevel > 0) {
         out << "\n[handheld_save]\n";
         out << "player_level=" << playerLevel << "\n";
+    }
+    const std::string& guidanceBlock = !extraSections.empty() ? extraSections : preservedQuestGuidanceSection_;
+    if (!guidanceBlock.empty()) {
+        out << "\n" << guidanceBlock;
+        if (guidanceBlock.back() != '\n') {
+            out << "\n";
+        }
     }
     return out.str();
 }
@@ -589,6 +616,7 @@ bool QuestTrackerState::deserializeMetaIni(const std::string& iniText)
     bool sawTrackerSection = false;
     uint32_t parsedNextSeq = 1;
     std::vector<int> parsedPins;
+    std::string parsedGuidanceSection;
 
     struct SavedEntry {
         int questKey = 0;
@@ -613,7 +641,15 @@ bool QuestTrackerState::deserializeMetaIni(const std::string& iniText)
             section = trimCopy(line.substr(1, line.size() - 2));
             if (section == "quest_tracker") {
                 sawTrackerSection = true;
+            } else if (section == "quest_guidance") {
+                parsedGuidanceSection = "[quest_guidance]\n";
             }
+            continue;
+        }
+
+        if (section == "quest_guidance") {
+            parsedGuidanceSection += line;
+            parsedGuidanceSection.push_back('\n');
             continue;
         }
 
@@ -675,6 +711,7 @@ bool QuestTrackerState::deserializeMetaIni(const std::string& iniText)
 
     nextSeq_ = parsedNextSeq;
     pinnedKeys_ = std::move(parsedPins);
+    preservedQuestGuidanceSection_ = std::move(parsedGuidanceSection);
 
     knownRecords_.clear();
     for (const SavedEntry& se : parsedEntries) {
@@ -834,9 +871,64 @@ QuestPinToggleResult QuestTrackerState::togglePin(int questKey)
     return QuestPinToggleResult::Pinned;
 }
 
+bool QuestTrackerState::promotePrimaryPin(int questKey)
+{
+    QuestItemView* target = nullptr;
+    for (QuestItemView& item : items_) {
+        if (item.questKey == questKey) {
+            target = &item;
+            break;
+        }
+    }
+    if (target == nullptr || target->completed) {
+        return false;
+    }
+
+    auto pinIt = std::find(pinnedKeys_.begin(), pinnedKeys_.end(), questKey);
+    if (pinIt != pinnedKeys_.end()) {
+        if (pinIt != pinnedKeys_.begin()) {
+            pinnedKeys_.erase(pinIt);
+            pinnedKeys_.insert(pinnedKeys_.begin(), questKey);
+        }
+    } else {
+        if (static_cast<int>(pinnedKeys_.size()) >= kMaxPinnedQuests) {
+            pinnedKeys_.pop_back();
+        }
+        pinnedKeys_.insert(pinnedKeys_.begin(), questKey);
+    }
+
+    for (QuestItemView& item : items_) {
+        item.pinned = !item.completed
+            && (std::find(pinnedKeys_.begin(), pinnedKeys_.end(), item.questKey) != pinnedKeys_.end());
+    }
+    return true;
+}
+
 bool QuestTrackerState::isPinned(int questKey) const
 {
     return std::find(pinnedKeys_.begin(), pinnedKeys_.end(), questKey) != pinnedKeys_.end();
+}
+
+bool QuestTrackerState::isPrimaryPin(int questKey) const
+{
+    return !pinnedKeys_.empty() && pinnedKeys_.front() == questKey;
+}
+
+bool QuestTrackerState::getPrimaryPinnedQuest(QuestItemView* outItem) const
+{
+    if (pinnedKeys_.empty()) {
+        return false;
+    }
+    const int primaryKey = pinnedKeys_.front();
+    for (const QuestItemView& item : items_) {
+        if (item.questKey == primaryKey && !item.completed) {
+            if (outItem != nullptr) {
+                *outItem = item;
+            }
+            return true;
+        }
+    }
+    return false;
 }
 
 bool QuestTrackerState::cityHasPinnedQuest(int worldAreaIdOrLocationMsgId) const
@@ -1092,6 +1184,13 @@ void questTrackerPollTransitions(bool forceImmediate)
     QuestPollResult res = gTrackerState.pollTransitions(defs);
     snapshotQuestGvars(rawDefs, rawCount, gen);
 
+    if (settings.handheld.quest_auto_track_new
+        && res.anyAccepted
+        && res.firstNewlyAcceptedKey >= 0
+        && gTrackerState.pinnedQuestKeys().empty()) {
+        gTrackerState.promotePrimaryPin(res.firstNewlyAcceptedKey);
+    }
+
     if (res.anyCompleted) {
         soundPlayFile("ib1p1xx1");
     } else if (res.anyAccepted) {
@@ -1147,7 +1246,8 @@ bool questTrackerSaveSlotMeta(const std::string& slotDirPath)
     }
     std::string metaPath = slotDirPath + "/" + kQuestMetaFileName;
     int playerLevel = (gGameLoaded && gDude != nullptr) ? pcGetStat(PC_STAT_LEVEL) : -1;
-    return saveStorage::writeFile(metaPath, gTrackerState.serializeMetaIni(playerLevel));
+    std::string guidanceIni = questGuidanceSerializeMetaIni();
+    return saveStorage::writeFile(metaPath, gTrackerState.serializeMetaIni(playerLevel, guidanceIni));
 }
 
 int questTrackerReadSlotPlayerLevel(int slotIndex)
@@ -1163,12 +1263,23 @@ int questTrackerReadSlotPlayerLevel(int slotIndex)
 std::string questTrackerSerializeMetaIni()
 {
     int playerLevel = (gGameLoaded && gDude != nullptr) ? pcGetStat(PC_STAT_LEVEL) : -1;
-    return gTrackerState.serializeMetaIni(playerLevel);
+    std::string guidanceIni = questGuidanceSerializeMetaIni();
+    return gTrackerState.serializeMetaIni(playerLevel, guidanceIni);
 }
 
 bool questTrackerDeserializeMetaIni(const std::string& iniText)
 {
     return gTrackerState.deserializeMetaIni(iniText);
+}
+
+const std::string& questTrackerGetLoadedQuestGuidanceMetaIni()
+{
+    return gTrackerState.preservedQuestGuidanceSection();
+}
+
+void questTrackerPushCustomToast(const std::string& text)
+{
+    gTrackerState.pushCustomToast(text);
 }
 
 std::vector<QuestItemView> questTrackerGetItems(QuestFilterTab tab)
@@ -1230,9 +1341,33 @@ QuestPinToggleResult questTrackerTogglePin(int questKey)
     return gTrackerState.togglePin(questKey);
 }
 
+bool questTrackerPromotePrimaryPin(int questKey)
+{
+    if (gGameLoaded && !gTrackerState.isBaselineSynced()) {
+        questTrackerSyncBaseline(-1);
+    }
+    return gTrackerState.promotePrimaryPin(questKey);
+}
+
 bool questTrackerIsPinned(int questKey)
 {
     return gTrackerState.isPinned(questKey);
+}
+
+bool questTrackerIsPrimaryPin(int questKey)
+{
+    return gTrackerState.isPrimaryPin(questKey);
+}
+
+bool questTrackerGetPrimaryPinnedQuest(QuestItemView* outItem)
+{
+    if (!gGameLoaded) {
+        return false;
+    }
+    if (!gTrackerState.isBaselineSynced()) {
+        questTrackerSyncBaseline(-1);
+    }
+    return gTrackerState.getPrimaryPinnedQuest(outItem);
 }
 
 bool questTrackerCityHasPinnedQuest(int worldAreaIdOrLocationMsgId)

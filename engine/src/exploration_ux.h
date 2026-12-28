@@ -143,6 +143,11 @@ enum class RichMarkerCategory : int {
     Interact = 1,
     Npc = 2,
     Hostile = 3,
+    // [QUEST_GUIDANCE_HOOK:BEGIN]
+    QuestAvailable = 4,
+    QuestTurnIn = 5,
+    QuestTarget = 6,
+    // [QUEST_GUIDANCE_HOOK:END]
 };
 
 struct RichMapMarker {

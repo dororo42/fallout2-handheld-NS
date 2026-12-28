@@ -39,6 +39,7 @@
 #include "party_member.h"
 #include "proto.h"
 #include "proto_instance.h"
+#include "quest_guidance.h"
 #include "queue.h"
 #include "random.h"
 #include "script_sound.h"
@@ -449,6 +450,7 @@ int mapSetElevation(MapElevation elevation)
     }
 
     tile_hires_stencil_on_center_tile_or_elevation_change();
+    questGuidanceOnMapChanged();
 
     return 0;
 }
@@ -1245,6 +1247,7 @@ err:
     mapSetEnteringLocation(ELEVATION_INVALID, -1, ROTATION_INVALID);
 
     tile_hires_stencil_on_map_load();
+    questGuidanceOnMapChanged();
 
     gameMovieFadeOut();
 

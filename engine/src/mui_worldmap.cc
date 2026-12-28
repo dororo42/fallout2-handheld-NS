@@ -21,6 +21,9 @@
 #include "input.h"
 #include "kb.h"
 #include "mui_focus.h"
+// [QUEST_GUIDANCE_HOOK:BEGIN]
+#include "quest_guidance.h"
+// [QUEST_GUIDANCE_HOOK:END]
 #include "quest_tracker.h"
 #include "scripts.h"
 #include "settings.h"
@@ -292,6 +295,9 @@ namespace {
         const MuiTheme& theme = muiTheme();
         const MuiThemePalette& pal = muiSkinPalette();
         const bool retro = muiSkinIsRetroTheme();
+        // [QUEST_GUIDANCE_HOOK:BEGIN]
+        const WorldmapGuidanceTarget guidanceTarget = questGuidanceGetPrimaryWorldmapTarget();
+        // [QUEST_GUIDANCE_HOOK:END]
         for (const WorldmapMobileCity& city : state.cities) {
             float x;
             float y;
@@ -307,6 +313,21 @@ namespace {
                 || (!city.name.empty() && questTrackerCityNameHasPinnedQuest(city.name.c_str()));
             bool hasQuest = hasPinnedQuest || explorationUxQuestMarksCity(city.area, city.name);
             MuiColor color = destination ? kDestination : (hasQuest ? kSkinAmber : theme.accent);
+            // [QUEST_GUIDANCE_HOOK:BEGIN]
+            if (guidanceTarget.valid && guidanceTarget.cityKnown && city.area == guidanceTarget.targetCity) {
+                hasPinnedQuest = true;
+                hasQuest = true;
+                color = destination ? kDestination : muiSkinPalette().warningAccent;
+                if (!current) {
+                    float px = 0.0f, py = 0.0f;
+                    toScreen(screen, state.partyX, state.partyY, &px, &py);
+                    float dx = x - px, dy = y - py, dist = std::hypot(dx, dy);
+                    for (float t = ui.dp(14.0f); t < dist - radius; t += ui.dp(11.0f)) {
+                        muiFillCircle(px + dx * t / dist, py + dy * t / dist, ui.dp(1.8f), muiSkinPalette().warningAccent.withAlpha(185));
+                    }
+                }
+            }
+            // [QUEST_GUIDANCE_HOOK:END]
 
             if (hasPinnedQuest) {
                 float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(ui.now) * 0.0055f);
@@ -761,6 +782,9 @@ namespace {
         bool scrolling = ui.isScrolling("worldmap.towns.list");
 
         muiPushClip(list);
+        // [QUEST_GUIDANCE_HOOK:BEGIN]
+        const WorldmapGuidanceTarget listGuidanceTarget = questGuidanceGetPrimaryWorldmapTarget();
+        // [QUEST_GUIDANCE_HOOK:END]
         float y = list.y - offset;
         for (int area : state.destinations) {
             MuiRect row = { list.x, y, list.w, rowHeight };
@@ -782,6 +806,12 @@ namespace {
             bool hasPinnedQuest = questTrackerCityHasPinnedQuest(area)
                 || (!cityRawName.empty() && questTrackerCityNameHasPinnedQuest(cityRawName.c_str()));
             bool hasQuest = hasPinnedQuest || explorationUxQuestMarksCity(area, cityRawName);
+            // [QUEST_GUIDANCE_HOOK:BEGIN]
+            if (listGuidanceTarget.valid && listGuidanceTarget.cityKnown && area == listGuidanceTarget.targetCity) {
+                hasPinnedQuest = true;
+                hasQuest = true;
+            }
+            // [QUEST_GUIDANCE_HOOK:END]
 
             bool pressed = false;
             if (ui.touchable("worldmap.towns.list." + std::to_string(area), row, &pressed) && !scrolling && !here) {
@@ -944,6 +974,22 @@ namespace {
         }
 
         buildStatus(ui, { menu.right() + ui.dp(8.0f), menu.y, 0.0f, size });
+        // [QUEST_GUIDANCE_HOOK:BEGIN]
+        const WorldmapGuidanceTarget wmGuidance = questGuidanceGetPrimaryWorldmapTarget();
+        if (wmGuidance.valid && !wmGuidance.cityKnown && !state.encounter) {
+            std::u32string hint = muiDecodeGameText(muiText(1912, "Location Unknown - Investigate Clues"));
+            float hSz = ui.dp(12.5f);
+            float hW = std::min(safe.w - ui.dp(24.0f), muiTextWidth(hint, hSz) + ui.dp(24.0f));
+            MuiRect hRect = { safe.x + margin, menu.bottom() + ui.dp(8.0f), hW, ui.dp(30.0f) };
+            if (retro) {
+                muiSkinDrawTooltipFrame(hRect, ui.pixelsPerDp);
+            } else {
+                muiFillRoundRect(hRect, ui.dp(theme.radius), pal.crtBg.withAlpha(235));
+                muiStrokeRoundRect(hRect, ui.dp(theme.radius), ui.dp(1.2f), pal.warningAccent);
+            }
+            muiDrawTextAligned(hint, hRect.inset(ui.dp(8.0f), 0.0f), muiFitTextSize(hint, hRect.w - ui.dp(16.0f), hSz, ui.dp(9.5f)), pal.warningAccent, MuiAlign::Center, MuiAlign::Center);
+        }
+        // [QUEST_GUIDANCE_HOOK:END]
 
         if (settings.handheld.worldmap_speed_ctrl && state.encounter) {
             std::u32string encBanner = muiDecodeGameText(muiText(state.encounterSpecial ? 1595 : 1594, state.encounterSpecial ? "* Special Encounter Detected" : "! Wasteland Encounter Detected"));

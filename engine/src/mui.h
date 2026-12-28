@@ -501,6 +501,10 @@ struct MuiElevatorView {
     float gaugeStepTime = 0.0f;
     // The lift starts from [from] to [to] (its sound).
     std::function<void(int from, int to)> onTravel;
+    // [QUEST_GUIDANCE_HOOK:BEGIN]
+    // Recommended button level (0..3) for active quest waypoint, or -1 if none.
+    int recommendedLevel = -1;
+    // [QUEST_GUIDANCE_HOOK:END]
 };
 
 int muiElevatorRun(const MuiElevatorView& view);
