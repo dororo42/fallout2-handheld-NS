@@ -2112,7 +2112,7 @@ namespace {
         int poison = critterGetPoison(gDude);
         int rad = critterGetRadiation(gDude);
 
-        std::u32string title = muiDecodeGameText(text({ 1908, "Vitals & Status" }));
+        std::u32string title = muiDecodeGameText(text({ 1963, "Vitals & Status" }));
         std::vector<std::u32string> lines;
         lines.push_back(U"HP " + numberText(hp) + U"/" + numberText(maxHp) + U"   AC " + numberText(ac) + U"   AP " + numberText(std::max(gActionPoints, 0)) + U"/" + numberText(gMaxActionPoints));
         if (dudeHasState(DUDE_STATE_SNEAKING)) {
@@ -2344,7 +2344,7 @@ namespace {
         }
 
         // Compact riveted brass nameplate at the bottom rim for instant discoverability.
-        std::u32string wheelLbl = muiDecodeGameText(text({ 1919, "Wheel" }));
+        std::u32string wheelLbl = muiDecodeGameText(text({ 1974, "Wheel" }));
         float pillW = std::clamp(size * 0.86f, ui.dp(36.0f), ui.dp(54.0f));
         float pillH = ui.dp(16.0f);
         MuiRect pill = { medRect.centerX() - pillW * 0.5f, medRect.bottom() - pillH * 0.62f, pillW, pillH };
@@ -2405,7 +2405,7 @@ namespace {
         }
         float leverArtH = std::max(leverRect.h - ui.dp(14.0f), ui.dp(34.0f));
         muiSkinDrawSwapLever({ leverRect.x, leverRect.y, leverRect.w, leverArtH }, ui.pixelsPerDp, swapPressed);
-        std::u32string swapLbl = muiDecodeGameText(text({ 1920, "Swap" }));
+        std::u32string swapLbl = muiDecodeGameText(text({ 1975, "Swap" }));
         muiDrawTextAligned(swapLbl, { leverRect.x - ui.dp(2.0f), leverRect.bottom() - ui.dp(13.0f), leverRect.w + ui.dp(4.0f), ui.dp(13.0f) },
             muiFitTextSize(swapLbl, leverRect.w + ui.dp(2.0f), ui.dp(10.0f), ui.dp(8.0f)),
             swapPressed ? kSkinFocusGold : kSkinBronze, MuiAlign::Center, MuiAlign::Center);
@@ -2480,7 +2480,7 @@ namespace {
             }
             float plateSz = std::min(togRect.w, std::max(togRect.h - ui.dp(13.0f), ui.dp(24.0f)));
             muiSkinDrawTogglePlate({ togRect.centerX() - plateSz * 0.5f, togRect.y + ui.dp(1.0f), plateSz, plateSz }, ui.pixelsPerDp, togP);
-            std::u32string modeLbl = muiDecodeGameText(text({ 1921, "Mode" }));
+            std::u32string modeLbl = muiDecodeGameText(text({ 1976, "Mode" }));
             muiDrawTextAligned(modeLbl, { togRect.x - ui.dp(2.0f), togRect.bottom() - ui.dp(12.0f), togRect.w + ui.dp(4.0f), ui.dp(12.0f) },
                 muiFitTextSize(modeLbl, togRect.w + ui.dp(2.0f), ui.dp(9.5f), ui.dp(8.0f)),
                 togP ? kSkinFocusGold : kSkinBronze, MuiAlign::Center, MuiAlign::Center);
@@ -2654,7 +2654,7 @@ namespace {
                     muiSkinDrawRedButton(closeStud, ui.pixelsPerDp, U"\u00D7", ui.dp(12.0f), cp, false, false);
                     MuiRect titleR = { dIn.x + ui.dp(2.0f), dIn.y, std::max(closeStud.x - dIn.x - ui.dp(6.0f), ui.dp(40.0f)), headH };
                     muiPushClip(titleR);
-                    muiDrawTextAligned(muiDecodeGameText(text({ 1906, "Tools" })), titleR, ui.dp(12.5f), kSkinAmber, MuiAlign::Start, MuiAlign::Center);
+                    muiDrawTextAligned(muiDecodeGameText(text({ 1961, "Tools" })), titleR, ui.dp(12.5f), kSkinAmber, MuiAlign::Start, MuiAlign::Center);
                     muiPopClip();
 
                     std::vector<HudElementId> drawerItems = {
@@ -2770,7 +2770,7 @@ namespace {
             float logLatchH = ui.dp(22.0f);
             MuiRect logLatch = { console.x + ui.dp(16.0f), console.y - logLatchH + ui.dp(2.0f), logLatchW, logLatchH };
             gElementRects[static_cast<int>(HudElementId::Log)] = logLatch;
-            std::u32string logLbl = (gLogOpen ? U"\u25BC " : U"\u25B2 ") + muiDecodeGameText(text({ 1902, "Log" }));
+            std::u32string logLbl = (gLogOpen ? U"\u25BC " : U"\u25B2 ") + muiDecodeGameText(text({ 1957, "Log" }));
             if (muiDisclosureFoldLatch(ui, "hud.10", logLatch, logLbl, gLogOpen, !gMessages.empty())) {
                 gLogOpen = !gLogOpen;
                 gLogScrollToEnd = true;
@@ -2870,7 +2870,7 @@ namespace {
                 bool wlp = false;
                 bool wtapped = ui.touchable("hud.tablet_wheel_btn", wheelBar, &wp, &wlp);
                 gElementRects[static_cast<int>(HudElementId::RadialSystem)] = wheelBar;
-                std::u32string wLbl = muiDecodeGameText(text({ 1919, "Wheel" }));
+                std::u32string wLbl = muiDecodeGameText(text({ 1974, "Wheel" }));
                 muiSkinDrawIndustrialButton(wheelBar, ui.pixelsPerDp, wLbl, ui.dp(kUiFontSubBtnDp), MuiButtonStyle::Normal, wp, false);
                 float medSz = std::min(wheelBar.h * 0.72f, ui.dp(24.0f));
                 muiRetroDrawUiIcon(RetroUiIconId::HudWheelBtn, { wheelBar.x + ui.dp(7.0f), wheelBar.centerY() - medSz * 0.5f, medSz, medSz });
@@ -2908,7 +2908,7 @@ namespace {
             muiSkinDrawCastShadow(auxRect, ui.pixelsPerDp, ap ? 0.3f : 0.85f, 3.0f);
             muiSkinDrawSlot(auxRect, ui.pixelsPerDp, gUtilityDrawerOpen || ap, ap);
             muiDrawTextAligned(gUtilityDrawerOpen ? U"\u25BC" : U"\u25B2", { auxRect.x, auxRect.y + ui.dp(8.0f), auxRect.w, ui.dp(18.0f) }, ui.dp(12.5f), kSkinFocusGold, MuiAlign::Center, MuiAlign::Center);
-            std::u32string auxLbl = muiDecodeGameText(text({ 1903, "Aux" }));
+            std::u32string auxLbl = muiDecodeGameText(text({ 1958, "Aux" }));
             muiDrawTextAligned(auxLbl, { auxRect.x, auxRect.centerY() - ui.dp(2.0f), auxRect.w, ui.dp(28.0f) }, muiFitTextSize(auxLbl, auxRect.w - ui.dp(4.0f), ui.dp(11.5f), ui.dp(8.5f)), kSkinBronze, MuiAlign::Center, MuiAlign::Center);
 
             // Auxiliary Sidecar Drawer sliding upward from Bay 5 on demand.

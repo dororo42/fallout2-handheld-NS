@@ -1243,7 +1243,7 @@ namespace {
 
         // Handheld Tab 2: Display & Form Factor
         {
-            Row row { Section::HandheldDisplay, RowKind::Choice, 1675, "UI Visual Theme", Origin::Port, 1924, "Switch between 1998 Heavy-Rust Retro and Modern Clean Green themes." };
+            Row row { Section::HandheldDisplay, RowKind::Choice, 1675, "UI Visual Theme", Origin::Port, 1979, "Switch between 1998 Heavy-Rust Retro and Modern Clean Green themes." };
             row.options = { 1676, 1677 };
             row.optionsFromCe = true;
             row.optionFallbacks = { "Classic", "1998 Retro" };
@@ -1252,8 +1252,8 @@ namespace {
             rows.push_back(row);
         }
         {
-            Row row { Section::HandheldDisplay, RowKind::Choice, 1895, "Device UI Form Factor", Origin::Port, 1900, "Adapts progressive-disclosure HUD across handheld, phone, and tablet" };
-            row.options = { 1896, 1897, 1898, 1899 };
+            Row row { Section::HandheldDisplay, RowKind::Choice, 1950, "Device UI Form Factor", Origin::Port, 1955, "Adapts progressive-disclosure HUD across handheld, phone, and tablet" };
+            row.options = { 1951, 1952, 1953, 1954 };
             row.optionsFromCe = true;
             row.optionFallbacks = { "Auto", "Handheld", "Phone", "Tablet" };
             row.get = [](const Values& values) { return static_cast<float>(std::clamp(values.uiFormFactor, 0, 3)); };
@@ -1261,8 +1261,8 @@ namespace {
             rows.push_back(row);
         }
         {
-            Row row { Section::HandheldDisplay, RowKind::Choice, 1915, "Quick Menu Style", Origin::Port, 1923, "Switch freely between Mechanical Wheel, Slide Drawer, or 1998 Classic Dock on all devices." };
-            row.options = { 1916, 1917, 1918 };
+            Row row { Section::HandheldDisplay, RowKind::Choice, 1970, "Quick Menu Style", Origin::Port, 1978, "Switch freely between Mechanical Wheel, Slide Drawer, or 1998 Classic Dock on all devices." };
+            row.options = { 1971, 1972, 1973 };
             row.optionsFromCe = true;
             row.optionFallbacks = { "Radial Wheel", "Slide Drawer", "Classic Dock" };
             row.get = [](const Values& values) { return static_cast<float>(std::clamp(values.hudMenuStyle, 0, 2)); };
@@ -2904,8 +2904,8 @@ namespace {
             // Core 6 Appearance rows stay front-and-center; power-user tuning folds under Advanced.
             switch (row.textId) {
             case 1675: // UI Visual Theme
-            case 1895: // Device UI Form Factor
-            case 1915: // Quick Menu Style
+            case 1950: // Device UI Form Factor
+            case 1970: // Quick Menu Style
             case 1680: // UI Scale Preset
             case 1657: // HUD Complexity Preset
             case 1536: // On-Screen HUD Minimap
@@ -3063,7 +3063,7 @@ namespace {
 
         // Bold vintage ochre screen title on the left.
         MuiRect titleRect = { hIn.x + ui.dp(4.0f), hIn.y, std::max(rightEdge - hIn.x - ui.dp(8.0f), ui.dp(80.0f)), hIn.h };
-        std::u32string titleStr = muiDecodeGameText(muiText(1909, "System & Terminal Settings"));
+        std::u32string titleStr = muiDecodeGameText(muiText(1964, "System & Terminal Settings"));
         float titleSz = muiFitTextSize(titleStr, titleRect.w, ui.dp(kUiFontTitleDp), ui.dp(12.0f));
         muiPushClip(titleRect);
         muiDrawTextAligned(titleStr, { titleRect.x + ui.dp(0.8f), titleRect.y + ui.dp(1.0f), titleRect.w, titleRect.h }, titleSz, muiRgb(0x0B0804, 235), MuiAlign::Start, MuiAlign::Center);
@@ -3090,11 +3090,11 @@ namespace {
             Section target;
         };
         const SidebarTabDef kSidebarTabs[5] = {
-            { "prefs.handheld_tab.2", 1910, "Appearance", Section::HandheldDisplay },
-            { "prefs.handheld_tab.0", 1911, "Controls", Section::HandheldControls },
-            { "prefs.handheld_tab.3", 1912, "Gameplay", Section::HandheldCombat },
-            { "prefs.sections.2", 1913, "Audio & Display", Section::Sound },
-            { "prefs.handheld_tab.4", 1914, "Tools & Mods", Section::HandheldMods },
+            { "prefs.handheld_tab.2", 1965, "Appearance", Section::HandheldDisplay },
+            { "prefs.handheld_tab.0", 1966, "Controls", Section::HandheldControls },
+            { "prefs.handheld_tab.3", 1967, "Gameplay", Section::HandheldCombat },
+            { "prefs.sections.2", 1968, "Audio & Display", Section::Sound },
+            { "prefs.handheld_tab.4", 1969, "Tools & Mods", Section::HandheldMods },
         };
 
         float sbGap = ui.dp(8.0f);
@@ -3145,7 +3145,7 @@ namespace {
         if (activeGroup == 1) {
             subTabs = {
                 { Section::HandheldControls, 1440, "Controls" },
-                { Section::HandheldKeymap, 1925, "Keymap" },
+                { Section::HandheldKeymap, 1980, "Keymap" },
             };
         } else if (activeGroup == 2) {
             subTabs = {
@@ -3159,7 +3159,7 @@ namespace {
                 { Section::Display, kTextSectionDisplay, "Display" },
             };
         } else if (activeGroup == 4) {
-            subTabs = { { Section::HandheldMods, 1926, "Mods" } };
+            subTabs = { { Section::HandheldMods, 1981, "Mods" } };
             if (gameFilesAvailable()) {
                 subTabs.push_back({ Section::Files, kTextSectionFiles, "Game files" });
             }
@@ -3339,7 +3339,7 @@ namespace {
             y += accGap;
             MuiRect accRect = { inner.x, y, inner.w, accH };
             if (accRect.bottom() >= inner.y && accRect.y <= inner.bottom()) {
-                std::u32string accLbl = muiDecodeGameText(muiText(1922, "Advanced & Compatibility"));
+                std::u32string accLbl = muiDecodeGameText(muiText(1977, "Advanced & Compatibility"));
                 if (muiDisclosureAccordionBar(ui, "prefs.advanced_toggle", accRect, accLbl, advancedExpanded)) {
                     advancedExpanded = !advancedExpanded;
                     openTooltipRowId = -1;

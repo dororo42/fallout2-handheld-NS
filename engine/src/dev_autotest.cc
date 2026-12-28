@@ -5063,8 +5063,8 @@ static const DevAutotestStep kDevAutotestRetroUiThreeDevicesSteps[] = {
     { DEV_AUTOTEST_ACTION_MUI_TAP, 0, 0, 0, 12, "retro_tap_settings", "menu.settings" },
     { DEV_AUTOTEST_ACTION_WAIT_WIDGET, 200, 0, 0, 2, "retro_wait_disp_tab", "prefs.handheld_tab.2" },
     { DEV_AUTOTEST_ACTION_MUI_TAP, 0, 0, 0, 14, "09_live_control_center_retro", "prefs.handheld_tab.2" },
-    { DEV_AUTOTEST_ACTION_WAIT_WIDGET, 120, 0, 0, 2, "retro_wait_tip_btn", "prefs.tip.1915" },
-    { DEV_AUTOTEST_ACTION_MUI_TAP, 0, 0, 0, 14, "10_live_control_center_tooltip", "prefs.tip.1915" },
+    { DEV_AUTOTEST_ACTION_WAIT_WIDGET, 120, 0, 0, 2, "retro_wait_tip_btn", "prefs.tip.1970" },
+    { DEV_AUTOTEST_ACTION_MUI_TAP, 0, 0, 0, 14, "10_live_control_center_tooltip", "prefs.tip.1970" },
     { DEV_AUTOTEST_ACTION_HANDHELD_VERIFY, 28, 4, 0, 4, "retro_done" },
 };
 

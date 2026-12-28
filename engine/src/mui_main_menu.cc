@@ -349,7 +349,7 @@ namespace {
 
         MuiRect moreRect = { settingsRect.right() + gap, bottomY, halfW, bottomBarH };
         {
-            std::u32string moreLbl = muiDecodeGameText(muiText(1901, "More")) + (moreDrawerOpen ? U" <" : U" >");
+            std::u32string moreLbl = muiDecodeGameText(muiText(1956, "More")) + (moreDrawerOpen ? U" <" : U" >");
             bool mp = false;
             if (ui.touchable("mainmenu.more_drawer", moreRect, &mp)) {
                 muiSkinPlayButtonSound(false);
@@ -374,9 +374,9 @@ namespace {
 
             MuiRect pIn = plaque.inset(ui.dp(12.0f), ui.dp(7.0f));
             float rowH = pIn.h / 3.0f;
-            std::u32string line1 = muiDecodeGameText(muiText(1927, "Fallout 2 Handheld (haha2345) - Free & Open Source"));
-            std::u32string line2 = muiDecodeGameText(muiText(1928, "100% Free & Open-Source. Strictly Not For Sale!"));
-            std::u32string line3 = muiDecodeGameText(muiText(1929, "Free Official Repo: github.com/haha2345/fallout2-handheld"))
+            std::u32string line1 = muiDecodeGameText(muiText(1982, "Fallout 2 Handheld (haha2345) - Free & Open Source"));
+            std::u32string line2 = muiDecodeGameText(muiText(1983, "100% Free & Open-Source. Strictly Not For Sale!"));
+            std::u32string line3 = muiDecodeGameText(muiText(1984, "Free Official Repo: github.com/haha2345/fallout2-handheld"))
                 + muiDecodeUtf8((std::string(" · v") + appVersion()).c_str());
 
             muiPushClip(pIn);

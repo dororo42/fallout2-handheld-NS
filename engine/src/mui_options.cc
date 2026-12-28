@@ -157,7 +157,7 @@ namespace {
 
         if (retro) {
             ui.region(card);
-            muiSkinDrawMetalPanel(card, ui.pixelsPerDp, true, true, muiDecodeGameText(muiText(1930, "Game Menu")));
+            muiSkinDrawMetalPanel(card, ui.pixelsPerDp, true, true, muiDecodeGameText(muiText(1985, "Game Menu")));
         } else {
             ui.panel(card);
         }

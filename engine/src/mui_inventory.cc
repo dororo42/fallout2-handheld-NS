@@ -1131,7 +1131,7 @@ namespace {
         float slotsY = (cornerRotate ? figure.bottom() : (figure.bottom() + ui.dp(4.0f) + rotateH)) + gap;
         if (useLoadoutAccordion) {
             MuiRect accRect = { inner.x, slotsY, inner.w, loadoutAccH };
-            if (muiDisclosureAccordionBar(ui, "inv.loadout_accordion", accRect, muiDecodeGameText(muiText(1904, "Loadouts")), loadoutsDrawerOpen)) {
+            if (muiDisclosureAccordionBar(ui, "inv.loadout_accordion", accRect, muiDecodeGameText(muiText(1959, "Loadouts")), loadoutsDrawerOpen)) {
                 loadoutsDrawerOpen = !loadoutsDrawerOpen;
                 if (!loadoutsDrawerOpen) {
                     loadoutSaveMode = false;
@@ -1610,7 +1610,7 @@ namespace {
         if (useFlagsAccordion) {
             bottomY += accBarGap;
             MuiRect accRect = { content.x, bottomY, content.w, accBarH };
-            if (muiDisclosureAccordionBar(ui, "inv.flags_accordion", accRect, muiDecodeGameText(muiText(1904, "Loadouts & Item Flags")), flagsDrawerOpen)) {
+            if (muiDisclosureAccordionBar(ui, "inv.flags_accordion", accRect, muiDecodeGameText(muiText(1959, "Loadouts & Item Flags")), flagsDrawerOpen)) {
                 flagsDrawerOpen = !flagsDrawerOpen;
             }
             bottomY += accBarH;

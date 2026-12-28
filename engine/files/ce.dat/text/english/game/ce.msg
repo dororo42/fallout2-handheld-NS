@@ -980,39 +980,39 @@
 {1892}{}{Direct Relay}
 {1893}{}{No email app needed}
 {1894}{}{Hex opcodes preserved}
-{1895}{}{Device Form Factor}
-{1896}{}{Auto}
-{1897}{}{Handheld}
-{1898}{}{Phone}
-{1899}{}{Tablet}
-{1900}{}{Adapts progressive-disclosure HUD across handheld, phone, and tablet}
-{1901}{}{More}
-{1902}{}{Log}
-{1903}{}{Aux}
-{1904}{}{Loadouts & Item Flags}
-{1905}{}{Advanced Options}
-{1906}{}{Utility Drawer}
-{1907}{}{Combat Extras}
-{1908}{}{Vitals & Status}
-{1909}{}{System & Terminal Settings}
-{1910}{}{Appearance}
-{1911}{}{Controls}
-{1912}{}{Gameplay}
-{1913}{}{Audio & Display}
-{1914}{}{Tools & Mods}
-{1915}{}{Quick Menu Style}
-{1916}{}{Radial Wheel}
-{1917}{}{Slide Drawer}
-{1918}{}{Classic Dock}
-{1919}{}{Wheel}
-{1920}{}{Swap}
-{1921}{}{Mode}
-{1922}{}{Advanced & Compatibility}
-{1923}{}{Switch freely between Mechanical Wheel, Slide Drawer, or 1998 Classic Dock on all devices.}
-{1924}{}{Switch between 1998 Heavy-Rust Retro and Modern Clean Green themes.}
-{1925}{}{Keymap}
-{1926}{}{Mods & Files}
-{1927}{}{Fallout 2 Handheld (haha2345) - Free & Open Source}
-{1928}{}{100% Free & Open-Source. Strictly Not For Sale!}
-{1929}{}{Free Official Repo: github.com/haha2345/fallout2-handheld}
-{1930}{}{Game Menu}
+{1950}{}{Device Form Factor}
+{1951}{}{Auto}
+{1952}{}{Handheld}
+{1953}{}{Phone}
+{1954}{}{Tablet}
+{1955}{}{Adapts progressive-disclosure HUD across handheld, phone, and tablet}
+{1956}{}{More}
+{1957}{}{Log}
+{1958}{}{Aux}
+{1959}{}{Loadouts & Item Flags}
+{1960}{}{Advanced Options}
+{1961}{}{Utility Drawer}
+{1962}{}{Combat Extras}
+{1963}{}{Vitals & Status}
+{1964}{}{System & Terminal Settings}
+{1965}{}{Appearance}
+{1966}{}{Controls}
+{1967}{}{Gameplay}
+{1968}{}{Audio & Display}
+{1969}{}{Tools & Mods}
+{1970}{}{Quick Menu Style}
+{1971}{}{Radial Wheel}
+{1972}{}{Slide Drawer}
+{1973}{}{Classic Dock}
+{1974}{}{Wheel}
+{1975}{}{Swap}
+{1976}{}{Mode}
+{1977}{}{Advanced & Compatibility}
+{1978}{}{Switch freely between Mechanical Wheel, Slide Drawer, or 1998 Classic Dock on all devices.}
+{1979}{}{Switch between 1998 Heavy-Rust Retro and Modern Clean Green themes.}
+{1980}{}{Keymap}
+{1981}{}{Mods & Files}
+{1982}{}{Fallout 2 Handheld (haha2345) - Free & Open Source}
+{1983}{}{100% Free & Open-Source. Strictly Not For Sale!}
+{1984}{}{Free Official Repo: github.com/haha2345/fallout2-handheld}
+{1985}{}{Game Menu}
