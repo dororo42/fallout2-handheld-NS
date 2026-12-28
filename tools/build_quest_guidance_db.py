@@ -34,10 +34,20 @@ from typing import Dict, Iterable, List, Optional, Set, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 QUEST_DB_SRC_DIR = REPO_ROOT / "tools" / "quest_db_src"
+QUEST_HINTS_SRC_DIR = QUEST_DB_SRC_DIR / "hints"
 SCRIPT_PORTALS_INI = QUEST_DB_SRC_DIR / "00_script_portals.ini"
 BUNDLED_QUESTS_DIR = REPO_ROOT / "engine" / "files" / "ce.dat" / "quests"
 BUNDLED_PORTALS_DAT = BUNDLED_QUESTS_DIR / "map_portals.dat"
 BUNDLED_QUESTS_INI = BUNDLED_QUESTS_DIR / "quest_guidance.ini"
+BUNDLED_MISANS_TTF = REPO_ROOT / "engine" / "files" / "ce.dat" / "fonts" / "cjk" / "MiSans-Medium.ttf"
+
+HINT_LANGS: Tuple[str, ...] = ("en", "chs", "cht")
+BUNDLED_HINTS_FILES: Dict[str, Path] = {
+    lang: BUNDLED_QUESTS_DIR / f"quest_hints_{lang}.ini"
+    for lang in HINT_LANGS
+}
+HINT_MAX_LEN_L1 = 120
+HINT_MAX_LEN_L3 = 140
 
 VANILLA_MAX_MAPS = 151
 VANILLA_MAX_CITIES = 49
@@ -2564,6 +2574,396 @@ def write_quest_guidance_ini(out_path: Path, shard_files: List[Path]) -> int:
     return total_sections
 
 
+# =============================================================================
+# 7B. Progressive 3-Language Quest Hints Compiler & Glyph Validator
+# =============================================================================
+
+_HINT_SRC_KEY_RE = re.compile(r"^stage(\d+)_(l1|l3)(?:_(vanilla))?_(en|chs|cht)$")
+_HINT_OUT_KEY_RE = re.compile(r"^stage(\d+)_(l1|l3)(?:_(vanilla))?$")
+_CJK_CHAR_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
+
+
+def parse_ttf_cmap(font_bytes: bytes) -> Set[int]:
+    """Extract all supported Unicode codepoints from a TTF/OTF font binary."""
+    sfnt_version, num_tables = struct.unpack_from(">IH", font_bytes, 0)
+    if sfnt_version not in (0x00010000, 0x4F54544F):
+        raise ValueError(f"Unsupported font sfnt header: 0x{sfnt_version:08x}")
+
+    cmap_offset = None
+    for i in range(num_tables):
+        off = 12 + i * 16
+        tag, _chk, tbl_off, _tbl_len = struct.unpack_from(">4sIII", font_bytes, off)
+        if tag == b"cmap":
+            cmap_offset = tbl_off
+            break
+    if cmap_offset is None:
+        raise ValueError("Font missing 'cmap' table")
+
+    _version, num_subtables = struct.unpack_from(">HH", font_bytes, cmap_offset)
+    codepoints: Set[int] = set()
+
+    for i in range(num_subtables):
+        platform_id, encoding_id, rel_off = struct.unpack_from(
+            ">HHI", font_bytes, cmap_offset + 4 + i * 8
+        )
+        if not ((platform_id == 0) or (platform_id == 3 and encoding_id in (1, 10))):
+            continue
+
+        sub_off = cmap_offset + rel_off
+        fmt = struct.unpack_from(">H", font_bytes, sub_off)[0]
+        if fmt == 4:
+            seg_count_x2 = struct.unpack_from(">H", font_bytes, sub_off + 6)[0]
+            seg_count = seg_count_x2 // 2
+            end_codes_off = sub_off + 14
+            start_codes_off = end_codes_off + seg_count_x2 + 2
+            id_delta_off = start_codes_off + seg_count_x2
+            id_range_off = id_delta_off + seg_count_x2
+
+            for s in range(seg_count):
+                end_c = struct.unpack_from(">H", font_bytes, end_codes_off + s * 2)[0]
+                start_c = struct.unpack_from(">H", font_bytes, start_codes_off + s * 2)[0]
+                delta = struct.unpack_from(">h", font_bytes, id_delta_off + s * 2)[0]
+                range_val = struct.unpack_from(">H", font_bytes, id_range_off + s * 2)[0]
+                if start_c == 0xFFFF and end_c == 0xFFFF:
+                    continue
+                for cp in range(start_c, end_c + 1):
+                    if range_val == 0:
+                        glyph_id = (cp + delta) & 0xFFFF
+                    else:
+                        idx_off = id_range_off + s * 2 + range_val + 2 * (cp - start_c)
+                        glyph_val = struct.unpack_from(">H", font_bytes, idx_off)[0]
+                        glyph_id = (glyph_val + delta) & 0xFFFF if glyph_val != 0 else 0
+                    if glyph_id != 0:
+                        codepoints.add(cp)
+        elif fmt == 12:
+            num_groups = struct.unpack_from(">I", font_bytes, sub_off + 12)[0]
+            groups_off = sub_off + 16
+            for g in range(num_groups):
+                start_c, end_c, start_gid = struct.unpack_from(
+                    ">III", font_bytes, groups_off + g * 12
+                )
+                for cp in range(start_c, end_c + 1):
+                    if (start_gid + (cp - start_c)) != 0:
+                        codepoints.add(cp)
+
+    return codepoints
+
+
+def collect_quest_stage_map(
+    sections: List[Tuple[str, Dict[str, str]]],
+) -> Tuple[List[str], Dict[str, Tuple[int, List[int]]]]:
+    """Extract ordered quest IDs and {quest_id: (rpu_only, sorted_stages)} from quest INI sections."""
+    order: List[str] = []
+    stage_map: Dict[str, Tuple[int, List[int]]] = {}
+    for sec_name, kv in sections:
+        if not sec_name.startswith("Quest."):
+            continue
+        rpu_only = int(kv.get("rpu_only", "0"))
+        stages = sorted({
+            int(m.group(1))
+            for k in kv
+            if (m := re.match(r"^stage(\d+)_", k)) is not None
+        })
+        order.append(sec_name)
+        stage_map[sec_name] = (rpu_only, stages)
+    return order, stage_map
+
+
+def parse_hint_ini_sections(raw_bytes: bytes, source_label: str) -> List[Tuple[str, Dict[str, str]]]:
+    """Parse UTF-8 (no BOM) hint INI preserving full hint text while rejecting duplicates/malformed lines."""
+    if raw_bytes.startswith(b"\xef\xbb\xbf"):
+        raise ValueError(f"{source_label}: UTF-8 BOM is forbidden")
+    try:
+        text = raw_bytes.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{source_label}: invalid UTF-8: {exc}") from exc
+
+    sections: List[Tuple[str, Dict[str, str]]] = []
+    seen_sections: Set[str] = set()
+    cur_name: Optional[str] = None
+    cur_kv: Dict[str, str] = {}
+
+    for lineno, raw_line in enumerate(text.splitlines(), start=1):
+        s = raw_line.strip()
+        if not s or s.startswith(";") or s.startswith("#"):
+            continue
+        if s.startswith("[") and s.endswith("]"):
+            if cur_name is not None:
+                sections.append((cur_name, cur_kv))
+            cur_name = s[1:-1].strip()
+            if not cur_name.startswith("Quest."):
+                raise ValueError(f"{source_label}:{lineno}: invalid section header [{cur_name}]")
+            if cur_name in seen_sections:
+                raise ValueError(f"{source_label}:{lineno}: duplicate section [{cur_name}]")
+            seen_sections.add(cur_name)
+            cur_kv = {}
+        elif "=" in s:
+            if cur_name is None:
+                raise ValueError(f"{source_label}:{lineno}: key-value outside section: {s!r}")
+            k, v = s.split("=", 1)
+            key = k.strip().lower()
+            val = v.strip()
+            if key in cur_kv:
+                raise ValueError(f"{source_label}:{lineno}: duplicate key {key!r} in [{cur_name}]")
+            cur_kv[key] = val
+        else:
+            raise ValueError(f"{source_label}:{lineno}: malformed line {s!r}")
+
+    if cur_name is not None:
+        sections.append((cur_name, cur_kv))
+    return sections
+
+
+def _validate_hint_value(
+    val: str,
+    tier: str,
+    lang: str,
+    ctx_label: str,
+    supported_cps: Set[int],
+    errors: List[str],
+) -> None:
+    if not val:
+        errors.append(f"{ctx_label}: empty hint text")
+        return
+    max_len = HINT_MAX_LEN_L1 if tier == "l1" else HINT_MAX_LEN_L3
+    if len(val) > max_len:
+        errors.append(f"{ctx_label}: length {len(val)} exceeds {max_len} chars")
+    if ";" in val or "#" in val:
+        errors.append(f"{ctx_label}: contains ASCII ';' or '#' (forbidden in INI values)")
+    for ch in val:
+        cp = ord(ch)
+        if cp < 0x20:
+            errors.append(f"{ctx_label}: contains control character 0x{cp:02x}")
+            break
+        if cp not in supported_cps:
+            errors.append(f"{ctx_label}: character {ch!r} (U+{cp:04X}) missing from MiSans-Medium.ttf")
+            break
+    if lang in ("chs", "cht") and not _CJK_CHAR_RE.search(val):
+        errors.append(f"{ctx_label}: CJK hint contains no CJK characters")
+
+
+def find_hint_shard_files(only_fragment: Optional[str] = None) -> List[Path]:
+    all_shards = sorted(
+        p for p in QUEST_HINTS_SRC_DIR.glob("0[1-9]_*_hints.ini")
+        if p.is_file()
+    )
+    if only_fragment is None:
+        return all_shards
+    needle = Path(only_fragment.strip()).name.lower()
+    needle_stem = needle[:-4] if needle.endswith(".ini") else needle
+    if not needle_stem.endswith("_hints"):
+        needle_stem = f"{needle_stem}_hints"
+    return [p for p in all_shards if p.stem.lower() == needle_stem]
+
+
+def compile_and_validate_hint_shards(
+    hint_shards: List[Path],
+    quest_order: List[str],
+    quest_stage_map: Dict[str, Tuple[int, List[int]]],
+    font_path: Path = BUNDLED_MISANS_TTF,
+) -> Tuple[Dict[str, Dict[str, Dict[str, str]]], int, int]:
+    """Validate source hint shards against quest_stage_map + MiSans-Medium.ttf and split per language."""
+    if not font_path.is_file():
+        raise FileNotFoundError(f"Missing bundled CJK font for glyph verification: {font_path}")
+    supported_cps = parse_ttf_cmap(font_path.read_bytes())
+
+    errors: List[str] = []
+    combined: Dict[str, Dict[str, str]] = {}
+    for shard in hint_shards:
+        secs = parse_hint_ini_sections(shard.read_bytes(), shard.name)
+        for sec_name, kv in secs:
+            if sec_name in combined:
+                errors.append(f"{shard.name}: duplicate section [{sec_name}] across hint shards")
+                continue
+            combined[sec_name] = kv
+
+    expected_quests = set(quest_stage_map.keys())
+    actual_quests = set(combined.keys())
+    missing_quests = sorted(expected_quests - actual_quests)
+    orphan_quests = sorted(actual_quests - expected_quests)
+    if missing_quests:
+        errors.append(f"Missing hint sections for {len(missing_quests)} quest(s): {missing_quests[:10]}")
+    if orphan_quests:
+        errors.append(f"Orphan hint sections not in quest DB ({len(orphan_quests)}): {orphan_quests[:10]}")
+
+    by_lang: Dict[str, Dict[str, Dict[str, str]]] = {
+        lang: {} for lang in HINT_LANGS
+    }
+    total_stages = 0
+
+    for sec_name in quest_order:
+        if sec_name not in combined:
+            continue
+        rpu_only, valid_stages = quest_stage_map[sec_name]
+        valid_stage_set = set(valid_stages)
+        total_stages += len(valid_stages)
+        kv = combined[sec_name]
+
+        for lang in HINT_LANGS:
+            by_lang[lang][sec_name] = {}
+
+        vanilla_overrides_seen: Dict[Tuple[int, str], Set[str]] = defaultdict(set)
+
+        for key, val in kv.items():
+            m = _HINT_SRC_KEY_RE.match(key)
+            if not m:
+                errors.append(f"[{sec_name}]: invalid source hint key {key!r}")
+                continue
+            st_num = int(m.group(1))
+            tier = m.group(2)
+            vanilla_tag = m.group(3)
+            lang = m.group(4)
+
+            if st_num not in valid_stage_set:
+                errors.append(f"[{sec_name}]: orphan stage key {key!r} (valid stages: {valid_stages})")
+                continue
+            if vanilla_tag is not None:
+                if rpu_only == 1:
+                    errors.append(f"[{sec_name}]: rpu_only=1 quest must not define vanilla key {key!r}")
+                    continue
+                vanilla_overrides_seen[(st_num, tier)].add(lang)
+
+            _validate_hint_value(val, tier, lang, f"[{sec_name}] {key}", supported_cps, errors)
+            out_key = f"stage{st_num}_{tier}" + ("_vanilla" if vanilla_tag else "")
+            by_lang[lang][sec_name][out_key] = val
+
+        for st_num in valid_stages:
+            for tier in ("l1", "l3"):
+                out_key = f"stage{st_num}_{tier}"
+                for lang in HINT_LANGS:
+                    if out_key not in by_lang[lang][sec_name]:
+                        errors.append(f"[{sec_name}]: missing required key {out_key}_{lang}")
+
+        for (st_num, tier), langs_seen in sorted(vanilla_overrides_seen.items()):
+            if langs_seen != set(HINT_LANGS):
+                errors.append(
+                    f"[{sec_name}]: partial vanilla override for stage{st_num}_{tier}: "
+                    f"got {sorted(langs_seen)}, expected {list(HINT_LANGS)}"
+                )
+
+    if errors:
+        detail = "\n  ".join(errors[:25])
+        raise ValueError(f"Quest hints validation failed ({len(errors)} error(s)):\n  {detail}")
+
+    return by_lang, len(quest_order), total_stages
+
+
+def write_quest_hints_inis(
+    by_lang: Dict[str, Dict[str, Dict[str, str]]],
+    quest_order: List[str],
+    out_files: Dict[str, Path] = BUNDLED_HINTS_FILES,
+) -> Dict[str, Tuple[int, int]]:
+    """Deterministically compile per-language UTF-8 (no BOM, LF) quest_hints_{en,chs,cht}.ini."""
+    counts: Dict[str, Tuple[int, int]] = {}
+    for lang in HINT_LANGS:
+        out_path = out_files[lang]
+        lines: List[str] = [
+            f"; QuestHints v1 (lang={lang})",
+            "; Generated by tools/build_quest_guidance_db.py --build",
+            "; Progressive CRPG L1 (Field Note) & L3 (Detailed Lead) per-stage hints (UTF-8, no BOM).",
+            "",
+        ]
+        entries = 0
+        for sec_name in quest_order:
+            kv = by_lang[lang][sec_name]
+            lines.append(f"[{sec_name}]")
+
+            def _sort_key(k: str) -> Tuple[int, int, int]:
+                m = _HINT_OUT_KEY_RE.match(k)
+                assert m is not None
+                return (int(m.group(1)), 0 if m.group(2) == "l1" else 1, 1 if m.group(3) else 0)
+
+            for k in sorted(kv.keys(), key=_sort_key):
+                lines.append(f"{k}={kv[k]}")
+                entries += 1
+            lines.append("")
+
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text("\n".join(lines), encoding="utf-8", newline="\n")
+        counts[lang] = (len(quest_order), entries)
+    return counts
+
+
+def verify_bundled_hints(
+    quest_stage_map: Dict[str, Tuple[int, List[int]]],
+    hint_files: Dict[str, Path] = BUNDLED_HINTS_FILES,
+    font_path: Path = BUNDLED_MISANS_TTF,
+) -> Tuple[int, int]:
+    """Offline validator for bundled quest_hints_{en,chs,cht}.ini + MiSans-Medium.ttf cmap."""
+    if not font_path.is_file():
+        raise FileNotFoundError(f"Missing bundled font: {font_path}")
+    supported_cps = parse_ttf_cmap(font_path.read_bytes())
+
+    errors: List[str] = []
+    expected_quests = set(quest_stage_map.keys())
+    total_stages = sum(len(stages) for _rpu, stages in quest_stage_map.values())
+    vanilla_keys_by_lang: Dict[str, Set[Tuple[str, str]]] = {lang: set() for lang in HINT_LANGS}
+
+    for lang in HINT_LANGS:
+        path = hint_files[lang]
+        if not path.is_file() or path.stat().st_size == 0:
+            raise FileNotFoundError(f"Missing or empty bundled hint file: {path}")
+        raw = path.read_bytes()
+        if raw.startswith(b"\xef\xbb\xbf"):
+            errors.append(f"{path.name}: UTF-8 BOM is forbidden")
+            continue
+        if b"\r" in raw:
+            errors.append(f"{path.name}: CRLF line endings detected (expected LF)")
+        text = raw.decode("utf-8", errors="strict")
+        first_line = text.splitlines()[0].strip() if text.splitlines() else ""
+        expected_hdr = f"; QuestHints v1 (lang={lang})"
+        if first_line != expected_hdr:
+            errors.append(f"{path.name}: invalid header {first_line!r}, expected {expected_hdr!r}")
+
+        secs = parse_hint_ini_sections(raw, path.name)
+        sec_map = dict(secs)
+        actual_quests = set(sec_map.keys())
+        missing_q = sorted(expected_quests - actual_quests)
+        orphan_q = sorted(actual_quests - expected_quests)
+        if missing_q:
+            errors.append(f"{path.name}: missing {len(missing_q)} quest(s): {missing_q[:8]}")
+        if orphan_q:
+            errors.append(f"{path.name}: orphan {len(orphan_q)} quest(s): {orphan_q[:8]}")
+
+        for sec_name, (rpu_only, valid_stages) in sorted(quest_stage_map.items()):
+            kv = sec_map.get(sec_name)
+            if kv is None:
+                continue
+            valid_stage_set = set(valid_stages)
+            for key, val in kv.items():
+                m = _HINT_OUT_KEY_RE.match(key)
+                if not m:
+                    errors.append(f"{path.name} [{sec_name}]: unknown key {key!r}")
+                    continue
+                st_num = int(m.group(1))
+                tier = m.group(2)
+                is_vanilla = m.group(3) is not None
+                if st_num not in valid_stage_set:
+                    errors.append(f"{path.name} [{sec_name}]: orphan stage key {key!r}")
+                    continue
+                if is_vanilla:
+                    if rpu_only == 1:
+                        errors.append(f"{path.name} [{sec_name}]: rpu_only=1 has vanilla key {key!r}")
+                        continue
+                    vanilla_keys_by_lang[lang].add((sec_name, key))
+                _validate_hint_value(val, tier, lang, f"{path.name} [{sec_name}] {key}", supported_cps, errors)
+
+            for st_num in valid_stages:
+                for tier in ("l1", "l3"):
+                    req_k = f"stage{st_num}_{tier}"
+                    if req_k not in kv:
+                        errors.append(f"{path.name} [{sec_name}]: missing {req_k}")
+
+    if not (vanilla_keys_by_lang["en"] == vanilla_keys_by_lang["chs"] == vanilla_keys_by_lang["cht"]):
+        errors.append("Vanilla override keys differ across quest_hints_{en,chs,cht}.ini")
+
+    if errors:
+        detail = "\n  ".join(errors[:25])
+        raise ValueError(f"Bundled quest hints verification failed ({len(errors)} error(s)):\n  {detail}")
+
+    return len(expected_quests), total_stages
+
+
 def run_build(game_dir: Path, only_fragment: Optional[str], out_quests: Optional[Path]) -> None:
     vfs = GameVfs(game_dir)
     protos = ProtoCache(vfs)
@@ -2598,7 +2998,17 @@ def run_build(game_dir: Path, only_fragment: Optional[str], out_quests: Optional
         parsed_maps=topo.parsed_maps,
     )
 
+    quest_order, quest_stage_map = collect_quest_stage_map(all_sections)
+    hint_shards = find_hint_shard_files(only_fragment)
+
     if only_fragment is None:
+        if not hint_shards:
+            raise FileNotFoundError(
+                f"No hint shards (0[1-9]_*_hints.ini) found in {QUEST_HINTS_SRC_DIR}"
+            )
+        hints_by_lang, h_quests, h_stages = compile_and_validate_hint_shards(
+            hint_shards, quest_order, quest_stage_map
+        )
         write_map_portals_dat(BUNDLED_PORTALS_DAT, topo)
         target_q_path = out_quests if out_quests is not None else BUNDLED_QUESTS_INI
         written_q = write_quest_guidance_ini(target_q_path, shards)
@@ -2609,7 +3019,28 @@ def run_build(game_dir: Path, only_fragment: Optional[str], out_quests: Optional
         print(
             f"[build] Wrote {target_q_path} ({written_q} quests from {len(shards)} shard(s))"
         )
+        if out_quests is None:
+            hint_counts = write_quest_hints_inis(hints_by_lang, quest_order)
+            print(
+                f"[build] Wrote quest_hints_{{en,chs,cht}}.ini "
+                f"({h_quests} quests, {h_stages} stages x 3 langs, "
+                f"entries={hint_counts['en'][1]}/{hint_counts['chs'][1]}/{hint_counts['cht'][1]}, "
+                f"MiSans missing glyphs=0)"
+            )
+        else:
+            print(
+                f"[build] Validated hints ({h_quests} quests, {h_stages} stages x 3 langs, "
+                f"MiSans missing glyphs=0; bundled hints untouched due to --out-quests)"
+            )
     else:
+        if hint_shards:
+            _hints_by_lang, h_quests, h_stages = compile_and_validate_hint_shards(
+                hint_shards, quest_order, quest_stage_map
+            )
+            print(
+                f"[build] Validated fragment hints {hint_shards[0].name} "
+                f"({h_quests} quests, {h_stages} stages x 3 langs, MiSans missing glyphs=0)"
+            )
         if out_quests is not None:
             written_q = write_quest_guidance_ini(out_quests, shards)
             print(f"[build] Validated fragment {only_fragment!r} ({q_count} quests) and wrote {out_quests} ({written_q})")
@@ -2759,6 +3190,10 @@ def run_verify_bundled() -> None:
         edges=edges,
     )
 
+    # Also verify bundled 3-language quest_hints_{en,chs,cht}.ini + MiSans-Medium.ttf glyph coverage
+    _q_order, q_stage_map = collect_quest_stage_map(q_sections)
+    h_quests, h_stages = verify_bundled_hints(q_stage_map)
+
     # Also verify 00_script_portals.ini offline syntax
     load_script_portals_ini(SCRIPT_PORTALS_INI, valid_maps=set(map_city.keys()))
 
@@ -2769,6 +3204,10 @@ def run_verify_bundled() -> None:
     )
     print(
         f"[verify-bundled] PASS: {BUNDLED_QUESTS_INI.name} ({q_count} quest(s) validated, {len(warnings)} warning(s))"
+    )
+    print(
+        f"[verify-bundled] PASS: quest_hints_{{en,chs,cht}}.ini "
+        f"({h_quests}/{q_count} quests, {h_stages} stages x 3 langs, 0 missing MiSans glyphs)"
     )
 
 
