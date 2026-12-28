@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace fallout {
@@ -15,6 +16,28 @@ enum class QuestGuidanceProfile : uint8_t {
     Fo2Vanilla = 1,
     Fo2Hf162dRpu = 2,
 };
+
+// Phase 4B Progressive CRPG experience modes (`settings.handheld.quest_guidance_mode`).
+enum class QuestGuidanceMode : uint8_t {
+    ProgressiveExplorer = 0, // Default: 0 persistent !/? & compass; 3s sense pulse; L0->L3
+    ModernCrpg = 1,          // No persistent !; indoors turn-in ?; auto L2 area circles; pulse compass; elevator
+    ClassicGuided = 2,       // Full classic !/?/diamond/compass/elevator with physical roof occlusion
+    Off = 3,                 // Purist off, 0 overhead
+};
+
+enum class QuestMapDisplayLevel : uint8_t {
+    None = 0,
+    AreaCircle = 1,
+    Exact = 2,
+};
+
+constexpr int kQuestHintTierMin = 0;
+constexpr int kQuestHintTierMax = 3;
+constexpr uint32_t kQuestRevisitMaturityRealSec = 600u;      // 10 minutes real-time
+constexpr uint32_t kQuestRevisitMaturityGameTicks = 216000u; // 6 in-game hours (6 * 3600 * 10 ticks/sec)
+constexpr uint32_t kQuestSensePulseDefaultDurationMs = 3000u;
+constexpr uint32_t kQuestSensePulseFadeInMs = 200u;
+constexpr uint32_t kQuestSensePulseFadeOutMs = 800u;
 
 // Vanilla Fallout 2 hard upper bounds for INV-4 safety enforcement.
 constexpr int kQuestVanillaMaxMapCount = 151;
@@ -101,6 +124,55 @@ bool parseRouteStatus(const std::string& name, RouteStatus* out);
 
 const char* questGuidanceProfileName(QuestGuidanceProfile profile);
 bool parseQuestGuidanceProfile(const std::string& name, QuestGuidanceProfile* out);
+
+QuestGuidanceMode questGuidanceModeFromInt(int mode);
+const char* questGuidanceModeName(QuestGuidanceMode mode);
+
+// Mode/tier visibility policies (pure logic, unit-tested directly).
+bool questShouldShowWorldNpcMarker(
+    QuestGuidanceMode mode,
+    OverheadMarkerKind kind,
+    int questHintTier,
+    bool isPrimaryQuest,
+    bool sensePulseActive,
+    float* outAlphaMult = nullptr);
+
+bool questShouldShowWorldPrimaryWaypoint(
+    QuestGuidanceMode mode,
+    RouteStatus routeStatus,
+    int primaryHintTier,
+    bool sensePulseActive,
+    bool* outSoftDirectionalOnly = nullptr);
+
+bool questShouldShowEdgeCompass(
+    QuestGuidanceMode mode,
+    int primaryHintTier,
+    bool sensePulseActive);
+
+bool questShouldShowElevatorHighlight(
+    QuestGuidanceMode mode,
+    int primaryHintTier);
+
+bool questShouldShowWorldmapTarget(
+    QuestGuidanceMode mode,
+    int primaryHintTier);
+
+QuestMapDisplayLevel questMapDisplayLevel(
+    QuestGuidanceMode mode,
+    int questHintTier);
+
+// 3-second Sense Pulse timing curve (200ms fade-in, hold, 800ms fade-out).
+struct QuestSensePulseState {
+    bool active = false;
+    uint32_t startMs = 0;
+    uint32_t endMs = 0;
+
+    // Smoothly refreshes endMs without stacking or flickering back to 0 on rapid taps.
+    void trigger(uint32_t nowMs, uint32_t durationMs = kQuestSensePulseDefaultDurationMs);
+    void cancel();
+    bool isActive(uint32_t nowMs) const;
+    float alpha(uint32_t nowMs, bool reduceMotion) const;
+};
 
 // Pure fingerprint classifier matching SPEC.md §3.
 QuestGuidanceProfile detectQuestGuidanceProfile(
@@ -450,6 +522,11 @@ public:
     const std::vector<ExprNode>& exprPool() const { return exprPool_; }
 
     int findQuestIndexById(const std::string& id) const;
+    int findQuestIndexByTrackerFields(
+        int locationMsgId,
+        int gvar,
+        int displayVal,
+        int completedVal) const;
 
     // Builds an isolated single-quest database (reusing the compiled expr pool)
     // for per-quest lifecycle replay benchmarks without cross-quest NPC masking.
@@ -458,6 +535,52 @@ public:
 private:
     std::vector<QuestDef> quests_;
     std::vector<ExprNode> exprPool_;
+};
+
+// ============================================================================
+// Per-Quest Progressive Hint Text Database (`quest_hints_{en,chs,cht}.ini`)
+// ============================================================================
+
+struct QuestStageHints {
+    int stageNumber = 1;
+    std::string l1;
+    std::string l3;
+    std::string l1Vanilla;
+    std::string l3Vanilla;
+};
+
+struct QuestHintsEntry {
+    std::string questId;
+    std::vector<QuestStageHints> stages;
+};
+
+class QuestHintsDb {
+public:
+    void clear();
+    bool parse(const std::string& content, std::string* errorOut = nullptr);
+
+    size_t questCount() const { return entries_.size(); }
+    const std::string* getStageL1Hint(
+        const std::string& questId,
+        int stageNumber,
+        QuestGuidanceProfile profile) const;
+    const std::string* getStageL3Hint(
+        const std::string& questId,
+        int stageNumber,
+        QuestGuidanceProfile profile) const;
+    bool hasStageL1Hint(
+        const std::string& questId,
+        int stageNumber,
+        QuestGuidanceProfile profile) const;
+    bool hasStageL3Hint(
+        const std::string& questId,
+        int stageNumber,
+        QuestGuidanceProfile profile) const;
+
+private:
+    const QuestStageHints* findStage(const std::string& questId, int stageNumber) const;
+
+    std::vector<QuestHintsEntry> entries_;
 };
 
 // ============================================================================
@@ -586,6 +709,104 @@ private:
     std::vector<int> scratchNpcQuest_;
     RouteScratch routeScratch_;
     PrimaryGuidanceState primaryState_;
+};
+
+// ============================================================================
+// Per-Quest Progressive Tier State Machine & Revisit-NPC Deepening
+// ============================================================================
+
+struct QuestProgressEntry {
+    int stageIndex = -1;            // 1-based stageNumber
+    int hintTier = 0;               // 0..3
+    bool visitedOtherMap = false;   // Player visited another mapId since stage started
+    int stageStartMapId = -1;       // Runtime-only mapId where stage started
+    uint32_t stageStartGameTicks = 0;
+    uint32_t accumRealSec = 0;
+    uint32_t accumRealMsRem = 0;    // Runtime-only millisecond remainder (0..999)
+};
+
+struct ActiveQuestStageSnapshot {
+    std::string questKey;
+    int questIndex = -1;
+    int stageIndex = -1; // 1-based stageNumber
+};
+
+struct DialogSpeakerInfo {
+    int objectId = -1;
+    int scriptIndex = -1;
+    int pid = -1;
+    bool alive = true;
+    bool hostile = false;
+    std::string name;
+};
+
+struct RevisitDialogResult {
+    int upgradedCount = 0;
+    std::string speakerName;
+    std::vector<std::string> upgradedQuestKeys;
+};
+
+class QuestProgressiveManager {
+public:
+    void reset();
+
+    void syncActiveStages(
+        const std::vector<ActiveQuestStageSnapshot>& activeQuests,
+        int currentMapId,
+        uint32_t currentGameTicks);
+
+    void onMapObserved(int currentMapId);
+    void advanceRealTimeMs(uint32_t deltaMs);
+
+    int getHintTier(const std::string& questKey) const;
+    const QuestProgressEntry* getEntry(const std::string& questKey) const;
+    int stepHintTier(
+        const std::string& questKey,
+        int currentStageIndex,
+        int currentMapId,
+        uint32_t currentGameTicks);
+    bool resetHintTier(const std::string& questKey);
+
+    static bool isEntryRevisitMature(const QuestProgressEntry& entry, uint32_t currentGameTicks);
+
+    void beginDialogSession(
+        const DialogSpeakerInfo& speaker,
+        const std::vector<ActiveQuestStageSnapshot>& activeBefore);
+    void setDialogInBarter(bool inBarter);
+    bool isInDialogSession() const { return sessionDepth_ > 0; }
+    int dialogSessionDepth() const { return sessionDepth_; }
+    void cancelDialogSession();
+
+    RevisitDialogResult endDialogSession(
+        QuestGuidanceMode mode,
+        QuestGuidanceProfile profile,
+        bool inCombat,
+        const DialogSpeakerInfo& speakerAfter,
+        const QuestGuidanceDb& db,
+        const QuestHintsDb& hintsDb,
+        const std::vector<QuestEvalResult>& questStatesAfter,
+        uint32_t currentGameTicks,
+        const QuestEvalContext* evalCtx = nullptr);
+
+    // [quest_guidance] section serializer/deserializer for SLOTxx/handheld_meta.ini.
+    std::string serializeMetaSection() const;
+    bool deserializeMetaSection(const std::string& iniText);
+
+    size_t entryCount() const { return entries_.size(); }
+
+private:
+    static bool speakerMatchesQuestForRevisit(
+        const QuestDef& q,
+        int activeStageIdxInVec,
+        const QuestEvalResult& qr,
+        const DialogSpeakerInfo& speaker);
+
+    std::unordered_map<std::string, QuestProgressEntry> entries_;
+
+    int sessionDepth_ = 0;
+    bool dialogInBarter_ = false;
+    DialogSpeakerInfo sessionSpeaker_;
+    std::unordered_map<std::string, int> sessionPreActiveStages_;
 };
 
 } // namespace fallout

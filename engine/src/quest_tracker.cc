@@ -18,6 +18,7 @@
 #include "message.h"
 #include "pipboy.h"
 #include "platform_compat.h"
+#include "quest_guidance.h"
 #include "save_storage.h"
 #include "settings.h"
 #include "stat.h"
@@ -298,8 +299,21 @@ void QuestTrackerState::reset()
     knownRecords_.clear();
     pinnedKeys_.clear();
     toastQueue_.clear();
+    preservedQuestGuidanceSection_.clear();
     nextSeq_ = 1;
     baselineSynced_ = false;
+}
+
+void QuestTrackerState::pushCustomToast(const std::string& text)
+{
+    if (text.empty()) {
+        return;
+    }
+    QuestTransitionToast toast;
+    toast.isCompleted = false;
+    toast.description = text;
+    toast.isCustom = true;
+    toastQueue_.push_back(std::move(toast));
 }
 
 void QuestTrackerState::syncBaseline(const std::vector<QuestDefInput>& defs)
@@ -503,7 +517,7 @@ QuestPollResult QuestTrackerState::pollTransitions(const std::vector<QuestDefInp
     return result;
 }
 
-std::string QuestTrackerState::serializeMetaIni(int playerLevel) const
+std::string QuestTrackerState::serializeMetaIni(int playerLevel, const std::string& extraSections) const
 {
     std::ostringstream out;
     out << "[quest_tracker]\n";
@@ -539,6 +553,13 @@ std::string QuestTrackerState::serializeMetaIni(int playerLevel) const
     if (playerLevel > 0) {
         out << "\n[handheld_save]\n";
         out << "player_level=" << playerLevel << "\n";
+    }
+    const std::string& guidanceBlock = !extraSections.empty() ? extraSections : preservedQuestGuidanceSection_;
+    if (!guidanceBlock.empty()) {
+        out << "\n" << guidanceBlock;
+        if (guidanceBlock.back() != '\n') {
+            out << "\n";
+        }
     }
     return out.str();
 }
@@ -595,6 +616,7 @@ bool QuestTrackerState::deserializeMetaIni(const std::string& iniText)
     bool sawTrackerSection = false;
     uint32_t parsedNextSeq = 1;
     std::vector<int> parsedPins;
+    std::string parsedGuidanceSection;
 
     struct SavedEntry {
         int questKey = 0;
@@ -619,7 +641,15 @@ bool QuestTrackerState::deserializeMetaIni(const std::string& iniText)
             section = trimCopy(line.substr(1, line.size() - 2));
             if (section == "quest_tracker") {
                 sawTrackerSection = true;
+            } else if (section == "quest_guidance") {
+                parsedGuidanceSection = "[quest_guidance]\n";
             }
+            continue;
+        }
+
+        if (section == "quest_guidance") {
+            parsedGuidanceSection += line;
+            parsedGuidanceSection.push_back('\n');
             continue;
         }
 
@@ -681,6 +711,7 @@ bool QuestTrackerState::deserializeMetaIni(const std::string& iniText)
 
     nextSeq_ = parsedNextSeq;
     pinnedKeys_ = std::move(parsedPins);
+    preservedQuestGuidanceSection_ = std::move(parsedGuidanceSection);
 
     knownRecords_.clear();
     for (const SavedEntry& se : parsedEntries) {
@@ -1215,7 +1246,8 @@ bool questTrackerSaveSlotMeta(const std::string& slotDirPath)
     }
     std::string metaPath = slotDirPath + "/" + kQuestMetaFileName;
     int playerLevel = (gGameLoaded && gDude != nullptr) ? pcGetStat(PC_STAT_LEVEL) : -1;
-    return saveStorage::writeFile(metaPath, gTrackerState.serializeMetaIni(playerLevel));
+    std::string guidanceIni = questGuidanceSerializeMetaIni();
+    return saveStorage::writeFile(metaPath, gTrackerState.serializeMetaIni(playerLevel, guidanceIni));
 }
 
 int questTrackerReadSlotPlayerLevel(int slotIndex)
@@ -1231,12 +1263,23 @@ int questTrackerReadSlotPlayerLevel(int slotIndex)
 std::string questTrackerSerializeMetaIni()
 {
     int playerLevel = (gGameLoaded && gDude != nullptr) ? pcGetStat(PC_STAT_LEVEL) : -1;
-    return gTrackerState.serializeMetaIni(playerLevel);
+    std::string guidanceIni = questGuidanceSerializeMetaIni();
+    return gTrackerState.serializeMetaIni(playerLevel, guidanceIni);
 }
 
 bool questTrackerDeserializeMetaIni(const std::string& iniText)
 {
     return gTrackerState.deserializeMetaIni(iniText);
+}
+
+const std::string& questTrackerGetLoadedQuestGuidanceMetaIni()
+{
+    return gTrackerState.preservedQuestGuidanceSection();
+}
+
+void questTrackerPushCustomToast(const std::string& text)
+{
+    gTrackerState.pushCustomToast(text);
 }
 
 std::vector<QuestItemView> questTrackerGetItems(QuestFilterTab tab)

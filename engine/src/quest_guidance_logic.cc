@@ -5,6 +5,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <sstream>
+#include <unordered_set>
 
 namespace fallout {
 
@@ -156,6 +158,35 @@ namespace {
             return true;
         }
         return false;
+    }
+
+    bool parseUint32Strict(const std::string& raw, uint32_t* out)
+    {
+        std::string s = trimCopy(raw);
+        if (s.empty() || out == nullptr) {
+            return false;
+        }
+        size_t i = 0;
+        if (s[i] == '+') {
+            ++i;
+        }
+        if (i >= s.size()) {
+            return false;
+        }
+        uint64_t acc = 0;
+        for (; i < s.size(); ++i) {
+            unsigned char c = static_cast<unsigned char>(s[i]);
+            if (c < '0' || c > '9') {
+                return false;
+            }
+            uint64_t d = static_cast<uint64_t>(c - '0');
+            if (acc > (0xFFFFFFFFULL - d) / 10ULL) {
+                return false;
+            }
+            acc = acc * 10ULL + d;
+        }
+        *out = static_cast<uint32_t>(acc);
+        return true;
     }
 
     // ========================================================================
@@ -1131,6 +1162,256 @@ bool parseQuestGuidanceProfile(const std::string& name, QuestGuidanceProfile* ou
     return false;
 }
 
+QuestGuidanceMode questGuidanceModeFromInt(int mode)
+{
+    switch (mode) {
+    case 0: return QuestGuidanceMode::ProgressiveExplorer;
+    case 1: return QuestGuidanceMode::ModernCrpg;
+    case 2: return QuestGuidanceMode::ClassicGuided;
+    case 3: return QuestGuidanceMode::Off;
+    default:
+        return (mode < 0) ? QuestGuidanceMode::ProgressiveExplorer : QuestGuidanceMode::Off;
+    }
+}
+
+const char* questGuidanceModeName(QuestGuidanceMode mode)
+{
+    switch (mode) {
+    case QuestGuidanceMode::ProgressiveExplorer: return "progressive_explorer";
+    case QuestGuidanceMode::ModernCrpg: return "modern_crpg";
+    case QuestGuidanceMode::ClassicGuided: return "classic_guided";
+    case QuestGuidanceMode::Off: return "off";
+    }
+    return "progressive_explorer";
+}
+
+bool questShouldShowWorldNpcMarker(
+    QuestGuidanceMode mode,
+    OverheadMarkerKind kind,
+    int questHintTier,
+    bool isPrimaryQuest,
+    bool sensePulseActive,
+    float* outAlphaMult)
+{
+    if (outAlphaMult != nullptr) {
+        *outAlphaMult = 1.0f;
+    }
+    if (kind == OverheadMarkerKind::None || mode == QuestGuidanceMode::Off) {
+        return false;
+    }
+
+    switch (mode) {
+    case QuestGuidanceMode::ProgressiveExplorer:
+        if (!sensePulseActive) {
+            return false;
+        }
+        if (kind == OverheadMarkerKind::TurnInGoldQuestion || kind == OverheadMarkerKind::TrackedTurnInGold) {
+            return true;
+        }
+        if (kind == OverheadMarkerKind::TrackedTargetDiamond && isPrimaryQuest && questHintTier >= 3) {
+            return true;
+        }
+        return false;
+
+    case QuestGuidanceMode::ModernCrpg:
+        if (kind == OverheadMarkerKind::TurnInGoldQuestion || kind == OverheadMarkerKind::TrackedTurnInGold) {
+            if (outAlphaMult != nullptr) {
+                *outAlphaMult = sensePulseActive ? 1.0f : 0.85f;
+            }
+            return true;
+        }
+        if (kind == OverheadMarkerKind::TrackedTargetDiamond && sensePulseActive) {
+            return true;
+        }
+        return false;
+
+    case QuestGuidanceMode::ClassicGuided:
+        return true;
+
+    case QuestGuidanceMode::Off:
+        return false;
+    }
+    return false;
+}
+
+bool questShouldShowWorldPrimaryWaypoint(
+    QuestGuidanceMode mode,
+    RouteStatus routeStatus,
+    int primaryHintTier,
+    bool sensePulseActive,
+    bool* outSoftDirectionalOnly)
+{
+    if (outSoftDirectionalOnly != nullptr) {
+        *outSoftDirectionalOnly = false;
+    }
+    if (routeStatus == RouteStatus::None || routeStatus == RouteStatus::Unreachable || mode == QuestGuidanceMode::Off) {
+        return false;
+    }
+    const bool isPortalOrExit = (routeStatus == RouteStatus::PortalHop || routeStatus == RouteStatus::WorldmapExit);
+
+    switch (mode) {
+    case QuestGuidanceMode::ProgressiveExplorer:
+        if (!sensePulseActive) {
+            return false;
+        }
+        if (primaryHintTier < 2) {
+            return false;
+        }
+        if (primaryHintTier == 2) {
+            if (isPortalOrExit) {
+                if (outSoftDirectionalOnly != nullptr) {
+                    *outSoftDirectionalOnly = true;
+                }
+                return true;
+            }
+            return false;
+        }
+        return true;
+
+    case QuestGuidanceMode::ModernCrpg:
+        if (!sensePulseActive) {
+            return false;
+        }
+        if (primaryHintTier >= 3) {
+            return true;
+        }
+        if (isPortalOrExit) {
+            if (outSoftDirectionalOnly != nullptr) {
+                *outSoftDirectionalOnly = true;
+            }
+            return true;
+        }
+        return false;
+
+    case QuestGuidanceMode::ClassicGuided:
+        return true;
+
+    case QuestGuidanceMode::Off:
+        return false;
+    }
+    return false;
+}
+
+bool questShouldShowEdgeCompass(
+    QuestGuidanceMode mode,
+    int primaryHintTier,
+    bool sensePulseActive)
+{
+    switch (mode) {
+    case QuestGuidanceMode::ProgressiveExplorer:
+        return sensePulseActive && primaryHintTier >= 2;
+    case QuestGuidanceMode::ModernCrpg:
+        return sensePulseActive;
+    case QuestGuidanceMode::ClassicGuided:
+        return true;
+    case QuestGuidanceMode::Off:
+        return false;
+    }
+    return false;
+}
+
+bool questShouldShowElevatorHighlight(
+    QuestGuidanceMode mode,
+    int primaryHintTier)
+{
+    switch (mode) {
+    case QuestGuidanceMode::ProgressiveExplorer:
+        return primaryHintTier >= 3;
+    case QuestGuidanceMode::ModernCrpg:
+    case QuestGuidanceMode::ClassicGuided:
+        return true;
+    case QuestGuidanceMode::Off:
+        return false;
+    }
+    return false;
+}
+
+bool questShouldShowWorldmapTarget(
+    QuestGuidanceMode mode,
+    int primaryHintTier)
+{
+    switch (mode) {
+    case QuestGuidanceMode::ProgressiveExplorer:
+        return primaryHintTier >= 2;
+    case QuestGuidanceMode::ModernCrpg:
+    case QuestGuidanceMode::ClassicGuided:
+        return true;
+    case QuestGuidanceMode::Off:
+        return false;
+    }
+    return false;
+}
+
+QuestMapDisplayLevel questMapDisplayLevel(
+    QuestGuidanceMode mode,
+    int questHintTier)
+{
+    switch (mode) {
+    case QuestGuidanceMode::ProgressiveExplorer:
+        if (questHintTier >= 3) {
+            return QuestMapDisplayLevel::Exact;
+        }
+        if (questHintTier == 2) {
+            return QuestMapDisplayLevel::AreaCircle;
+        }
+        return QuestMapDisplayLevel::None;
+    case QuestGuidanceMode::ModernCrpg:
+        return (questHintTier >= 3) ? QuestMapDisplayLevel::Exact : QuestMapDisplayLevel::AreaCircle;
+    case QuestGuidanceMode::ClassicGuided:
+        return QuestMapDisplayLevel::Exact;
+    case QuestGuidanceMode::Off:
+        return QuestMapDisplayLevel::None;
+    }
+    return QuestMapDisplayLevel::None;
+}
+
+void QuestSensePulseState::trigger(uint32_t nowMs, uint32_t durationMs)
+{
+    if (durationMs == 0u) {
+        cancel();
+        return;
+    }
+    if (isActive(nowMs)) {
+        // Smoothly extend active pulse without resetting startMs or stacking layers.
+        endMs = nowMs + durationMs;
+        return;
+    }
+    active = true;
+    startMs = nowMs;
+    endMs = nowMs + durationMs;
+}
+
+void QuestSensePulseState::cancel()
+{
+    active = false;
+    startMs = 0u;
+    endMs = 0u;
+}
+
+bool QuestSensePulseState::isActive(uint32_t nowMs) const
+{
+    return active && static_cast<int32_t>(endMs - nowMs) > 0;
+}
+
+float QuestSensePulseState::alpha(uint32_t nowMs, bool reduceMotion) const
+{
+    if (!isActive(nowMs)) {
+        return 0.0f;
+    }
+    if (reduceMotion) {
+        return 1.0f;
+    }
+    const uint32_t elapsed = static_cast<uint32_t>(nowMs - startMs);
+    const uint32_t remaining = static_cast<uint32_t>(endMs - nowMs);
+    const float fadeIn = (elapsed < kQuestSensePulseFadeInMs)
+        ? (static_cast<float>(elapsed) / static_cast<float>(kQuestSensePulseFadeInMs))
+        : 1.0f;
+    const float fadeOut = (remaining < kQuestSensePulseFadeOutMs)
+        ? (static_cast<float>(remaining) / static_cast<float>(kQuestSensePulseFadeOutMs))
+        : 1.0f;
+    return std::clamp(std::min(fadeIn, fadeOut), 0.0f, 1.0f);
+}
+
 QuestGuidanceProfile detectQuestGuidanceProfile(
     int globalVarsLength,
     int mapMaxCount,
@@ -1953,6 +2234,35 @@ int QuestGuidanceDb::findQuestIndexById(const std::string& id) const
     return -1;
 }
 
+int QuestGuidanceDb::findQuestIndexByTrackerFields(
+    int locationMsgId,
+    int gvar,
+    int displayVal,
+    int completedVal) const
+{
+    for (size_t i = 0; i < quests_.size(); ++i) {
+        const QuestDef& q = quests_[i];
+        if (q.locationMsgId == locationMsgId && q.gvar == gvar
+            && q.displayVal == displayVal && q.completedVal == completedVal) {
+            return static_cast<int>(i);
+        }
+    }
+    // Fallback if thresholds slightly differ in a mod: match unique (location, gvar, displayVal) or (location, gvar).
+    int fallbackIdx = -1;
+    int matchCount = 0;
+    for (size_t i = 0; i < quests_.size(); ++i) {
+        const QuestDef& q = quests_[i];
+        if (q.locationMsgId == locationMsgId && q.gvar == gvar) {
+            if (q.displayVal == displayVal) {
+                return static_cast<int>(i);
+            }
+            fallbackIdx = static_cast<int>(i);
+            ++matchCount;
+        }
+    }
+    return (matchCount == 1) ? fallbackIdx : -1;
+}
+
 bool QuestGuidanceDb::sliceSingleQuest(size_t index, QuestGuidanceDb* out) const
 {
     if (out == nullptr || index >= quests_.size()) {
@@ -2696,6 +3006,708 @@ int QuestGuidanceEvaluator::recommendedElevatorLevel(int elevatorId) const
         return -1;
     }
     return MapGraph::getRecommendedElevatorLevel(primaryState_.route, elevatorId);
+}
+
+// ============================================================================
+// Per-Quest Progressive Hint Text Database (`quest_hints_{en,chs,cht}.ini`)
+// ============================================================================
+
+void QuestHintsDb::clear()
+{
+    entries_.clear();
+}
+
+bool QuestHintsDb::parse(const std::string& content, std::string* errorOut)
+{
+    clear();
+
+    QuestHintsEntry* curEntry = nullptr;
+    bool inHeaderSection = false;
+    size_t pos = 0;
+    int lineNo = 0;
+
+    // Strip UTF-8 BOM if present at start of file.
+    if (content.size() >= 3
+        && static_cast<unsigned char>(content[0]) == 0xEF
+        && static_cast<unsigned char>(content[1]) == 0xBB
+        && static_cast<unsigned char>(content[2]) == 0xBF) {
+        pos = 3;
+    }
+
+    auto findOrAddHintsStage = [](QuestHintsEntry* entry, int stageNum) -> QuestStageHints* {
+        for (QuestStageHints& st : entry->stages) {
+            if (st.stageNumber == stageNum) {
+                return &st;
+            }
+        }
+        QuestStageHints st;
+        st.stageNumber = stageNum;
+        entry->stages.push_back(std::move(st));
+        return &entry->stages.back();
+    };
+
+    auto unescapeValue = [](const std::string& raw) -> std::string {
+        std::string out;
+        out.reserve(raw.size());
+        for (size_t i = 0; i < raw.size(); ++i) {
+            if (raw[i] == '\\' && i + 1 < raw.size() && raw[i + 1] == 'n') {
+                out.push_back('\n');
+                ++i;
+            } else {
+                out.push_back(raw[i]);
+            }
+        }
+        return out;
+    };
+
+    while (pos < content.size()) {
+        size_t nl = content.find('\n', pos);
+        std::string rawLine = (nl == std::string::npos) ? content.substr(pos) : content.substr(pos, nl - pos);
+        pos = (nl == std::string::npos) ? content.size() : nl + 1;
+        ++lineNo;
+
+        std::string line = trimCopy(rawLine);
+        if (line.empty() || line[0] == ';' || line[0] == '#') {
+            continue;
+        }
+
+        if (line.front() == '[' && line.back() == ']') {
+            std::string sec = trimCopy(line.substr(1, line.size() - 2));
+            if (sec.empty()) {
+                if (errorOut != nullptr) {
+                    *errorOut = "empty section header at line " + std::to_string(lineNo);
+                }
+                clear();
+                return false;
+            }
+            if (toLowerAscii(sec) == "header") {
+                curEntry = nullptr;
+                inHeaderSection = true;
+                continue;
+            }
+            inHeaderSection = false;
+            curEntry = nullptr;
+            for (QuestHintsEntry& existing : entries_) {
+                if (existing.questId == sec) {
+                    curEntry = &existing;
+                    break;
+                }
+            }
+            if (curEntry == nullptr) {
+                QuestHintsEntry entry;
+                entry.questId = sec;
+                entries_.push_back(std::move(entry));
+                curEntry = &entries_.back();
+            }
+            continue;
+        }
+
+        if (inHeaderSection) {
+            continue;
+        }
+        if (curEntry == nullptr) {
+            if (errorOut != nullptr) {
+                *errorOut = "key-value outside section at line " + std::to_string(lineNo);
+            }
+            clear();
+            return false;
+        }
+
+        size_t eq = line.find('=');
+        if (eq == std::string::npos) {
+            if (errorOut != nullptr) {
+                *errorOut = "missing '=' at line " + std::to_string(lineNo);
+            }
+            clear();
+            return false;
+        }
+
+        std::string key = toLowerAscii(trimCopy(line.substr(0, eq)));
+        std::string val = unescapeValue(trimCopy(line.substr(eq + 1)));
+
+        int stageNum = 0;
+        std::string field;
+        if (parseStageKeyPrefix(key, &stageNum, &field)) {
+            QuestStageHints* st = findOrAddHintsStage(curEntry, stageNum);
+            if (field == "l1") {
+                st->l1 = std::move(val);
+            } else if (field == "l3") {
+                st->l3 = std::move(val);
+            } else if (field == "l1_vanilla") {
+                st->l1Vanilla = std::move(val);
+            } else if (field == "l3_vanilla") {
+                st->l3Vanilla = std::move(val);
+            }
+        }
+    }
+
+    for (QuestHintsEntry& entry : entries_) {
+        std::sort(entry.stages.begin(), entry.stages.end(), [](const QuestStageHints& a, const QuestStageHints& b) {
+            return a.stageNumber < b.stageNumber;
+        });
+    }
+    return true;
+}
+
+const QuestStageHints* QuestHintsDb::findStage(const std::string& questId, int stageNumber) const
+{
+    if (questId.empty() || stageNumber <= 0) {
+        return nullptr;
+    }
+    for (const QuestHintsEntry& entry : entries_) {
+        if (entry.questId != questId) {
+            continue;
+        }
+        for (const QuestStageHints& st : entry.stages) {
+            if (st.stageNumber == stageNumber) {
+                return &st;
+            }
+        }
+        return nullptr;
+    }
+    return nullptr;
+}
+
+const std::string* QuestHintsDb::getStageL1Hint(
+    const std::string& questId,
+    int stageNumber,
+    QuestGuidanceProfile profile) const
+{
+    const QuestStageHints* st = findStage(questId, stageNumber);
+    if (st == nullptr) {
+        return nullptr;
+    }
+    if (profile == QuestGuidanceProfile::Fo2Vanilla && !st->l1Vanilla.empty()) {
+        return &st->l1Vanilla;
+    }
+    return st->l1.empty() ? nullptr : &st->l1;
+}
+
+const std::string* QuestHintsDb::getStageL3Hint(
+    const std::string& questId,
+    int stageNumber,
+    QuestGuidanceProfile profile) const
+{
+    const QuestStageHints* st = findStage(questId, stageNumber);
+    if (st == nullptr) {
+        return nullptr;
+    }
+    if (profile == QuestGuidanceProfile::Fo2Vanilla && !st->l3Vanilla.empty()) {
+        return &st->l3Vanilla;
+    }
+    return st->l3.empty() ? nullptr : &st->l3;
+}
+
+bool QuestHintsDb::hasStageL1Hint(
+    const std::string& questId,
+    int stageNumber,
+    QuestGuidanceProfile profile) const
+{
+    return getStageL1Hint(questId, stageNumber, profile) != nullptr;
+}
+
+bool QuestHintsDb::hasStageL3Hint(
+    const std::string& questId,
+    int stageNumber,
+    QuestGuidanceProfile profile) const
+{
+    return getStageL3Hint(questId, stageNumber, profile) != nullptr;
+}
+
+// ============================================================================
+// Per-Quest Progressive Tier State Machine & Revisit-NPC Deepening
+// ============================================================================
+
+void QuestProgressiveManager::reset()
+{
+    entries_.clear();
+    cancelDialogSession();
+}
+
+void QuestProgressiveManager::cancelDialogSession()
+{
+    sessionDepth_ = 0;
+    dialogInBarter_ = false;
+    sessionSpeaker_ = DialogSpeakerInfo {};
+    sessionPreActiveStages_.clear();
+}
+
+void QuestProgressiveManager::syncActiveStages(
+    const std::vector<ActiveQuestStageSnapshot>& activeQuests,
+    int currentMapId,
+    uint32_t currentGameTicks)
+{
+    std::unordered_set<std::string> stillActive;
+    stillActive.reserve(activeQuests.size() + 4);
+
+    for (const ActiveQuestStageSnapshot& snap : activeQuests) {
+        if (snap.questKey.empty() || snap.stageIndex <= 0) {
+            continue;
+        }
+        stillActive.insert(snap.questKey);
+        auto it = entries_.find(snap.questKey);
+        if (it == entries_.end()) {
+            QuestProgressEntry entry;
+            entry.stageIndex = snap.stageIndex;
+            entry.hintTier = 0;
+            entry.visitedOtherMap = false;
+            entry.stageStartMapId = currentMapId;
+            entry.stageStartGameTicks = currentGameTicks;
+            entry.accumRealSec = 0u;
+            entry.accumRealMsRem = 0u;
+            entries_.emplace(snap.questKey, entry);
+        } else if (it->second.stageIndex != snap.stageIndex) {
+            // Stage Advance Auto-Reset: return to L0 free exploration for the new stage.
+            it->second.stageIndex = snap.stageIndex;
+            it->second.hintTier = 0;
+            it->second.visitedOtherMap = false;
+            it->second.stageStartMapId = currentMapId;
+            it->second.stageStartGameTicks = currentGameTicks;
+            it->second.accumRealSec = 0u;
+            it->second.accumRealMsRem = 0u;
+        } else if (currentMapId >= 0) {
+            if (it->second.stageStartMapId < 0) {
+                it->second.stageStartMapId = currentMapId;
+            } else if (currentMapId != it->second.stageStartMapId) {
+                it->second.visitedOtherMap = true;
+            }
+        }
+    }
+
+    // Prune entries for quests that are no longer ActiveStage (Completed/Failed/Hidden/Available).
+    for (auto it = entries_.begin(); it != entries_.end();) {
+        if (stillActive.find(it->first) == stillActive.end()) {
+            it = entries_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
+void QuestProgressiveManager::onMapObserved(int currentMapId)
+{
+    if (currentMapId < 0) {
+        return;
+    }
+    for (auto& kv : entries_) {
+        QuestProgressEntry& entry = kv.second;
+        if (entry.stageStartMapId < 0) {
+            entry.stageStartMapId = currentMapId;
+        } else if (currentMapId != entry.stageStartMapId) {
+            entry.visitedOtherMap = true;
+        }
+    }
+}
+
+void QuestProgressiveManager::advanceRealTimeMs(uint32_t deltaMs)
+{
+    if (deltaMs == 0u || entries_.empty()) {
+        return;
+    }
+    // Clamp a single frame delta so OS sleep/suspend cannot jump 10 minutes at once.
+    const uint32_t clampedMs = std::min(deltaMs, 5000u);
+    for (auto& kv : entries_) {
+        QuestProgressEntry& entry = kv.second;
+        uint32_t totalMs = entry.accumRealMsRem + clampedMs;
+        uint32_t addSec = totalMs / 1000u;
+        entry.accumRealMsRem = totalMs % 1000u;
+        if (addSec > 0u) {
+            if (entry.accumRealSec <= std::numeric_limits<uint32_t>::max() - addSec) {
+                entry.accumRealSec += addSec;
+            } else {
+                entry.accumRealSec = std::numeric_limits<uint32_t>::max();
+            }
+        }
+    }
+}
+
+int QuestProgressiveManager::getHintTier(const std::string& questKey) const
+{
+    auto it = entries_.find(questKey);
+    if (it == entries_.end()) {
+        return 0;
+    }
+    return std::clamp(it->second.hintTier, kQuestHintTierMin, kQuestHintTierMax);
+}
+
+const QuestProgressEntry* QuestProgressiveManager::getEntry(const std::string& questKey) const
+{
+    auto it = entries_.find(questKey);
+    return (it != entries_.end()) ? &it->second : nullptr;
+}
+
+int QuestProgressiveManager::stepHintTier(
+    const std::string& questKey,
+    int currentStageIndex,
+    int currentMapId,
+    uint32_t currentGameTicks)
+{
+    if (questKey.empty() || currentStageIndex <= 0) {
+        return 0;
+    }
+    auto it = entries_.find(questKey);
+    if (it == entries_.end()) {
+        QuestProgressEntry entry;
+        entry.stageIndex = currentStageIndex;
+        entry.hintTier = 1;
+        entry.visitedOtherMap = false;
+        entry.stageStartMapId = currentMapId;
+        entry.stageStartGameTicks = currentGameTicks;
+        entry.accumRealSec = 0u;
+        entry.accumRealMsRem = 0u;
+        entries_.emplace(questKey, entry);
+        return 1;
+    }
+    if (it->second.stageIndex != currentStageIndex) {
+        it->second.stageIndex = currentStageIndex;
+        it->second.hintTier = 1;
+        it->second.visitedOtherMap = false;
+        it->second.stageStartMapId = currentMapId;
+        it->second.stageStartGameTicks = currentGameTicks;
+        it->second.accumRealSec = 0u;
+        it->second.accumRealMsRem = 0u;
+        return 1;
+    }
+    if (it->second.hintTier < kQuestHintTierMax) {
+        ++it->second.hintTier;
+    }
+    return it->second.hintTier;
+}
+
+bool QuestProgressiveManager::resetHintTier(const std::string& questKey)
+{
+    auto it = entries_.find(questKey);
+    if (it == entries_.end() || it->second.hintTier == 0) {
+        return false;
+    }
+    it->second.hintTier = 0;
+    return true;
+}
+
+bool QuestProgressiveManager::isEntryRevisitMature(
+    const QuestProgressEntry& entry,
+    uint32_t currentGameTicks)
+{
+    if (entry.visitedOtherMap) {
+        return true;
+    }
+    if (entry.accumRealSec >= kQuestRevisitMaturityRealSec) {
+        return true;
+    }
+    if (currentGameTicks >= entry.stageStartGameTicks
+        && (currentGameTicks - entry.stageStartGameTicks) >= kQuestRevisitMaturityGameTicks) {
+        return true;
+    }
+    return false;
+}
+
+void QuestProgressiveManager::beginDialogSession(
+    const DialogSpeakerInfo& speaker,
+    const std::vector<ActiveQuestStageSnapshot>& activeBefore)
+{
+    if (sessionDepth_ == 0) {
+        dialogInBarter_ = false;
+        sessionSpeaker_ = speaker;
+        sessionPreActiveStages_.clear();
+        sessionPreActiveStages_.reserve(activeBefore.size() + 4);
+        for (const ActiveQuestStageSnapshot& snap : activeBefore) {
+            if (!snap.questKey.empty() && snap.stageIndex > 0) {
+                sessionPreActiveStages_[snap.questKey] = snap.stageIndex;
+            }
+        }
+    }
+    ++sessionDepth_;
+}
+
+void QuestProgressiveManager::setDialogInBarter(bool inBarter)
+{
+    dialogInBarter_ = inBarter;
+}
+
+bool QuestProgressiveManager::speakerMatchesQuestForRevisit(
+    const QuestDef& q,
+    int activeStageIdxInVec,
+    const QuestEvalResult& qr,
+    const DialogSpeakerInfo& speaker)
+{
+    if (speaker.scriptIndex < 0) {
+        return false;
+    }
+    auto matchesAnchor = [&](int anchorScript, int anchorPid) -> bool {
+        if (anchorScript < 0 || speaker.scriptIndex != anchorScript) {
+            return false;
+        }
+        if (anchorPid >= 0 && speaker.pid != anchorPid) {
+            return false;
+        }
+        return true;
+    };
+
+    if (matchesAnchor(q.giverScript, q.giverPid)) {
+        return true;
+    }
+
+    if (activeStageIdxInVec >= 0 && static_cast<size_t>(activeStageIdxInVec) < q.stages.size()) {
+        const QuestStageDef& st = q.stages[static_cast<size_t>(activeStageIdxInVec)];
+        if (st.turninScript >= 0) {
+            if (matchesAnchor(st.turninScript, st.turninPid)) {
+                return true;
+            }
+        } else if (qr.readyToTurnIn || !st.turninCond.isEmpty()) {
+            if (matchesAnchor(st.script, st.pid)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+RevisitDialogResult QuestProgressiveManager::endDialogSession(
+    QuestGuidanceMode mode,
+    QuestGuidanceProfile profile,
+    bool inCombat,
+    const DialogSpeakerInfo& speakerAfter,
+    const QuestGuidanceDb& db,
+    const QuestHintsDb& hintsDb,
+    const std::vector<QuestEvalResult>& questStatesAfter,
+    uint32_t currentGameTicks,
+    const QuestEvalContext* evalCtx)
+{
+    RevisitDialogResult out;
+    if (sessionDepth_ <= 0) {
+        return out;
+    }
+    if (dialogInBarter_) {
+        // Still inside a barter sub-loop: never end or trigger revisit.
+        return out;
+    }
+    --sessionDepth_;
+    if (sessionDepth_ > 0) {
+        // Nested re-entry: wait until the outermost dialog session ends.
+        return out;
+    }
+
+    DialogSpeakerInfo speaker = speakerAfter;
+    if (speaker.name.empty()) {
+        speaker.name = sessionSpeaker_.name;
+    }
+    if (speaker.scriptIndex < 0) {
+        speaker.scriptIndex = sessionSpeaker_.scriptIndex;
+    }
+    if (speaker.pid < 0) {
+        speaker.pid = sessionSpeaker_.pid;
+    }
+    if (speaker.objectId == -1) {
+        speaker.objectId = sessionSpeaker_.objectId;
+    }
+
+    std::unordered_map<std::string, int> preStages = std::move(sessionPreActiveStages_);
+    sessionPreActiveStages_.clear();
+    sessionSpeaker_ = DialogSpeakerInfo {};
+
+    // Gate 1: Mode must be Progressive Explorer (0) or Modern CRPG (1), profile valid.
+    if ((mode != QuestGuidanceMode::ProgressiveExplorer && mode != QuestGuidanceMode::ModernCrpg)
+        || profile == QuestGuidanceProfile::Unsupported) {
+        return out;
+    }
+
+    // Gate 2: Not in combat, speaker alive and non-hostile.
+    if (inCombat || !speaker.alive || speaker.hostile || speaker.scriptIndex < 0) {
+        return out;
+    }
+
+    const auto& quests = db.quests();
+    for (const QuestEvalResult& qr : questStatesAfter) {
+        if (qr.questIndex < 0 || static_cast<size_t>(qr.questIndex) >= quests.size()) {
+            continue;
+        }
+        if (qr.filteredByProfile || qr.townSuppressed || qr.state != QuestLifecycleState::ActiveStage || qr.activeStageIndex < 0) {
+            continue;
+        }
+        const QuestDef& q = quests[static_cast<size_t>(qr.questIndex)];
+        if (profile == QuestGuidanceProfile::Fo2Vanilla && q.rpuOnly) {
+            continue;
+        }
+        if (static_cast<size_t>(qr.activeStageIndex) >= q.stages.size()) {
+            continue;
+        }
+        if (q.hostileLvar >= 0 && evalCtx != nullptr && speaker.objectId != -1
+            && evalCtx->getLvar(speaker.objectId, q.hostileLvar) != 0) {
+            continue;
+        }
+
+        // Gate 3: Speaker matches giver OR current stage turnin.
+        if (!speakerMatchesQuestForRevisit(q, qr.activeStageIndex, qr, speaker)) {
+            continue;
+        }
+
+        const int stageNum = q.stages[static_cast<size_t>(qr.activeStageIndex)].stageNumber;
+
+        // Gate 4: Quest was ALREADY at exact same (questKey, stageIndex) before dialog
+        // and is STILL at that exact same (questKey, stageIndex) after dialog.
+        auto preIt = preStages.find(q.id);
+        if (preIt == preStages.end() || preIt->second != stageNum) {
+            continue;
+        }
+
+        auto entryIt = entries_.find(q.id);
+        if (entryIt == entries_.end() || entryIt->second.stageIndex != stageNum) {
+            continue;
+        }
+
+        // Gate 5: hintTier == 0 and L1 hint text exists for this profile.
+        if (entryIt->second.hintTier != 0) {
+            continue;
+        }
+        if (!hintsDb.hasStageL1Hint(q.id, stageNum, profile)) {
+            continue;
+        }
+
+        // Gate 6: Maturity threshold (visitedOtherMap OR >= 10 min real-time OR >= 6h game time).
+        if (!isEntryRevisitMature(entryIt->second, currentGameTicks)) {
+            continue;
+        }
+
+        entryIt->second.hintTier = 1;
+        ++out.upgradedCount;
+        out.upgradedQuestKeys.push_back(q.id);
+    }
+
+    if (out.upgradedCount > 0) {
+        out.speakerName = speaker.name;
+    }
+    return out;
+}
+
+std::string QuestProgressiveManager::serializeMetaSection() const
+{
+    std::ostringstream out;
+    out << "[quest_guidance]\n";
+    out << "version=1\n";
+
+    std::vector<std::string> keys;
+    keys.reserve(entries_.size());
+    for (const auto& kv : entries_) {
+        if (!kv.first.empty() && kv.second.stageIndex > 0) {
+            keys.push_back(kv.first);
+        }
+    }
+    std::sort(keys.begin(), keys.end());
+
+    for (const std::string& k : keys) {
+        const QuestProgressEntry& e = entries_.at(k);
+        out << k << "="
+            << e.stageIndex << ","
+            << std::clamp(e.hintTier, kQuestHintTierMin, kQuestHintTierMax) << ","
+            << (e.visitedOtherMap ? 1 : 0) << ","
+            << e.stageStartGameTicks << ","
+            << e.accumRealSec << "\n";
+    }
+    return out.str();
+}
+
+bool QuestProgressiveManager::deserializeMetaSection(const std::string& iniText)
+{
+    entries_.clear();
+    if (iniText.empty()) {
+        return false;
+    }
+
+    bool inSection = false;
+    bool sawSection = false;
+    bool versionOk = true;
+    size_t pos = 0;
+
+    while (pos < iniText.size()) {
+        size_t nl = iniText.find('\n', pos);
+        std::string rawLine = (nl == std::string::npos) ? iniText.substr(pos) : iniText.substr(pos, nl - pos);
+        pos = (nl == std::string::npos) ? iniText.size() : nl + 1;
+
+        std::string line = trimCopy(rawLine);
+        if (line.empty() || line[0] == ';' || line[0] == '#') {
+            continue;
+        }
+        if (line.front() == '[' && line.back() == ']') {
+            std::string sec = toLowerAscii(trimCopy(line.substr(1, line.size() - 2)));
+            if (sec == "quest_guidance") {
+                inSection = true;
+                sawSection = true;
+            } else if (inSection) {
+                break;
+            } else {
+                inSection = false;
+            }
+            continue;
+        }
+        if (!inSection) {
+            continue;
+        }
+
+        size_t eq = line.find('=');
+        if (eq == std::string::npos) {
+            continue;
+        }
+        std::string key = trimCopy(line.substr(0, eq));
+        std::string val = trimCopy(line.substr(eq + 1));
+        if (key.empty()) {
+            continue;
+        }
+        if (toLowerAscii(key) == "version") {
+            int32_t ver = 0;
+            if (!parseSignedInt32Strict(val, &ver) || ver != 1) {
+                versionOk = false;
+                break;
+            }
+            continue;
+        }
+
+        // Parse 4 or 5 CSV fields: stageIndex,hintTier,explored,stageStartGameTicks[,accumRealSec]
+        std::vector<std::string> parts;
+        size_t p = 0;
+        while (p <= val.size()) {
+            size_t comma = val.find(',', p);
+            if (comma == std::string::npos) {
+                parts.push_back(trimCopy(val.substr(p)));
+                break;
+            }
+            parts.push_back(trimCopy(val.substr(p, comma - p)));
+            p = comma + 1;
+        }
+        if (parts.size() < 4 || parts.size() > 5) {
+            continue;
+        }
+
+        int32_t stageIdx = 0;
+        int32_t tier = 0;
+        int32_t explored = 0;
+        uint32_t startTicks = 0;
+        uint32_t realSec = 0;
+        if (!parseSignedInt32Strict(parts[0], &stageIdx) || stageIdx <= 0
+            || !parseSignedInt32Strict(parts[1], &tier)
+            || !parseSignedInt32Strict(parts[2], &explored)
+            || !parseUint32Strict(parts[3], &startTicks)) {
+            continue;
+        }
+        if (parts.size() == 5 && !parseUint32Strict(parts[4], &realSec)) {
+            continue;
+        }
+
+        QuestProgressEntry entry;
+        entry.stageIndex = stageIdx;
+        entry.hintTier = std::clamp(static_cast<int>(tier), kQuestHintTierMin, kQuestHintTierMax);
+        entry.visitedOtherMap = (explored != 0);
+        entry.stageStartMapId = -1;
+        entry.stageStartGameTicks = startTicks;
+        entry.accumRealSec = realSec;
+        entry.accumRealMsRem = 0u;
+        entries_[key] = entry;
+    }
+
+    if (!sawSection || !versionOk) {
+        entries_.clear();
+        return false;
+    }
+    return true;
 }
 
 } // namespace fallout

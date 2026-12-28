@@ -1,6 +1,7 @@
 #include "quest_guidance.h"
 #include "quest_guidance_logic.h"
 
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -731,6 +732,428 @@ int main()
         // Byte-for-byte invariant: zero mutation of gMapLocalVars memory and length.
         CHECK(lvarMem.size() == snapshot.size());
         CHECK(std::memcmp(lvarMem.data(), snapshot.data(), lvarMem.size() * sizeof(int)) == 0);
+    }
+
+    // 6. Phase 4B-1: QuestHintsDb parser, UTF-8 BOM, inline punctuation, and Vanilla override (#13).
+    {
+        const std::string hintsIni =
+            "\xEF\xBB\xBF"
+            "; QuestHints v1\n"
+            "[Header]\n"
+            "version=1\n"
+            "\n"
+            "[Quest.KlamathSmiley]\n"
+            "stage1_l1=Mrs. Buckner said Smiley headed west to Toxic Caves; bring boots #1.\n"
+            "stage1_l1_vanilla=Vanilla note: head west to Toxic Caves.\n"
+            "stage1_l3=Enter Toxic Caves west of Klamath and climb down.\\nFind Smiley on level 2.\n"
+            "stage1_l3_vanilla=Vanilla lead: Toxic Caves B1.\n"
+            "stage2_l1=Smiley is safe; report back to Buckner House.\n"
+            "stage2_l3=Talk to Mrs. Buckner in Klamath Downtown.\n"
+            "\n"
+            "[Quest.KlamathRpuOnly]\n"
+            "stage1_l1=RPU exclusive clue.\n";
+
+        QuestHintsDb hints;
+        std::string err;
+        CHECK(hints.parse(hintsIni, &err));
+        CHECK(hints.questCount() == 2);
+
+        // HF162D/RPU gets default L1/L3 with inline ';' and '#' preserved and '\n' unescaped.
+        const std::string* rpuL1 = hints.getStageL1Hint("Quest.KlamathSmiley", 1, QuestGuidanceProfile::Fo2Hf162dRpu);
+        CHECK(rpuL1 != nullptr && rpuL1->find("boots #1.") != std::string::npos && rpuL1->find(';') != std::string::npos);
+        const std::string* rpuL3 = hints.getStageL3Hint("Quest.KlamathSmiley", 1, QuestGuidanceProfile::Fo2Hf162dRpu);
+        CHECK(rpuL3 != nullptr && rpuL3->find('\n') != std::string::npos);
+
+        // Vanilla profile gets *_vanilla override when present, and falls back to base when absent.
+        const std::string* vanL1 = hints.getStageL1Hint("Quest.KlamathSmiley", 1, QuestGuidanceProfile::Fo2Vanilla);
+        CHECK(vanL1 != nullptr && *vanL1 == "Vanilla note: head west to Toxic Caves.");
+        const std::string* vanL3 = hints.getStageL3Hint("Quest.KlamathSmiley", 1, QuestGuidanceProfile::Fo2Vanilla);
+        CHECK(vanL3 != nullptr && *vanL3 == "Vanilla lead: Toxic Caves B1.");
+        const std::string* vanS2 = hints.getStageL1Hint("Quest.KlamathSmiley", 2, QuestGuidanceProfile::Fo2Vanilla);
+        CHECK(vanS2 != nullptr && vanS2->find("Buckner House") != std::string::npos);
+
+        // Unknown stage or quest returns nullptr.
+        CHECK(hints.getStageL1Hint("Quest.KlamathSmiley", 3, QuestGuidanceProfile::Fo2Hf162dRpu) == nullptr);
+        CHECK(hints.getStageL1Hint("Quest.DoesNotExist", 1, QuestGuidanceProfile::Fo2Hf162dRpu) == nullptr);
+    }
+
+    // 7. Phase 4B-1: Mode visibility matrix (Modes 0..3) & 3-second Sense Pulse curve (#15).
+    {
+        // Mode 0 (Progressive Explorer): 0 persistent !/? and 0 persistent compass.
+        CHECK(!questShouldShowWorldNpcMarker(QuestGuidanceMode::ProgressiveExplorer, OverheadMarkerKind::AvailableAmberExclaim, 3, false, false));
+        CHECK(!questShouldShowWorldNpcMarker(QuestGuidanceMode::ProgressiveExplorer, OverheadMarkerKind::TurnInGoldQuestion, 0, false, false));
+        CHECK(!questShouldShowWorldNpcMarker(QuestGuidanceMode::ProgressiveExplorer, OverheadMarkerKind::TrackedTurnInGold, 3, true, false));
+        CHECK(!questShouldShowEdgeCompass(QuestGuidanceMode::ProgressiveExplorer, 3, false));
+
+        // Mode 0 during 3s Sense Pulse: visible turn-in ? at L0/L1; portal/compass at L2; exact diamond + elevator at L3.
+        CHECK(!questShouldShowWorldNpcMarker(QuestGuidanceMode::ProgressiveExplorer, OverheadMarkerKind::AvailableAmberExclaim, 3, false, true));
+        CHECK(questShouldShowWorldNpcMarker(QuestGuidanceMode::ProgressiveExplorer, OverheadMarkerKind::TurnInGoldQuestion, 0, false, true));
+        CHECK(!questShouldShowWorldNpcMarker(QuestGuidanceMode::ProgressiveExplorer, OverheadMarkerKind::TrackedTargetDiamond, 2, true, true));
+        CHECK(questShouldShowWorldNpcMarker(QuestGuidanceMode::ProgressiveExplorer, OverheadMarkerKind::TrackedTargetDiamond, 3, true, true));
+
+        bool softDir = false;
+        CHECK(!questShouldShowWorldPrimaryWaypoint(QuestGuidanceMode::ProgressiveExplorer, RouteStatus::PortalHop, 1, true, &softDir));
+        CHECK(questShouldShowWorldPrimaryWaypoint(QuestGuidanceMode::ProgressiveExplorer, RouteStatus::PortalHop, 2, true, &softDir) && softDir);
+        CHECK(!questShouldShowWorldPrimaryWaypoint(QuestGuidanceMode::ProgressiveExplorer, RouteStatus::DirectTarget, 2, true, &softDir));
+        CHECK(questShouldShowWorldPrimaryWaypoint(QuestGuidanceMode::ProgressiveExplorer, RouteStatus::DirectTarget, 3, true, &softDir) && !softDir);
+
+        CHECK(!questShouldShowEdgeCompass(QuestGuidanceMode::ProgressiveExplorer, 1, true));
+        CHECK(questShouldShowEdgeCompass(QuestGuidanceMode::ProgressiveExplorer, 2, true));
+        CHECK(!questShouldShowElevatorHighlight(QuestGuidanceMode::ProgressiveExplorer, 2));
+        CHECK(questShouldShowElevatorHighlight(QuestGuidanceMode::ProgressiveExplorer, 3));
+        CHECK(questMapDisplayLevel(QuestGuidanceMode::ProgressiveExplorer, 1) == QuestMapDisplayLevel::None);
+        CHECK(questMapDisplayLevel(QuestGuidanceMode::ProgressiveExplorer, 2) == QuestMapDisplayLevel::AreaCircle);
+        CHECK(questMapDisplayLevel(QuestGuidanceMode::ProgressiveExplorer, 3) == QuestMapDisplayLevel::Exact);
+
+        // Mode 1 (Modern CRPG): no persistent !; persistent turn-in ?; auto L2 circles; pulse-only compass; elevator active.
+        CHECK(!questShouldShowWorldNpcMarker(QuestGuidanceMode::ModernCrpg, OverheadMarkerKind::AvailableAmberExclaim, 0, false, true));
+        CHECK(questShouldShowWorldNpcMarker(QuestGuidanceMode::ModernCrpg, OverheadMarkerKind::TurnInGoldQuestion, 0, false, false));
+        CHECK(!questShouldShowEdgeCompass(QuestGuidanceMode::ModernCrpg, 0, false));
+        CHECK(questShouldShowEdgeCompass(QuestGuidanceMode::ModernCrpg, 0, true));
+        CHECK(questShouldShowElevatorHighlight(QuestGuidanceMode::ModernCrpg, 0));
+        CHECK(questMapDisplayLevel(QuestGuidanceMode::ModernCrpg, 0) == QuestMapDisplayLevel::AreaCircle);
+        CHECK(questMapDisplayLevel(QuestGuidanceMode::ModernCrpg, 3) == QuestMapDisplayLevel::Exact);
+
+        // Mode 2 (Classic Guided) & Mode 3 (Off / Purist).
+        CHECK(questShouldShowWorldNpcMarker(QuestGuidanceMode::ClassicGuided, OverheadMarkerKind::AvailableAmberExclaim, 0, false, false));
+        CHECK(questShouldShowEdgeCompass(QuestGuidanceMode::ClassicGuided, 0, false));
+        CHECK(!questShouldShowWorldNpcMarker(QuestGuidanceMode::Off, OverheadMarkerKind::TrackedTurnInGold, 3, true, true));
+        CHECK(!questShouldShowEdgeCompass(QuestGuidanceMode::Off, 3, true));
+        CHECK(!questShouldShowElevatorHighlight(QuestGuidanceMode::Off, 3));
+        CHECK(questMapDisplayLevel(QuestGuidanceMode::Off, 3) == QuestMapDisplayLevel::None);
+
+        // 3-second Sense Pulse curve (200ms fade-in, 2000ms hold, 800ms fade-out) + rapid tap refresh + reduceMotion.
+        QuestSensePulseState pulse;
+        CHECK(!pulse.isActive(1000u));
+        CHECK(pulse.alpha(1000u, false) == 0.0f);
+
+        pulse.trigger(1000u, 3000u);
+        CHECK(pulse.isActive(1000u));
+        CHECK(std::fabs(pulse.alpha(1100u, false) - 0.5f) < 0.01f);  // mid fade-in
+        CHECK(std::fabs(pulse.alpha(1200u, false) - 1.0f) < 0.01f);  // hold start
+        CHECK(std::fabs(pulse.alpha(2500u, false) - 1.0f) < 0.01f);  // hold mid
+        CHECK(std::fabs(pulse.alpha(3600u, false) - 0.5f) < 0.01f);  // mid fade-out (400ms remaining / 800ms)
+        CHECK(!pulse.isActive(4000u));
+        CHECK(pulse.alpha(4000u, false) == 0.0f);
+
+        // reduceMotion: instant full alpha while active, 0 when expired.
+        pulse.trigger(5000u, 3000u);
+        CHECK(pulse.alpha(5010u, true) == 1.0f);
+        CHECK(pulse.alpha(7950u, true) == 1.0f);
+        CHECK(pulse.alpha(8000u, true) == 0.0f);
+
+        // Rapid re-tap during hold extends endMs cleanly without dropping alpha back to 0.
+        pulse.trigger(10000u, 3000u);
+        CHECK(std::fabs(pulse.alpha(11500u, false) - 1.0f) < 0.01f);
+        pulse.trigger(11500u, 3000u);
+        CHECK(pulse.endMs == 14500u);
+        CHECK(std::fabs(pulse.alpha(11550u, false) - 1.0f) < 0.01f);
+        pulse.cancel();
+        CHECK(!pulse.isActive(11550u));
+        CHECK(pulse.alpha(11550u, false) == 0.0f);
+    }
+
+    // 8. Phase 4B-1: Progressive Manager — Barter-safe dialog (#1), 10-min/map/6h maturity (#2),
+    //    combat/hostile/failed abort (#3), multi-quest coalesce (#4), stage advance reset (#5),
+    //    manual 0->1->2->3 stepping & hide (#6/#14), third-party turnin (#7), RPU skip (#13),
+    //    and handheld_meta.ini roundtrip & backward compat (#10/#11).
+    {
+        const std::string progQuestsIni =
+            "[Quest.BucknerOne]\n"
+            "location_msg=1502\n"
+            "gvar=197\n"
+            "display_val=1\n"
+            "completed_val=3\n"
+            "rpu_only=0\n"
+            "town_enemy_gvar=68\n"
+            "hostile_lvar=5\n"
+            "failed_cond=gvar(205)==1\n"
+            "giver_map=9\n"
+            "giver_elev=0\n"
+            "giver_script=76\n"
+            "giver_pid=16777275\n"
+            "giver_cond=gvar(197)==0\n"
+            "stage1_cond=gvar(197)==1\n"
+            "stage1_map=12\n"
+            "stage1_tile=15000\n"
+            "stage1_turnin_map=9\n"
+            "stage1_turnin_script=76\n"
+            "stage1_turnin_pid=16777275\n"
+            "stage2_cond=gvar(197)==2\n"
+            "stage2_map=9\n"
+            "stage2_tile=18500\n"
+            "stage2_turnin_map=9\n"
+            "stage2_turnin_script=76\n"
+            "stage2_turnin_pid=16777275\n"
+            "stage2_ready_to_turnin=1\n"
+            "\n"
+            "[Quest.BucknerTwo]\n"
+            "location_msg=1502\n"
+            "gvar=233\n"
+            "display_val=1\n"
+            "completed_val=3\n"
+            "rpu_only=0\n"
+            "giver_map=9\n"
+            "giver_elev=0\n"
+            "giver_script=76\n"
+            "giver_pid=16777275\n"
+            "giver_cond=gvar(233)==0\n"
+            "stage1_cond=gvar(233)==1\n"
+            "stage1_map=9\n"
+            "stage1_tile=18600\n"
+            "stage1_turnin_map=9\n"
+            "stage1_turnin_script=76\n"
+            "stage1_turnin_pid=16777275\n"
+            "\n"
+            "[Quest.ThirdPartyTurnin]\n"
+            "location_msg=1502\n"
+            "gvar=250\n"
+            "display_val=1\n"
+            "completed_val=2\n"
+            "rpu_only=0\n"
+            "giver_map=9\n"
+            "giver_script=10\n"
+            "giver_pid=16777210\n"
+            "giver_cond=gvar(250)==0\n"
+            "stage1_cond=gvar(250)==1\n"
+            "stage1_map=9\n"
+            "stage1_tile=18700\n"
+            "stage1_turnin_map=9\n"
+            "stage1_turnin_script=99\n"
+            "stage1_turnin_pid=16777299\n"
+            "\n"
+            "[Quest.RpuOnlyClue]\n"
+            "location_msg=1502\n"
+            "gvar=700\n"
+            "display_val=1\n"
+            "completed_val=2\n"
+            "rpu_only=1\n"
+            "giver_map=9\n"
+            "giver_script=76\n"
+            "giver_pid=16777275\n"
+            "giver_cond=gvar(700)==0\n"
+            "stage1_cond=gvar(700)==1\n"
+            "stage1_map=9\n"
+            "stage1_tile=18800\n";
+
+        const std::string progHintsIni =
+            "[Quest.BucknerOne]\n"
+            "stage1_l1=Look west toward the toxic caves.\n"
+            "stage2_l1=Return to Mrs. Buckner now.\n"
+            "[Quest.BucknerTwo]\n"
+            "stage1_l1=Ask around the bathhouse.\n"
+            "[Quest.ThirdPartyTurnin]\n"
+            "stage1_l1=Check with the third-party contact.\n"
+            "[Quest.RpuOnlyClue]\n"
+            "stage1_l1=RPU only hint.\n";
+
+        QuestGuidanceDb db;
+        QuestHintsDb hints;
+        MapGraph graph;
+        std::string err;
+        CHECK(graph.parse("M 9 2 0\nM 12 2 0\n", &err));
+        CHECK(db.parse(progQuestsIni, &err));
+        CHECK(hints.parse(progHintsIni, &err));
+
+        // Verify unique tracker-field lookup.
+        CHECK(db.findQuestIndexByTrackerFields(1502, 197, 1, 3) == 0);
+        CHECK(db.findQuestIndexByTrackerFields(1502, 233, 1, 3) == 1);
+
+        TestWorld w;
+        QuestEvalCallbacks cbs = w.makeCallbacks();
+        QuestEvalContext ctx;
+        ctx.callbacks = &cbs;
+        ctx.currentMap = 9;
+        ctx.currentElev = 0;
+
+        QuestGuidanceEvaluator eval;
+        eval.prepare(graph, db, 16);
+        QuestEvalOptions opts;
+        PrimaryQuestSelector noPrimary;
+
+        DialogSpeakerInfo buckner { 1001, 76, 16777275, true, false, "Mrs. Buckner" };
+        DialogSpeakerInfo thirdParty { 1002, 99, 16777299, true, false, "Contact" };
+
+        auto collectSnaps = [&]() {
+            std::vector<ActiveQuestStageSnapshot> snaps;
+            for (const QuestEvalResult& qr : eval.questStates()) {
+                if (qr.state == QuestLifecycleState::ActiveStage && qr.activeStageIndex >= 0 && !qr.filteredByProfile) {
+                    const QuestDef& q = db.quests()[static_cast<size_t>(qr.questIndex)];
+                    snaps.push_back({ q.id, qr.questIndex, q.stages[static_cast<size_t>(qr.activeStageIndex)].stageNumber });
+                }
+            }
+            return snaps;
+        };
+
+        // 8a. Newly accepted quest in same dialog MUST NOT upgrade to L1; immediate re-click (< 10 min, same map, < 6h) MUST NOT upgrade (#2).
+        QuestProgressiveManager mgr;
+        w.gvars[197] = 0;
+        eval.evaluateCached(graph, db, ctx, opts, noPrimary, nullptr, 0);
+        mgr.syncActiveStages(collectSnaps(), 9, 10000u);
+        mgr.beginDialogSession(buckner, collectSnaps());
+        w.gvars[197] = 1; // accepted during dialog!
+        eval.evaluateCached(graph, db, ctx, opts, noPrimary, nullptr, 0);
+        mgr.syncActiveStages(collectSnaps(), 9, 10050u);
+        RevisitDialogResult r0 = mgr.endDialogSession(
+            QuestGuidanceMode::ProgressiveExplorer, QuestGuidanceProfile::Fo2Hf162dRpu,
+            false, buckner, db, hints, eval.questStates(), 10050u, &ctx);
+        CHECK(r0.upgradedCount == 0);
+        CHECK(mgr.getHintTier("Quest.BucknerOne") == 0);
+
+        // Short 30-minute in-game rest (18,000 ticks) & 9m59s real-time (599s) on SAME map -> STILL NOT mature!
+        for (int i = 0; i < 119; ++i) {
+            mgr.advanceRealTimeMs(5000u); // 595s
+        }
+        mgr.advanceRealTimeMs(4000u); // 599s
+        mgr.onMapObserved(9); // same map
+        mgr.beginDialogSession(buckner, collectSnaps());
+        RevisitDialogResult rImmature = mgr.endDialogSession(
+            QuestGuidanceMode::ProgressiveExplorer, QuestGuidanceProfile::Fo2Hf162dRpu,
+            false, buckner, db, hints, eval.questStates(), 10050u + 18000u, &ctx);
+        CHECK(rImmature.upgradedCount == 0);
+        CHECK(mgr.getHintTier("Quest.BucknerOne") == 0);
+
+        // Barter round-trip inside dialog MUST NOT end session prematurely (#1).
+        mgr.advanceRealTimeMs(1000u); // Now exactly 600s (10 minutes) -> mature!
+        mgr.beginDialogSession(buckner, collectSnaps());
+        mgr.setDialogInBarter(true);
+        RevisitDialogResult rDuringBarter = mgr.endDialogSession(
+            QuestGuidanceMode::ProgressiveExplorer, QuestGuidanceProfile::Fo2Hf162dRpu,
+            false, buckner, db, hints, eval.questStates(), 10050u + 18000u, &ctx);
+        CHECK(rDuringBarter.upgradedCount == 0);
+        CHECK(mgr.isInDialogSession());
+        // Nested re-entry during dialog/barter also stays at depth 2 -> 1 without premature trigger.
+        mgr.setDialogInBarter(false);
+        mgr.beginDialogSession(buckner, collectSnaps());
+        CHECK(mgr.dialogSessionDepth() == 2);
+        RevisitDialogResult rInner = mgr.endDialogSession(
+            QuestGuidanceMode::ProgressiveExplorer, QuestGuidanceProfile::Fo2Hf162dRpu,
+            false, buckner, db, hints, eval.questStates(), 10050u + 18000u, &ctx);
+        CHECK(rInner.upgradedCount == 0);
+        CHECK(mgr.dialogSessionDepth() == 1);
+        // Outermost exit back to map triggers 10-minute real-time revisit L0 -> L1!
+        RevisitDialogResult rOuter = mgr.endDialogSession(
+            QuestGuidanceMode::ProgressiveExplorer, QuestGuidanceProfile::Fo2Hf162dRpu,
+            false, buckner, db, hints, eval.questStates(), 10050u + 18000u, &ctx);
+        CHECK(rOuter.upgradedCount == 1);
+        CHECK(rOuter.speakerName == "Mrs. Buckner");
+        CHECK(mgr.getHintTier("Quest.BucknerOne") == 1);
+
+        // 8b. Stage-advance auto-reset (#5): stage 1 (hintTier=3) -> stage 2 resets to hintTier=0 & visitedOtherMap=false!
+        CHECK(mgr.stepHintTier("Quest.BucknerOne", 1, 9, 30000u) == 2);
+        CHECK(mgr.stepHintTier("Quest.BucknerOne", 1, 9, 30000u) == 3);
+        mgr.onMapObserved(12); // visited other map on stage 1
+        CHECK(mgr.getEntry("Quest.BucknerOne")->visitedOtherMap);
+        w.gvars[197] = 2; // advances to Stage 2!
+        eval.evaluateCached(graph, db, ctx, opts, noPrimary, nullptr, 0);
+        mgr.syncActiveStages(collectSnaps(), 9, 50000u);
+        CHECK(mgr.getHintTier("Quest.BucknerOne") == 0);
+        CHECK(!mgr.getEntry("Quest.BucknerOne")->visitedOtherMap);
+        CHECK(mgr.getEntry("Quest.BucknerOne")->accumRealSec == 0u);
+        CHECK(mgr.getEntry("Quest.BucknerOne")->stageStartGameTicks == 50000u);
+
+        // 8c. Combat / hostile / hostile-LVAR / failed abort (#3), plus 6-hour game-time maturity (216,000 ticks).
+        const uint32_t sixHoursLater = 50000u + kQuestRevisitMaturityGameTicks;
+        // Combat abort:
+        mgr.beginDialogSession(buckner, collectSnaps());
+        CHECK(mgr.endDialogSession(QuestGuidanceMode::ProgressiveExplorer, QuestGuidanceProfile::Fo2Hf162dRpu,
+            true, buckner, db, hints, eval.questStates(), sixHoursLater, &ctx).upgradedCount == 0);
+        // Hostile speaker abort:
+        DialogSpeakerInfo hostileBuckner = buckner;
+        hostileBuckner.hostile = true;
+        mgr.beginDialogSession(buckner, collectSnaps());
+        CHECK(mgr.endDialogSession(QuestGuidanceMode::ProgressiveExplorer, QuestGuidanceProfile::Fo2Hf162dRpu,
+            false, hostileBuckner, db, hints, eval.questStates(), sixHoursLater, &ctx).upgradedCount == 0);
+        // Hostile LVAR abort:
+        w.setLvar(1001, 5, 1);
+        mgr.beginDialogSession(buckner, collectSnaps());
+        CHECK(mgr.endDialogSession(QuestGuidanceMode::ProgressiveExplorer, QuestGuidanceProfile::Fo2Hf162dRpu,
+            false, buckner, db, hints, eval.questStates(), sixHoursLater, &ctx).upgradedCount == 0);
+        w.setLvar(1001, 5, 0);
+        // Failed quest abort:
+        mgr.beginDialogSession(buckner, collectSnaps());
+        w.gvars[205] = 1; // failed_cond triggers!
+        eval.evaluateCached(graph, db, ctx, opts, noPrimary, nullptr, 0);
+        mgr.syncActiveStages(collectSnaps(), 9, sixHoursLater);
+        CHECK(mgr.endDialogSession(QuestGuidanceMode::ProgressiveExplorer, QuestGuidanceProfile::Fo2Hf162dRpu,
+            false, buckner, db, hints, eval.questStates(), sixHoursLater, &ctx).upgradedCount == 0);
+        w.gvars[205] = 0;
+
+        // 8d. Multi-quest same-NPC coalescing (#4) + visitedOtherMap maturity + RPU skip under Vanilla (#13).
+        w.gvars[197] = 2;
+        w.gvars[233] = 1;
+        w.gvars[700] = 1; // RPU-only quest on same NPC
+        eval.evaluateCached(graph, db, ctx, opts, noPrimary, nullptr, 0);
+        mgr.syncActiveStages(collectSnaps(), 9, 100000u);
+        mgr.onMapObserved(12); // visited other map -> all active quests now mature!
+        mgr.onMapObserved(9);  // returned to map 9
+
+        // Under Vanilla profile, RPU-only quest must NOT upgrade; the 2 vanilla quests coalesce to upgradedCount==2!
+        opts.profile = QuestGuidanceProfile::Fo2Vanilla;
+        eval.evaluateCached(graph, db, ctx, opts, noPrimary, nullptr, 0);
+        mgr.beginDialogSession(buckner, collectSnaps());
+        RevisitDialogResult rMulti = mgr.endDialogSession(
+            QuestGuidanceMode::ProgressiveExplorer, QuestGuidanceProfile::Fo2Vanilla,
+            false, buckner, db, hints, eval.questStates(), 100100u, &ctx);
+        CHECK(rMulti.upgradedCount == 2);
+        CHECK(mgr.getHintTier("Quest.BucknerOne") == 1);
+        CHECK(mgr.getHintTier("Quest.BucknerTwo") == 1);
+        CHECK(mgr.getHintTier("Quest.RpuOnlyClue") == 0);
+        opts.profile = QuestGuidanceProfile::Fo2Hf162dRpu;
+
+        // 8e. Third-party turn-in NPC revisit (#7) via 6-hour game-time threshold.
+        w.gvars[250] = 1;
+        eval.evaluateCached(graph, db, ctx, opts, noPrimary, nullptr, 0);
+        mgr.syncActiveStages(collectSnaps(), 9, 200000u);
+        mgr.beginDialogSession(thirdParty, collectSnaps());
+        RevisitDialogResult rTurnin = mgr.endDialogSession(
+            QuestGuidanceMode::ModernCrpg, QuestGuidanceProfile::Fo2Hf162dRpu,
+            false, thirdParty, db, hints, eval.questStates(), 200000u + kQuestRevisitMaturityGameTicks, &ctx);
+        CHECK(rTurnin.upgradedCount == 1);
+        CHECK(mgr.getHintTier("Quest.ThirdPartyTurnin") == 1);
+
+        // 8f. Manual stepped 0->1->2->3 (strictly +1, never skips) & Hide/Reset to 0 (#6/#14).
+        CHECK(mgr.resetHintTier("Quest.ThirdPartyTurnin"));
+        CHECK(mgr.getHintTier("Quest.ThirdPartyTurnin") == 0);
+        CHECK(mgr.stepHintTier("Quest.ThirdPartyTurnin", 1, 9, 300000u) == 1);
+        CHECK(mgr.stepHintTier("Quest.ThirdPartyTurnin", 1, 9, 300000u) == 2);
+        CHECK(mgr.stepHintTier("Quest.ThirdPartyTurnin", 1, 9, 300000u) == 3);
+        CHECK(mgr.stepHintTier("Quest.ThirdPartyTurnin", 1, 9, 300000u) == 3); // capped at 3
+        CHECK(mgr.resetHintTier("Quest.ThirdPartyTurnin"));
+        CHECK(mgr.getHintTier("Quest.ThirdPartyTurnin") == 0);
+
+        // 8g. handheld_meta.ini [quest_guidance] roundtrip, 4-field legacy compat, old-save tolerance & S/L pruning (#10/#11).
+        CHECK(mgr.stepHintTier("Quest.BucknerTwo", 1, 9, 100000u) == 2); // tier 1 -> 2
+        const std::string savedIni = "[quest_tracker]\nnext_seq=4\npinned=1\n\n" + mgr.serializeMetaSection();
+        CHECK(savedIni.find("[quest_guidance]") != std::string::npos);
+        CHECK(savedIni.find("version=1") != std::string::npos);
+        CHECK(savedIni.find("Quest.BucknerTwo=1,2,1,100000,0") != std::string::npos);
+
+        QuestProgressiveManager reloaded;
+        CHECK(reloaded.deserializeMetaSection(savedIni));
+        CHECK(reloaded.getHintTier("Quest.BucknerTwo") == 2);
+        CHECK(reloaded.getEntry("Quest.BucknerTwo")->visitedOtherMap);
+
+        // 4-field backward-compat format (without accumRealSec) parses cleanly.
+        QuestProgressiveManager compat4;
+        CHECK(compat4.deserializeMetaSection("[quest_guidance]\nversion=1\nQuest.BucknerOne=1,2,1,184200\n"));
+        CHECK(compat4.getHintTier("Quest.BucknerOne") == 2);
+        CHECK(compat4.getEntry("Quest.BucknerOne")->accumRealSec == 0u);
+
+        // Old v1.3.4 save without [quest_guidance] cleanly resets to empty / hintTier=0.
+        CHECK(!reloaded.deserializeMetaSection("[quest_tracker]\nnext_seq=2\npinned=\n"));
+        CHECK(reloaded.entryCount() == 0);
+        CHECK(reloaded.getHintTier("Quest.BucknerTwo") == 0);
+
+        // S/L pruning: loading a save whose stage/active state no longer matches discards stale hintTier!
+        CHECK(reloaded.deserializeMetaSection(savedIni));
+        w.gvars[233] = 0; // S/L to before Quest.BucknerTwo was accepted!
+        w.gvars[197] = 1; // S/L to earlier Stage 1 (saved had Stage 2, tier 1)!
+        eval.evaluateCached(graph, db, ctx, opts, noPrimary, nullptr, 0);
+        reloaded.syncActiveStages(collectSnaps(), 9, 1000u);
+        CHECK(reloaded.getEntry("Quest.BucknerTwo") == nullptr);
+        CHECK(reloaded.getHintTier("Quest.BucknerTwo") == 0);
+        CHECK(reloaded.getHintTier("Quest.BucknerOne") == 0); // Stage mismatch reset to L0!
     }
 
     std::printf("quest_guidance_test: ok\n");

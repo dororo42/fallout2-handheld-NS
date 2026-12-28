@@ -533,6 +533,7 @@ void initSettingsRegistry(bool isMapper)
     SETTING(cheat_infinite_car_fuel);
     SETTING(feedback_endpoint);
     // Phase-4 Quest Guidance & Cross-Map Navigation:
+    SETTING_P(quest_guidance_mode, clamp(0, 3));
     SETTING_P(quest_overhead_markers, clamp(0, 2));
     SETTING(quest_compass_tracker);
     SETTING(quest_auto_track_new);

@@ -308,6 +308,9 @@ namespace {
         quest = 0;
         if (!rest && gGameLoaded) {
             questTrackerPollTransitions(true);
+            // [QUEST_GUIDANCE_HOOK:BEGIN]
+            questGuidanceUpdateFrame(true);
+            // [QUEST_GUIDANCE_HOOK:END]
         }
         holodisk = 0;
         narratedHolodisk = -1;
@@ -831,13 +834,48 @@ namespace {
         struct CardLayout {
             std::vector<std::u32string> lines;
             float height = 0.0f;
+            // [QUEST_GUIDANCE_HOOK:BEGIN]
+            QuestPipboyCardGuidance guidance;
+            std::vector<std::u32string> l1Lines;
+            std::vector<std::u32string> l3Lines;
+            bool showClueControls = false;
+            // [QUEST_GUIDANCE_HOOK:END]
         };
+        // [QUEST_GUIDANCE_HOOK:BEGIN]
+        const float noteSize = ui.dp(tall ? 13.0f : 12.0f);
+        const float noteLineH = muiLineHeight(noteSize);
+        const float clueCtrlH = ui.dp(tall ? 27.0f : 24.0f);
+        const float noteWrapW = std::max(ui.dp(60.0f), textWrapW - ui.dp(14.0f));
+        // [QUEST_GUIDANCE_HOOK:END]
         std::vector<CardLayout> layouts(items.size());
         float totalHeight = 0.0f;
         for (size_t i = 0; i < items.size(); i++) {
             layouts[i].lines = muiWrapText(gameText(items[i].description.c_str()), textWrapW, descSize);
             int lineCount = std::max(2, static_cast<int>(layouts[i].lines.size()));
             layouts[i].height = padY * 2.0f + headerH + ui.dp(4.0f) + static_cast<float>(lineCount) * descLineH;
+            // [QUEST_GUIDANCE_HOOK:BEGIN]
+            if (!items[i].completed && settings.handheld.quest_guidance_mode != 3) {
+                layouts[i].guidance = questGuidanceGetPipboyCardInfo(
+                    items[i].locationMsgId,
+                    items[i].gvar,
+                    items[i].displayThreshold,
+                    items[i].completedThreshold);
+                if (layouts[i].guidance.available) {
+                    layouts[i].showClueControls = true;
+                    if (layouts[i].guidance.hintTier >= 1 && !layouts[i].guidance.l1HintUtf8.empty()) {
+                        layouts[i].l1Lines = muiWrapText(muiDecodeUtf8(layouts[i].guidance.l1HintUtf8.c_str()), noteWrapW, noteSize);
+                        layouts[i].height += ui.dp(5.0f) + ui.dp(8.0f) + noteLineH
+                            + static_cast<float>(layouts[i].l1Lines.size()) * noteLineH;
+                    }
+                    if (layouts[i].guidance.hintTier >= 3 && !layouts[i].guidance.l3HintUtf8.empty()) {
+                        layouts[i].l3Lines = muiWrapText(muiDecodeUtf8(layouts[i].guidance.l3HintUtf8.c_str()), noteWrapW, noteSize);
+                        layouts[i].height += ui.dp(5.0f) + ui.dp(8.0f) + noteLineH
+                            + static_cast<float>(layouts[i].l3Lines.size()) * noteLineH;
+                    }
+                    layouts[i].height += ui.dp(6.0f) + clueCtrlH;
+                }
+            }
+            // [QUEST_GUIDANCE_HOOK:END]
             totalHeight += layouts[i].height + (i + 1 < items.size() ? gap : 0.0f);
         }
 
@@ -897,13 +935,44 @@ namespace {
                 activeBtnRect = { pinBtnRect.x - ui.dp(6.0f) - activeBtnW, pinBtnRect.y, activeBtnW, trackBtnH };
                 activeTapped = ui.touchable(scrollId + ".primary." + std::to_string(i), activeBtnRect, &activePressed);
             }
+            MuiRect stepBtnRect = {};
+            MuiRect hideBtnRect = {};
+            std::string stepId;
+            std::string hideId;
+            bool stepPressed = false;
+            bool stepTapped = false;
+            bool stepFocused = false;
+            bool hidePressed = false;
+            bool hideTapped = false;
+            bool hideFocused = false;
+            if (layouts[i].showClueControls) {
+                const int tier = layouts[i].guidance.hintTier;
+                const float ctrlY = cardRect.bottom() - padY - clueCtrlH;
+                float btnX = cardRect.x + padX + iconColW;
+                const float maxCtrlRight = cardRect.right() - padX;
+                if (tier < 3) {
+                    const float stepW = std::min(ui.dp(tall ? 148.0f : 128.0f), std::max(ui.dp(60.0f), (maxCtrlRight - btnX) * (tier > 0 ? 0.56f : 1.0f)));
+                    stepBtnRect = { btnX, ctrlY, stepW, clueCtrlH };
+                    stepId = scrollId + ".clue_step." + std::to_string(i);
+                    stepTapped = ui.touchable(stepId, stepBtnRect, &stepPressed);
+                    stepFocused = ui.isFocused(stepId);
+                    btnX = stepBtnRect.right() + ui.dp(6.0f);
+                }
+                if (tier > 0 && btnX + ui.dp(48.0f) <= maxCtrlRight) {
+                    const float hideW = std::min(ui.dp(tall ? 108.0f : 92.0f), maxCtrlRight - btnX);
+                    hideBtnRect = { btnX, ctrlY, hideW, clueCtrlH };
+                    hideId = scrollId + ".clue_hide." + std::to_string(i);
+                    hideTapped = ui.touchable(hideId, hideBtnRect, &hidePressed);
+                    hideFocused = ui.isFocused(hideId);
+                }
+            }
             // [QUEST_GUIDANCE_HOOK:END]
 
             std::string cardId = scrollId + ".card." + std::to_string(i);
             bool cardPressed = false;
             ui.touchable(cardId, cardRect, &cardPressed);
             bool cardFocused = ui.isFocused(cardId);
-            bool showCardPressed = cardPressed && !pinPressed;
+            bool showCardPressed = cardPressed && !pinPressed && !stepPressed && !hidePressed;
 
             MuiColor bgCol = item.completed
                 ? muiRgb(0x09120B, 225)
@@ -1008,6 +1077,16 @@ namespace {
                 muiFillRoundRect(wpRect, ui.dp(3.0f), pal.selectedFill);
                 muiStrokeRoundRect(wpRect, ui.dp(3.0f), ui.dp(1.0f), pal.warningAccent);
                 muiDrawTextAligned(wpTag, wpRect, muiFitTextSize(wpTag, wpW - ui.dp(4.0f), wpSz, ui.dp(8.5f)), pal.warningAccent, MuiAlign::Center, MuiAlign::Center);
+                curX += wpW + ui.dp(6.0f);
+            }
+            if (layouts[i].showClueControls && layouts[i].guidance.hintTier > 0 && curX + ui.dp(44.0f) < headerRightLimit) {
+                std::u32string clueTag = ceFormatInt(1921, "Clue Level: %d/3", layouts[i].guidance.hintTier);
+                float clSz = ui.dp(10.0f);
+                float clW = std::min(headerRightLimit - curX, muiTextWidth(clueTag, clSz) + ui.dp(10.0f));
+                MuiRect clRect = { curX, headerY + (headerH - ui.dp(18.0f)) * 0.5f, clW, ui.dp(18.0f) };
+                muiFillRoundRect(clRect, ui.dp(3.0f), pal.crtBg.withAlpha(225));
+                muiStrokeRoundRect(clRect, ui.dp(3.0f), ui.dp(1.0f), pal.focusBracket.withAlpha(195));
+                muiDrawTextAligned(clueTag, clRect, muiFitTextSize(clueTag, clW - ui.dp(4.0f), clSz, ui.dp(8.0f)), pal.focusBracket, MuiAlign::Center, MuiAlign::Center);
             }
             // [QUEST_GUIDANCE_HOOK:END]
 
@@ -1017,6 +1096,70 @@ namespace {
                 muiDrawText(line, headerTextX, textY, descSize, descCol);
                 textY += descLineH;
             }
+            // [QUEST_GUIDANCE_HOOK:BEGIN]
+            if (layouts[i].showClueControls) {
+                int lineCount = std::max(2, static_cast<int>(layouts[i].lines.size()));
+                textY = headerY + headerH + ui.dp(4.0f) + static_cast<float>(lineCount) * descLineH;
+                auto drawHintBox = [&](int titleMsgId, const char* titleFallback, const std::vector<std::u32string>& hintLines, MuiColor accentCol) {
+                    if (hintLines.empty()) {
+                        return;
+                    }
+                    textY += ui.dp(5.0f);
+                    const float boxH = ui.dp(8.0f) + noteLineH + static_cast<float>(hintLines.size()) * noteLineH;
+                    MuiRect boxRect = { headerTextX, textY, std::max(ui.dp(60.0f), cardRect.right() - padX - headerTextX), boxH };
+                    muiFillRoundRect(boxRect, ui.dp(3.5f), pal.crtBg.withAlpha(215));
+                    muiStrokeRoundRect(boxRect, ui.dp(3.5f), ui.dp(1.0f), accentCol.withAlpha(155));
+                    muiFillRect({ boxRect.x + ui.dp(2.0f), boxRect.y + ui.dp(3.0f), ui.dp(2.5f), boxRect.h - ui.dp(6.0f) }, accentCol.withAlpha(220));
+                    float ny = boxRect.y + ui.dp(4.0f);
+                    muiDrawText(ceText(titleMsgId, titleFallback), boxRect.x + ui.dp(8.0f), ny, noteSize, accentCol);
+                    ny += noteLineH;
+                    for (const std::u32string& ln : hintLines) {
+                        muiDrawText(ln, boxRect.x + ui.dp(8.0f), ny, noteSize, theme.text);
+                        ny += noteLineH;
+                    }
+                    textY += boxH;
+                };
+                drawHintBox(1926, "Field Note", layouts[i].l1Lines, pal.warningAccent);
+                drawHintBox(1927, "Detailed Lead", layouts[i].l3Lines, pal.focusBracket);
+
+                const int tier = layouts[i].guidance.hintTier;
+                if (stepBtnRect.w > 0.0f) {
+                    const int stepMsgId = (tier == 0) ? 1922 : ((tier == 1) ? 1923 : 1924);
+                    const char* stepFallback = (tier == 0) ? "Reveal Clue" : ((tier == 1) ? "Mark Search Area" : "Exact Waypoint");
+                    std::u32string stepLabel = ceText(stepMsgId, stepFallback);
+                    muiFillRoundRect(stepBtnRect, ui.dp(4.0f), stepPressed ? theme.buttonPressed : pal.panelBg.withAlpha(235));
+                    muiStrokeRoundRect(stepBtnRect, ui.dp(4.0f), ui.dp(1.1f), pal.warningAccent.withAlpha(210));
+                    if (stepFocused) {
+                        ui.drawFocusBrackets(stepBtnRect);
+                    }
+                    muiDrawTextAligned(stepLabel, stepBtnRect.inset(ui.dp(4.0f), 0.0f), muiFitTextSize(stepLabel, stepBtnRect.w - ui.dp(8.0f), ui.dp(11.0f), ui.dp(8.5f)), pal.warningAccent, MuiAlign::Center, MuiAlign::Center);
+                }
+                if (hideBtnRect.w > 0.0f) {
+                    std::u32string hideLabel = ceText(1925, "Hide Hints");
+                    muiFillRoundRect(hideBtnRect, ui.dp(4.0f), hidePressed ? theme.buttonPressed : theme.button);
+                    muiStrokeRoundRect(hideBtnRect, ui.dp(4.0f), ui.dp(1.0f), theme.textDim.withAlpha(185));
+                    if (hideFocused) {
+                        ui.drawFocusBrackets(hideBtnRect);
+                    }
+                    muiDrawTextAligned(hideLabel, hideBtnRect.inset(ui.dp(4.0f), 0.0f), muiFitTextSize(hideLabel, hideBtnRect.w - ui.dp(8.0f), ui.dp(11.0f), ui.dp(8.5f)), theme.textDim, MuiAlign::Center, MuiAlign::Center);
+                }
+
+                const bool triggerStep = (stepTapped && !scrolling)
+                    || (ui.interactive() && tier < 3 && (cardFocused || stepFocused) && muiFocusPollUiButton(MuiFocusAction::Y));
+                if (triggerStep) {
+                    const int newTier = questGuidanceStepHintTier(layouts[i].guidance.questIndex);
+                    _gsound_med_butt_press(-1, 0);
+                    if (newTier == 2) {
+                        muiNotify(muiText(1930, "Area marked on Pip-Boy map"), MuiNoticeKind::Log);
+                    } else if (newTier == 3 && settings.handheld.quest_guidance_mode == 0) {
+                        muiNotify(muiText(1931, "Press Scan to pulse direction"), MuiNoticeKind::Log);
+                    }
+                } else if (hideTapped && !scrolling) {
+                    questGuidanceResetHintTier(layouts[i].guidance.questIndex);
+                    _gsound_med_butt_press(-1, 0);
+                }
+            }
+            // [QUEST_GUIDANCE_HOOK:END]
         }
         muiPopClip();
     }
@@ -1094,6 +1237,11 @@ namespace {
         if (showGamepadHints) {
             MuiRect hintRect = { fullArea.x, bodyRect.bottom() + hintGap, fullArea.w, hintH };
             std::u32string hintText = ceText(1653, "[X] Track") + U"   •   " + ceText(1654, "LT/RT Filter");
+            // [QUEST_GUIDANCE_HOOK:BEGIN]
+            if (settings.handheld.quest_guidance_mode != 3) {
+                hintText = ceText(1653, "[X] Track") + U"   •   [Y] " + ceText(1922, "Reveal Clue") + U"   •   " + ceText(1654, "LT/RT Filter");
+            }
+            // [QUEST_GUIDANCE_HOOK:END]
             muiDrawTextAligned(hintText, hintRect, ui.dp(11.5f), theme.textDim, MuiAlign::End, MuiAlign::Center);
         }
 

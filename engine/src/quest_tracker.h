@@ -35,6 +35,7 @@ struct QuestTransitionToast {
     bool isCompleted = false;
     std::string locationName;
     std::string description;
+    bool isCustom = false;
 };
 
 struct QuestPollResult {
@@ -92,9 +93,13 @@ public:
     // auto-unpins completed quests, and queues coalesced at-most-once transition toasts.
     QuestPollResult pollTransitions(const std::vector<QuestDefInput>& defs);
 
-    std::string serializeMetaIni(int playerLevel = -1) const;
+    std::string serializeMetaIni(int playerLevel = -1, const std::string& extraSections = "") const;
     bool deserializeMetaIni(const std::string& iniText);
     static int parsePlayerLevelFromMetaIni(const std::string& iniText);
+
+    const std::string& preservedQuestGuidanceSection() const { return preservedQuestGuidanceSection_; }
+    void setPreservedQuestGuidanceSection(const std::string& sectionText) { preservedQuestGuidanceSection_ = sectionText; }
+    void pushCustomToast(const std::string& text);
 
     std::vector<QuestItemView> getItems(QuestFilterTab tab) const;
     void getCounts(int* outActive, int* outCompleted, int* outTotal) const;
@@ -125,6 +130,7 @@ private:
     std::unordered_map<int, KnownQuestRecord> knownRecords_;
     std::vector<int> pinnedKeys_;
     std::vector<QuestTransitionToast> toastQueue_;
+    std::string preservedQuestGuidanceSection_;
     uint32_t nextSeq_ = 1;
     bool baselineSynced_ = false;
 };
@@ -140,6 +146,8 @@ bool questTrackerSaveSlotMeta(const std::string& slotDirPath);
 int questTrackerReadSlotPlayerLevel(int slotIndex);
 std::string questTrackerSerializeMetaIni();
 bool questTrackerDeserializeMetaIni(const std::string& iniText);
+const std::string& questTrackerGetLoadedQuestGuidanceMetaIni();
+void questTrackerPushCustomToast(const std::string& text);
 
 std::vector<QuestItemView> questTrackerGetItems(QuestFilterTab tab);
 void questTrackerGetCounts(int* outActive, int* outCompleted, int* outTotal);

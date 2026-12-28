@@ -479,6 +479,7 @@ struct HandheldSettings {
     // Optional custom HTTPS relay endpoint override for one-click feedback.
     std::string feedback_endpoint;
     // Phase-4 Quest Guidance & Cross-Map Navigation:
+    int quest_guidance_mode = 0; // 0 = Progressive Explorer (default), 1 = Modern CRPG, 2 = Classic Guided, 3 = Off (Purist)
     int quest_overhead_markers = 2; // 0 = Off, 1 = Available & Turn-In, 2 = All (with In-Progress)
     bool quest_compass_tracker = true;
     bool quest_auto_track_new = false;

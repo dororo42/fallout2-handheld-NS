@@ -1395,11 +1395,19 @@ namespace {
         if (!gActiveQuestToast.active) {
             QuestTransitionToast next;
             if (questTrackerPopToast(&next)) {
+                // [QUEST_GUIDANCE_HOOK:BEGIN]
+                if (next.isCustom) {
+                    gActiveQuestToast.text = muiDecodeGameText(next.description.c_str());
+                } else {
+                // [QUEST_GUIDANCE_HOOK:END]
                 char buf[512];
                 const char* fmt = muiText(next.isCompleted ? 1635 : 1634,
                     next.isCompleted ? "[Quest Done] %s: %s" : "[New Quest] %s: %s");
                 std::snprintf(buf, sizeof(buf), fmt, next.locationName.c_str(), next.description.c_str());
                 gActiveQuestToast.text = muiDecodeGameText(buf);
+                // [QUEST_GUIDANCE_HOOK:BEGIN]
+                }
+                // [QUEST_GUIDANCE_HOOK:END]
                 gActiveQuestToast.isCompleted = next.isCompleted;
                 gActiveQuestToast.startMs = now;
                 gActiveQuestToast.active = true;
@@ -2274,6 +2282,14 @@ namespace {
                 gMinimapRichValid = true;
             }
             for (const RichMapMarker& m : gMinimapRichMarkers) {
+                // [QUEST_GUIDANCE_HOOK:BEGIN]
+                // Quest markers and L2 dashed search circles are rendered by questGuidanceDrawMapOverlay below.
+                if (m.category == RichMarkerCategory::QuestAvailable
+                    || m.category == RichMarkerCategory::QuestTurnIn
+                    || m.category == RichMarkerCategory::QuestTarget) {
+                    continue;
+                }
+                // [QUEST_GUIDANCE_HOOK:END]
                 if (std::fabs(m.x - cxTile) <= kRadarSpan && std::fabs(m.y - cyTile) <= kRadarSpan) {
                     muiFillCircle(centerX + (m.x - cxTile) * pxPerTile, centerY + (m.y - cyTile) * pxPerTile, ui.dp(std::min(m.radiusDp, 2.6f)), m.color);
                 }
@@ -3049,7 +3065,11 @@ void explorationUxShowWorldFeedback(Object* target, int tile, WorldFeedbackKind 
 
 bool explorationUxHasActiveWorldFeedback()
 {
-    if (gSearchPulseActive || settings.handheld.hud_minimap || settings.handheld.party_portrait_strip) {
+    if (gSearchPulseActive || settings.handheld.hud_minimap || settings.handheld.party_portrait_strip
+        // [QUEST_GUIDANCE_HOOK:BEGIN]
+        || questGuidanceIsSensePulseActive()
+        // [QUEST_GUIDANCE_HOOK:END]
+    ) {
         return true;
     }
     if (gWorldFeedbacks.empty()) {
@@ -3069,6 +3089,9 @@ void explorationUxTriggerSearchPulse()
     touchHudSetHighlight(true);
     _gsound_med_butt_press(-1, 0);
     gamepadRumble(0.20f, 0.35f, 75);
+    // [QUEST_GUIDANCE_HOOK:BEGIN]
+    questGuidanceTriggerSensePulse(3000u);
+    // [QUEST_GUIDANCE_HOOK:END]
 }
 
 bool explorationUxTryDisambiguateTap(int screenX, int screenY)
