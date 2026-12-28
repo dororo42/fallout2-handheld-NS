@@ -21,6 +21,7 @@
 #include "message.h"
 #include "mui_focus.h"
 #include "mui_radial.h"
+#include "mui_retro_atlas.h"
 #include "mui_skin.h"
 #include "platform_compat.h"
 #include "settings.h"
@@ -58,25 +59,24 @@ namespace {
         10.0f, // touchSlop
     };
 
-    const MuiTheme kIndustrialWastelandTheme = kClassicModernTheme;
-
-    const MuiTheme kPipBoyRetroGreenTheme = {
-        muiRgb(0x000000, 175), // dim
-        muiRgb(0x041106, 246), // panel
-        muiRgb(0x1E6B2E), // panelBorder
-        muiRgb(0x9EFFB4), // text
-        muiRgb(0x3B9E52), // textDim
-        muiRgb(0x28F05A), // accent
-        muiRgb(0x071C0B, 245), // button
-        muiRgb(0x134A1E), // buttonPressed
-        muiRgb(0x247D37), // buttonBorder
-        muiRgb(0x9EFFB4), // buttonText
-        muiRgb(0x28F05A), // buttonPrimary (inverted phosphor pill)
-        muiRgb(0x020803), // buttonPrimaryText
-        8.0f, // radius
-        20.0f, // padding
-        12.0f, // gap
-        52.0f, // buttonHeight
+    // Authentic 1998 heavy-rust Pip-Boy / Vault-Tec hardware palette (replaces neon green).
+    const MuiTheme kRetroAuthenticTheme = {
+        muiRgb(0x000000, 168), // dim
+        muiRgb(0x363125, 248), // panel
+        muiRgb(0x7D6E48), // panelBorder
+        muiRgb(0xE4DCB8), // text
+        muiRgb(0x9E926E), // textDim
+        muiRgb(0xE8B93A), // accent (amber-gold)
+        muiRgb(0x2D291F, 245), // button
+        muiRgb(0x524124), // buttonPressed
+        muiRgb(0x75653B), // buttonBorder
+        muiRgb(0xEFE8CC), // buttonText
+        muiRgb(0xA6241B), // buttonPrimary (ruby-red Bakelite)
+        muiRgb(0xFFF3DC), // buttonPrimaryText
+        5.0f, // radius
+        18.0f, // padding
+        10.0f, // gap
+        50.0f, // buttonHeight
         1.5f, // borderWidth
         21.0f, // titleSize
         17.0f, // bodySize
@@ -403,15 +403,9 @@ MuiScreenPlan muiCurrentScreenPlan()
 
 const MuiTheme& muiTheme()
 {
-    switch (muiCurrentTheme()) {
-    case HandheldTheme::ClassicModern:
-        return kClassicModernTheme;
-    case HandheldTheme::PipBoyRetroGreen:
-        return kPipBoyRetroGreenTheme;
-    case HandheldTheme::IndustrialWasteland:
-    default:
-        return kIndustrialWastelandTheme;
-    }
+    return muiCurrentTheme() == HandheldTheme::ClassicModern
+        ? kClassicModernTheme
+        : kRetroAuthenticTheme;
 }
 
 float MuiContext::appear() const
@@ -1018,14 +1012,29 @@ float MuiContext::slider(const std::string& id, const MuiRect& rect, float value
     float ratio = maxValue > minValue ? std::clamp((value - minValue) / (maxValue - minValue), 0.0f, 1.0f) : 0.0f;
     float trackHeight = dp(6.0f);
     MuiRect track = { rect.x, rect.centerY() - trackHeight / 2.0f, rect.w, trackHeight };
-    muiFillRoundRect(track, trackHeight / 2.0f, theme.button);
-    muiStrokeRoundRect(track, trackHeight / 2.0f, dp(1.0f), theme.buttonBorder);
-    muiFillRoundRect({ track.x, track.y, track.w * ratio, track.h }, trackHeight / 2.0f, theme.buttonPrimary);
+    if (muiSkinIsRetroTheme()) {
+        muiFillRoundRect(track, trackHeight / 2.0f, kSkinCrtShadow);
+        muiStrokeRoundRect(track, trackHeight / 2.0f, dp(1.1f), kSkinBronze.withAlpha(180));
+        if (ratio > 0.01f) {
+            muiFillRoundRect({ track.x + dp(1.0f), track.y + dp(1.0f), std::max(track.w * ratio - dp(2.0f), dp(2.0f)), std::max(track.h - dp(2.0f), dp(2.0f)) },
+                trackHeight / 2.0f, kSkinCrtGreen);
+        }
+        float thumbRadius = dp(pressed ? 11.5f : 10.0f);
+        float thumbX = rect.x + rect.w * ratio;
+        muiSkinDrawRoundCastShadow(thumbX, rect.centerY(), thumbRadius, pixelsPerDp, pressed ? 0.35f : 0.9f);
+        muiFillCircle(thumbX, rect.centerY(), thumbRadius, kSkinSteelDark);
+        muiFillCircle(thumbX, rect.centerY(), thumbRadius - dp(1.5f), pressed ? kSkinFocusGold : kSkinBronze);
+        muiFillCircle(thumbX, rect.centerY(), thumbRadius * 0.42f, pressed ? kSkinAmber : kSkinSteelBg);
+    } else {
+        muiFillRoundRect(track, trackHeight / 2.0f, theme.button);
+        muiStrokeRoundRect(track, trackHeight / 2.0f, dp(1.0f), theme.buttonBorder);
+        muiFillRoundRect({ track.x, track.y, track.w * ratio, track.h }, trackHeight / 2.0f, theme.buttonPrimary);
 
-    float thumbRadius = dp(pressed ? 13.0f : 11.0f);
-    float thumbX = rect.x + rect.w * ratio;
-    muiFillCircle(thumbX, rect.centerY(), thumbRadius, theme.buttonPrimary);
-    muiStrokeCircle(thumbX, rect.centerY(), thumbRadius, dp(1.5f), theme.accent);
+        float thumbRadius = dp(pressed ? 13.0f : 11.0f);
+        float thumbX = rect.x + rect.w * ratio;
+        muiFillCircle(thumbX, rect.centerY(), thumbRadius, theme.buttonPrimary);
+        muiStrokeCircle(thumbX, rect.centerY(), thumbRadius, dp(1.5f), theme.accent);
+    }
 
     return value;
 }
@@ -1118,12 +1127,25 @@ bool MuiContext::segmented(const std::string& id, const MuiRect& rect, const std
     }
 
     const MuiTheme& theme = muiTheme();
-    MuiTabRow row = muiLayoutTabRow(rect, labels, 0.0f, dp(12.0f), dp(theme.buttonTextSize) * 0.9f, dp(10.0f));
+    const bool retro = muiSkinIsRetroTheme();
+    const float targetSize = retro ? dp(kUiFontBodyDp - 0.5f) : dp(theme.buttonTextSize) * 0.9f;
+    MuiTabRow row = muiLayoutTabRow(rect, labels, 0.0f, dp(10.0f), targetSize, dp(9.5f));
     float size = row.textSize;
+
+    // Guarantee uniform font size across every segment without ANY label overflowing its inner plate.
+    for (size_t index = 0; index < labels.size(); index++) {
+        float availW = std::max(row.cells[index].w - dp(10.0f), dp(14.0f));
+        size = std::min(size, muiFitTextSize(labels[index], availW, size, dp(9.0f)));
+    }
 
     bool changed = false;
     float radius = dp(theme.radius);
-    muiFillRoundRect(rect, radius, theme.button);
+    if (retro) {
+        muiSkinDrawCastShadow(rect, pixelsPerDp, 0.75f, 3.0f);
+        muiSkinDrawLedHousing(rect, pixelsPerDp);
+    } else {
+        muiFillRoundRect(rect, radius, theme.button);
+    }
 
     for (size_t index = 0; index < labels.size(); index++) {
         const MuiRect& cell = row.cells[index];
@@ -1132,18 +1154,50 @@ bool MuiContext::segmented(const std::string& id, const MuiRect& rect, const std
         if (touchable(id + "." + std::to_string(index), cell, &pressed) && *selected != static_cast<int>(index)) {
             *selected = static_cast<int>(index);
             changed = true;
+            if (retro) {
+                muiSkinPlayButtonSound(false);
+            }
         }
 
         bool on = *selected == static_cast<int>(index);
-        if (on || pressed) {
-            muiFillRoundRect(cell.inset(dp(2.0f)), radius - dp(2.0f), pressed && !on ? theme.buttonPressed : theme.buttonPrimary);
-        }
+        if (retro) {
+            if (index > 0) {
+                muiDrawLine(cell.x, rect.y + dp(5.0f), cell.x, rect.bottom() - dp(5.0f), std::max(1.0f, dp(1.0f)), kSkinSteelDark.withAlpha(190));
+            }
+            MuiRect innerCell = cell.inset(dp(2.5f), dp(2.5f));
+            muiPushClip(innerCell);
+            if (on) {
+                if (!muiRetroDrawNineSlice(RetroSpriteId::RedRectAction, innerCell, pixelsPerDp, 0.42f, pressed ? MuiColor { 222, 198, 192, 255 } : MuiColor { 255, 255, 255, 255 })) {
+                    muiFillRoundRect(innerCell, dp(3.0f), muiRgb(0xB8281E));
+                }
+                MuiRect textBox = innerCell.inset(dp(3.0f), 0.0f);
+                float cellFit = muiFitTextSize(labels[index], std::max(textBox.w, dp(10.0f)), size, dp(8.5f));
+                muiDrawTextAligned(labels[index], { textBox.x + dp(0.6f), textBox.y + dp(0.8f), textBox.w, textBox.h }, cellFit, muiRgb(0x280604, 220), MuiAlign::Center, MuiAlign::Center);
+                muiDrawTextAligned(labels[index], textBox, cellFit, muiRgb(0xFFF6E6), MuiAlign::Center, MuiAlign::Center);
+            } else {
+                if (pressed) {
+                    muiSkinDrawSlot(innerCell, pixelsPerDp, true, true);
+                }
+                MuiRect textBox = innerCell.inset(dp(3.0f), 0.0f);
+                float cellFit = muiFitTextSize(labels[index], std::max(textBox.w, dp(10.0f)), size, dp(8.5f));
+                muiDrawTextAligned(labels[index], textBox, cellFit, pressed ? kSkinFocusGold : theme.buttonText, MuiAlign::Center, MuiAlign::Center);
+            }
+            muiPopClip();
+        } else {
+            if (on || pressed) {
+                muiFillRoundRect(cell.inset(dp(2.0f)), radius - dp(2.0f), pressed && !on ? theme.buttonPressed : theme.buttonPrimary);
+            }
 
-        MuiColor color = on ? theme.buttonPrimaryText : theme.buttonText;
-        muiDrawTextAligned(labels[index], cell, size, color, MuiAlign::Center, MuiAlign::Center);
+            MuiColor color = on ? theme.buttonPrimaryText : theme.buttonText;
+            muiPushClip(cell);
+            muiDrawTextAligned(labels[index], cell, size, color, MuiAlign::Center, MuiAlign::Center);
+            muiPopClip();
+        }
     }
 
-    muiStrokeRoundRect(rect, radius, dp(1.0f), theme.buttonBorder);
+    if (!retro) {
+        muiStrokeRoundRect(rect, radius, dp(1.0f), theme.buttonBorder);
+    }
     return changed;
 }
 

@@ -1,5 +1,6 @@
 #include "mui.h"
 #include "mui_icons.h"
+#include "mui_retro_atlas.h"
 #include "mui_screens.h"
 #include "mui_skin.h"
 
@@ -289,11 +290,13 @@ namespace {
     void WorldmapScreen::drawTowns(MuiContext& ui, const MuiRect& screen)
     {
         const MuiTheme& theme = muiTheme();
+        const MuiThemePalette& pal = muiSkinPalette();
+        const bool retro = muiSkinIsRetroTheme();
         for (const WorldmapMobileCity& city : state.cities) {
             float x;
             float y;
             toScreen(screen, city.x, city.y, &x, &y);
-            float radius = std::max(city.radius * view.zoom, ui.dp(8.0f));
+            float radius = std::max(city.radius * view.zoom, ui.dp(11.0f));
             if (x + radius < screen.x || x - radius > screen.right() || y + radius < screen.y || y - radius > screen.bottom() + ui.dp(30.0f)) {
                 continue;
             }
@@ -314,20 +317,35 @@ namespace {
                     ui.dp(2.2f),
                     kSkinFocusGold.withAlpha(pulseAlpha),
                     true);
-            } else if (hasQuest) {
+            } else if (hasQuest && !retro) {
                 muiStrokeCircle(x, y, radius + ui.dp(3.5f), ui.dp(1.5f), kSkinFocusGold.withAlpha(180));
             }
 
-            if (city.visited || current) {
-                muiFillCircle(x, y, radius, color.withAlpha(current ? 40 : 22));
-                muiStrokeCircle(x, y, radius, ui.dp(current ? 2.5f : 2.0f), color);
-            } else {
-                // Known, not visited yet: a dashed ring.
-                constexpr int kDashes = 24;
-                for (int dash = 0; dash < kDashes; dash += 2) {
-                    float a1 = dash * 2.0f * static_cast<float>(M_PI) / kDashes;
-                    float a2 = (dash + 1) * 2.0f * static_cast<float>(M_PI) / kDashes;
-                    muiDrawLine(x + std::cos(a1) * radius, y + std::sin(a1) * radius, x + std::cos(a2) * radius, y + std::sin(a2) * radius, ui.dp(2.0f), color.withAlpha(210));
+            bool drewRetroRing = false;
+            if (retro) {
+                float ringSize = radius * 2.38f;
+                MuiRect ringBox = { x - ringSize * 0.5f, y - ringSize * 0.5f, ringSize, ringSize };
+                RetroUiIconId ringId = (city.visited || current)
+                    ? RetroUiIconId::WorldTownRingVisited
+                    : RetroUiIconId::WorldTownRingUnknown;
+                MuiColor ringTint = destination
+                    ? muiRgb(0xFFE07A)
+                    : (hasQuest ? muiRgb(0xFFD678) : (current ? muiRgb(0xB8FFBC) : muiRgb(0xFFFFFF)));
+                drewRetroRing = muiRetroDrawUiIcon(ringId, ringBox, ringTint);
+            }
+
+            if (!drewRetroRing) {
+                if (city.visited || current) {
+                    muiFillCircle(x, y, radius, color.withAlpha(current ? 40 : 22));
+                    muiStrokeCircle(x, y, radius, ui.dp(current ? 2.5f : 2.0f), color);
+                } else {
+                    // Known, not visited yet: a dashed ring.
+                    constexpr int kDashes = 24;
+                    for (int dash = 0; dash < kDashes; dash += 2) {
+                        float a1 = dash * 2.0f * static_cast<float>(M_PI) / kDashes;
+                        float a2 = (dash + 1) * 2.0f * static_cast<float>(M_PI) / kDashes;
+                        muiDrawLine(x + std::cos(a1) * radius, y + std::sin(a1) * radius, x + std::cos(a2) * radius, y + std::sin(a2) * radius, ui.dp(2.0f), color.withAlpha(210));
+                    }
                 }
             }
 
@@ -336,13 +354,22 @@ namespace {
                 float badgeR = ui.dp(7.5f);
                 float bx = x + radius * 0.72f;
                 float by = y - radius * 0.72f;
-                muiFillCircle(bx, by, badgeR + ui.dp(1.5f), muiRgb(0x161205, 230));
-                muiFillCircle(bx, by, badgeR, kSkinAmber);
-                muiStrokeCircle(bx, by, badgeR, ui.dp(1.2f), kSkinFocusGold);
-                if (hasPinnedQuest) {
-                    drawWorldmapStarIcon(bx, by, badgeR * 0.65f, muiRgb(0x161205));
+                if (retro && !hasPinnedQuest) {
+                    float pinS = ui.dp(24.0f);
+                    MuiRect pinBox = { bx - pinS * 0.5f, by - pinS * 0.5f, pinS, pinS };
+                    if (!muiRetroDrawUiIcon(RetroUiIconId::WorldQuestPin, pinBox)) {
+                        muiFillCircle(bx, by, badgeR, kSkinAmber);
+                        muiDrawTextAligned(U"!", { bx - badgeR, by - badgeR, badgeR * 2.0f, badgeR * 2.0f }, ui.dp(11.0f), muiRgb(0x161205), MuiAlign::Center, MuiAlign::Center);
+                    }
                 } else {
-                    muiDrawTextAligned(U"!", { bx - badgeR, by - badgeR, badgeR * 2.0f, badgeR * 2.0f }, ui.dp(11.0f), muiRgb(0x161205), MuiAlign::Center, MuiAlign::Center);
+                    muiFillCircle(bx, by, badgeR + ui.dp(1.5f), muiRgb(0x161205, 230));
+                    muiFillCircle(bx, by, badgeR, kSkinAmber);
+                    muiStrokeCircle(bx, by, badgeR, ui.dp(1.2f), kSkinFocusGold);
+                    if (hasPinnedQuest) {
+                        drawWorldmapStarIcon(bx, by, badgeR * 0.65f, muiRgb(0x161205));
+                    } else {
+                        muiDrawTextAligned(U"!", { bx - badgeR, by - badgeR, badgeR * 2.0f, badgeR * 2.0f }, ui.dp(11.0f), muiRgb(0x161205), MuiAlign::Center, MuiAlign::Center);
+                    }
                 }
             }
 
@@ -352,10 +379,16 @@ namespace {
                                                                                                               : std::u32string();
             if (!name.empty()) {
                 float size = ui.dp(12.0f);
-                float width = muiTextWidth(name, size) + ui.dp(10.0f);
-                MuiRect label = { x - width / 2.0f, y + radius + ui.dp(3.0f), width, ui.dp(18.0f) };
-                muiFillRoundRect(label, ui.dp(4.0f), kLabelBackground);
-                muiDrawTextAligned(name, label, size, destination ? kDestination : theme.text, MuiAlign::Center, MuiAlign::Center);
+                float width = muiTextWidth(name, size) + ui.dp(retro ? 14.0f : 10.0f);
+                MuiRect label = { x - width / 2.0f, y + radius + ui.dp(retro ? 5.0f : 3.0f), width, ui.dp(retro ? 20.0f : 18.0f) };
+                if (retro) {
+                    muiSkinDrawCastShadow(label, ui.pixelsPerDp, 0.55f, 3.0f);
+                    muiFillRoundRect(label, ui.dp(3.0f), muiRgb(0x111510, 238));
+                    muiStrokeRoundRect(label, ui.dp(3.0f), ui.dp(1.1f), destination ? kDestination : pal.bezelOuter);
+                } else {
+                    muiFillRoundRect(label, ui.dp(4.0f), kLabelBackground);
+                }
+                muiDrawTextAligned(name, label, size, destination ? kDestination : (retro ? pal.textPrimary : theme.text), MuiAlign::Center, MuiAlign::Center);
             }
         }
     }
@@ -363,6 +396,7 @@ namespace {
     void WorldmapScreen::drawParty(MuiContext& ui, const MuiRect& screen)
     {
         const MuiTheme& theme = muiTheme();
+        const bool retro = muiSkinIsRetroTheme();
         float partyX;
         float partyY;
         toScreen(screen, state.partyX, state.partyY, &partyX, &partyY);
@@ -395,6 +429,16 @@ namespace {
             muiStrokeCircle(partyX, partyY, radius, ui.dp(3.0f), color);
             muiDrawTextAligned(U"!", { partyX - radius, partyY - radius, radius * 2.0f, radius * 2.0f }, ui.dp(16.0f), color, MuiAlign::Center, MuiAlign::Center);
             return;
+        }
+
+        if (retro) {
+            float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(ui.now) * 0.005f);
+            muiStrokeCircle(partyX, partyY, ui.dp(11.0f + 5.0f * pulse), ui.dp(1.2f), kSkinCrtGreen.withAlpha(static_cast<Uint8>(120 - 80 * pulse)));
+            float beaconS = ui.dp(28.0f);
+            MuiRect beaconBox = { partyX - beaconS * 0.5f, partyY - beaconS * 0.5f, beaconS, beaconS };
+            if (muiRetroDrawUiIcon(RetroUiIconId::WorldPartyBeacon, beaconBox)) {
+                return;
+            }
         }
 
         muiFillCircle(partyX, partyY, ui.dp(11.0f), theme.accent.withAlpha(70));
@@ -579,6 +623,8 @@ namespace {
     void WorldmapScreen::buildStatus(MuiContext& ui, const MuiRect& rect)
     {
         const MuiTheme& theme = muiTheme();
+        const MuiThemePalette& pal = muiSkinPalette();
+        const bool retro = muiSkinIsRetroTheme();
 
         int month;
         int day;
@@ -589,13 +635,18 @@ namespace {
         snprintf(date, sizeof(date), "%02d.%02d.%04d  %02u:%02u", day, month, year, minutes / 60 % 24, minutes % 60);
         std::u32string text = muiDecodeUtf8(date);
 
-        float padding = ui.dp(10.0f);
+        float padding = ui.dp(retro ? 16.0f : 10.0f);
         float size = ui.dp(13.0f);
         std::u32string gas = muiDecodeGameText(muiText(kTextGas, "Gas"));
-        float width = std::max(muiTextWidth(text, size), state.inCar ? ui.dp(150.0f) : 0.0f) + padding * 2.0f;
+        float width = std::max(muiTextWidth(text, size), state.inCar ? ui.dp(156.0f) : 0.0f) + padding * 2.0f;
         MuiRect chip = { rect.x, rect.y, width, rect.h };
-        muiFillRoundRect(chip, ui.dp(theme.radius), theme.panel.withAlpha(235));
-        muiStrokeRoundRect(chip, ui.dp(theme.radius), ui.dp(theme.borderWidth), theme.panelBorder);
+        if (retro) {
+            muiSkinDrawCastShadow(chip, ui.pixelsPerDp, 0.85f, 3.0f);
+            muiSkinDrawCrtPanel(chip, ui.pixelsPerDp, true);
+        } else {
+            muiFillRoundRect(chip, ui.dp(theme.radius), theme.panel.withAlpha(235));
+            muiStrokeRoundRect(chip, ui.dp(theme.radius), ui.dp(theme.borderWidth), theme.panelBorder);
+        }
         ui.mark("worldmap.status", chip);
 
         auto drawSpeedChip = [&]() {
@@ -606,7 +657,7 @@ namespace {
             char spdBuf[64];
             snprintf(spdBuf, sizeof(spdBuf), muiText(1593, "Speed %dx"), spd);
             std::u32string spdText = muiDecodeGameText(spdBuf);
-            float spdW = std::max(ui.dp(68.0f), muiTextWidth(spdText, size) + ui.dp(20.0f));
+            float spdW = std::max(ui.dp(78.0f), muiTextWidth(spdText, size) + ui.dp(26.0f));
             MuiRect spdRect = { chip.right() + ui.dp(8.0f), rect.y, spdW, rect.h };
             bool spdPressed = false;
             if (ui.touchable("worldmap.speed", spdRect, &spdPressed)) {
@@ -615,26 +666,30 @@ namespace {
                 _gsound_med_butt_press(-1, 0);
             }
             bool boosted = spd > 1;
-            muiFillRoundRect(spdRect, ui.dp(theme.radius), spdPressed ? theme.buttonPressed : (boosted ? muiRgb(0x362C0D, 240) : theme.panel.withAlpha(235)));
-            muiStrokeRoundRect(spdRect, ui.dp(theme.radius), ui.dp(theme.borderWidth), boosted ? kSkinAmber : theme.panelBorder);
-            muiDrawTextAligned(spdText, spdRect, size, boosted ? kSkinAmber : theme.text, MuiAlign::Center, MuiAlign::Center);
+            if (retro) {
+                muiSkinDrawIndustrialButton(spdRect, ui.pixelsPerDp, spdText, size, boosted ? MuiButtonStyle::Primary : MuiButtonStyle::Normal, spdPressed, ui.isFocused("worldmap.speed"));
+            } else {
+                muiFillRoundRect(spdRect, ui.dp(theme.radius), spdPressed ? theme.buttonPressed : (boosted ? muiRgb(0x362C0D, 240) : theme.panel.withAlpha(235)));
+                muiStrokeRoundRect(spdRect, ui.dp(theme.radius), ui.dp(theme.borderWidth), boosted ? kSkinAmber : theme.panelBorder);
+                muiDrawTextAligned(spdText, spdRect, size, boosted ? kSkinAmber : theme.text, MuiAlign::Center, MuiAlign::Center);
+            }
         };
 
         if (!state.inCar) {
-            muiDrawTextAligned(text, chip.inset(padding, 0.0f), size, theme.text, MuiAlign::Start, MuiAlign::Center);
+            muiDrawTextAligned(text, chip.inset(padding, 0.0f), size, retro ? pal.phosphorBright : theme.text, MuiAlign::Center, MuiAlign::Center);
             drawSpeedChip();
             return;
         }
 
         // In the car: its gas under the date.
-        MuiRect line = { chip.x + padding, chip.y + ui.dp(4.0f), chip.w - padding * 2.0f, chip.h / 2.0f - ui.dp(4.0f) };
-        muiDrawTextAligned(text, line, size, theme.text, MuiAlign::Start, MuiAlign::Center);
-        MuiRect gasLine = { line.x, line.bottom(), line.w, chip.bottom() - line.bottom() - ui.dp(4.0f) };
+        MuiRect line = { chip.x + padding, chip.y + ui.dp(retro ? 7.0f : 4.0f), chip.w - padding * 2.0f, chip.h / 2.0f - ui.dp(retro ? 6.0f : 4.0f) };
+        muiDrawTextAligned(text, line, size, retro ? pal.phosphorBright : theme.text, MuiAlign::Start, MuiAlign::Center);
+        MuiRect gasLine = { line.x, line.bottom(), line.w, chip.bottom() - line.bottom() - ui.dp(retro ? 7.0f : 4.0f) };
         float labelSize = ui.dp(10.0f);
         float labelWidth = muiTextWidth(gas, labelSize) + ui.dp(6.0f);
-        muiDrawTextAligned(gas, gasLine, labelSize, theme.textDim, MuiAlign::Start, MuiAlign::Center);
+        muiDrawTextAligned(gas, gasLine, labelSize, retro ? pal.textMuted : theme.textDim, MuiAlign::Start, MuiAlign::Center);
         MuiRect bar = { gasLine.x + labelWidth, gasLine.centerY() - ui.dp(3.0f), gasLine.w - labelWidth, ui.dp(6.0f) };
-        muiStrokeRoundRect(bar, ui.dp(3.0f), ui.dp(1.0f), theme.panelBorder);
+        muiStrokeRoundRect(bar, ui.dp(3.0f), ui.dp(1.0f), retro ? pal.bezelOuter : theme.panelBorder);
         muiFillRoundRect({ bar.x, bar.y, bar.w * state.fuel, bar.h }, ui.dp(3.0f), state.fuel > 0.15f ? kFuel : kEncounter);
         drawSpeedChip();
     }
@@ -649,26 +704,33 @@ namespace {
     // scrolling under its header when they don't fit.
     MuiRect WorldmapScreen::townsPanelRect(MuiContext& ui, const MuiRect& anchor) const
     {
+        const bool retro = muiSkinIsRetroTheme();
         MuiRect safe = ui.safeRect();
-        float width = std::min(ui.dp(300.0f), safe.w * 0.5f);
+        float width = std::min(ui.dp(retro ? 330.0f : 300.0f), safe.w * 0.52f);
         float contentHeight = state.destinations.size() * ui.dp(kTownsRowHeight + kTownsGap);
         float top = anchor.y;
         float maxHeight = safe.bottom() - ui.dp(8.0f) - top;
-        float height = std::min(ui.dp(kTownsHeaderHeight) + contentHeight + ui.dp(kTownsInset) * 2.0f, maxHeight);
+        float pad = ui.dp(retro ? 20.0f : kTownsInset) * 2.0f;
+        float height = std::min(ui.dp(kTownsHeaderHeight) + contentHeight + pad + ui.dp(retro ? 20.0f : 0.0f), maxHeight);
         return { anchor.right() - width, top, width, height };
     }
 
     void WorldmapScreen::buildTowns(MuiContext& ui, const MuiRect& panel)
     {
         const MuiTheme& theme = muiTheme();
-        float inset = ui.dp(kTownsInset);
+        const bool retro = muiSkinIsRetroTheme();
+        float inset = ui.dp(retro ? 19.0f : kTownsInset);
         float headerHeight = ui.dp(kTownsHeaderHeight);
         float rowHeight = ui.dp(kTownsRowHeight);
         float gap = ui.dp(kTownsGap);
         float contentHeight = state.destinations.size() * (rowHeight + gap);
 
-        muiFillRoundRect(panel, ui.dp(theme.radius), theme.panel.withAlpha(255));
-        muiStrokeRoundRect(panel, ui.dp(theme.radius), ui.dp(theme.borderWidth), theme.accent);
+        if (retro) {
+            muiSkinDrawMetalPanel(panel, ui.pixelsPerDp, true, false);
+        } else {
+            muiFillRoundRect(panel, ui.dp(theme.radius), theme.panel.withAlpha(255));
+            muiStrokeRoundRect(panel, ui.dp(theme.radius), ui.dp(theme.borderWidth), theme.accent);
+        }
 
         // A tap beside it only closes it (the party doesn't go there).
         if (ui.tappedOutside(panel)) {
@@ -676,16 +738,25 @@ namespace {
         }
 
         MuiRect header = { panel.x + inset, panel.y + inset, panel.w - inset * 2.0f, headerHeight };
-        muiDrawTextAligned(muiDecodeGameText(muiText(kTextTowns, "Towns")), { header.x + ui.dp(4.0f), header.y, header.w, header.h }, ui.dp(15.0f), theme.text, MuiAlign::Start, MuiAlign::Center);
+        muiDrawTextAligned(muiDecodeGameText(muiText(kTextTowns, "Towns")), { header.x + ui.dp(4.0f), header.y, header.w, header.h }, ui.dp(15.0f), retro ? muiSkinPalette().focusBracket : theme.text, MuiAlign::Start, MuiAlign::Center);
         MuiRect close = { header.right() - headerHeight, header.y, headerHeight, headerHeight };
         bool closePressed = false;
         if (ui.touchable("worldmap.towns.close", close, &closePressed)) {
             _gsound_red_butt_press(-1, 0);
             townsOpen = false;
         }
-        muiDrawIcon(MuiIcon::Cancel, close.centerX(), close.centerY(), ui.dp(18.0f), closePressed ? theme.accent : theme.text);
+        if (retro) {
+            muiSkinDrawIndustrialButton(close, ui.pixelsPerDp, U"\u00D7", ui.dp(17.0f), MuiButtonStyle::Normal, closePressed, false);
+        } else {
+            muiDrawIcon(MuiIcon::Cancel, close.centerX(), close.centerY(), ui.dp(18.0f), closePressed ? theme.accent : theme.text);
+        }
 
-        MuiRect list = { panel.x + inset, header.bottom() + ui.dp(4.0f), panel.w - inset * 2.0f, panel.bottom() - header.bottom() - ui.dp(4.0f) - inset };
+        MuiRect listOuter = { panel.x + inset, header.bottom() + ui.dp(6.0f), panel.w - inset * 2.0f, panel.bottom() - header.bottom() - ui.dp(6.0f) - inset };
+        MuiRect list = listOuter;
+        if (retro) {
+            muiSkinDrawCrtPanel(listOuter, ui.pixelsPerDp, false);
+            list = listOuter.inset(ui.dp(10.0f), ui.dp(9.0f));
+        }
         float offset = ui.scroll("worldmap.towns.list", list, contentHeight);
         bool scrolling = ui.isScrolling("worldmap.towns.list");
 
@@ -719,9 +790,13 @@ namespace {
                 ask(MuiWorldmapActionType::TravelToArea, 0.0f, 0.0f, area);
             }
 
-            MuiColor border = destination ? kDestination : (hasQuest ? kSkinAmber : theme.buttonBorder);
-            muiFillRoundRect(row, ui.dp(theme.radius - 2.0f), pressed ? theme.buttonPressed : theme.button);
-            muiStrokeRoundRect(row, ui.dp(theme.radius - 2.0f), ui.dp(1.0f), border);
+            if (retro) {
+                muiSkinDrawIndustrialButton(row, ui.pixelsPerDp, U"", 0.0f, (destination || here) ? MuiButtonStyle::Primary : MuiButtonStyle::Normal, pressed, false);
+            } else {
+                MuiColor border = destination ? kDestination : (hasQuest ? kSkinAmber : theme.buttonBorder);
+                muiFillRoundRect(row, ui.dp(theme.radius - 2.0f), pressed ? theme.buttonPressed : theme.button);
+                muiStrokeRoundRect(row, ui.dp(theme.radius - 2.0f), ui.dp(1.0f), border);
+            }
 
             std::u32string tag;
             if (here) {
@@ -842,6 +917,8 @@ namespace {
         }
 
         // What floats over the map takes its touches first.
+        const bool retro = muiSkinIsRetroTheme();
+        const MuiThemePalette& pal = muiSkinPalette();
         MuiRect safe = ui.safeRect();
         float margin = ui.dp(12.0f);
         float size = ui.dp(48.0f);
@@ -853,9 +930,18 @@ namespace {
             townsOpen = false;
             ask(MuiWorldmapActionType::Menu);
         }
-        muiFillRoundRect(menu, ui.dp(theme.radius), menuPressed ? theme.buttonPressed : theme.panel.withAlpha(235));
-        muiStrokeRoundRect(menu, ui.dp(theme.radius), ui.dp(theme.borderWidth), theme.panelBorder);
-        muiDrawIcon(MuiIcon::Menu, menu.centerX(), menu.centerY(), ui.dp(24.0f), theme.accent);
+        if (retro) {
+            muiSkinDrawIndustrialButton(menu, ui.pixelsPerDp, U"", 0.0f, MuiButtonStyle::Normal, menuPressed, ui.isFocused("worldmap.menu"));
+            float iconS = menu.w * 0.62f;
+            MuiRect iconBox = { menu.centerX() - iconS * 0.5f, menu.centerY() - iconS * 0.5f, iconS, iconS };
+            if (!muiRetroDrawUiIcon(RetroUiIconId::WorldMenuIcon, iconBox)) {
+                muiDrawIcon(MuiIcon::Menu, menu.centerX(), menu.centerY(), ui.dp(24.0f), pal.warningAccent);
+            }
+        } else {
+            muiFillRoundRect(menu, ui.dp(theme.radius), menuPressed ? theme.buttonPressed : theme.panel.withAlpha(235));
+            muiStrokeRoundRect(menu, ui.dp(theme.radius), ui.dp(theme.borderWidth), theme.panelBorder);
+            muiDrawIcon(MuiIcon::Menu, menu.centerX(), menu.centerY(), ui.dp(24.0f), theme.accent);
+        }
 
         buildStatus(ui, { menu.right() + ui.dp(8.0f), menu.y, 0.0f, size });
 
@@ -873,11 +959,11 @@ namespace {
         }
 
         std::u32string townsLabel = muiDecodeGameText(muiText(kTextTowns, "Towns"));
-        float townsWidth = muiTextWidth(townsLabel, ui.dp(15.0f)) + ui.dp(56.0f);
+        float townsWidth = muiTextWidth(townsLabel, ui.dp(15.0f)) + ui.dp(retro ? 66.0f : 56.0f);
         MuiRect towns = { safe.right() - margin - townsWidth, safe.y + margin, townsWidth, size };
 
         std::u32string pinsLabel = muiDecodeGameText(muiText(1402, "Map Pins"));
-        float pinsWidth = muiTextWidth(pinsLabel, ui.dp(13.5f)) + ui.dp(24.0f);
+        float pinsWidth = muiTextWidth(pinsLabel, ui.dp(13.5f)) + ui.dp(retro ? 32.0f : 24.0f);
         MuiRect pinsBtn = { towns.x - ui.dp(8.0f) - pinsWidth, safe.y + margin, pinsWidth, size };
         bool pinsToggled = false;
         if (!townsOpen) {
@@ -893,9 +979,13 @@ namespace {
                 }
             }
             bool pinActive = pinsMenuOpen || pinTool != -1;
-            muiFillRoundRect(pinsBtn, ui.dp(theme.radius), pinsPressed ? theme.buttonPressed : (pinActive ? muiRgb(0x362C0D, 240) : theme.panel.withAlpha(235)));
-            muiStrokeRoundRect(pinsBtn, ui.dp(theme.radius), ui.dp(theme.borderWidth), pinActive ? kSkinAmber : theme.panelBorder);
-            muiDrawTextAligned(pinsLabel, pinsBtn, ui.dp(13.5f), pinActive ? kSkinAmber : theme.text, MuiAlign::Center, MuiAlign::Center);
+            if (retro) {
+                muiSkinDrawIndustrialButton(pinsBtn, ui.pixelsPerDp, pinsLabel, ui.dp(13.5f), pinActive ? MuiButtonStyle::Primary : MuiButtonStyle::Normal, pinsPressed, ui.isFocused("worldmap.pins"));
+            } else {
+                muiFillRoundRect(pinsBtn, ui.dp(theme.radius), pinsPressed ? theme.buttonPressed : (pinActive ? muiRgb(0x362C0D, 240) : theme.panel.withAlpha(235)));
+                muiStrokeRoundRect(pinsBtn, ui.dp(theme.radius), ui.dp(theme.borderWidth), pinActive ? kSkinAmber : theme.panelBorder);
+                muiDrawTextAligned(pinsLabel, pinsBtn, ui.dp(13.5f), pinActive ? kSkinAmber : theme.text, MuiAlign::Center, MuiAlign::Center);
+            }
         }
 
         // The open list takes the button's place.
@@ -906,10 +996,20 @@ namespace {
                 townsOpen = true;
                 pinsMenuOpen = false;
             }
-            muiFillRoundRect(towns, ui.dp(theme.radius), townsPressed ? theme.buttonPressed : theme.panel.withAlpha(235));
-            muiStrokeRoundRect(towns, ui.dp(theme.radius), ui.dp(theme.borderWidth), theme.panelBorder);
-            muiDrawIcon(MuiIcon::Map, towns.x + ui.dp(22.0f), towns.centerY(), ui.dp(20.0f), theme.accent);
-            muiDrawTextAligned(townsLabel, { towns.x + ui.dp(40.0f), towns.y, towns.w - ui.dp(46.0f), towns.h }, ui.dp(15.0f), theme.text, MuiAlign::Start, MuiAlign::Center);
+            if (retro) {
+                muiSkinDrawIndustrialButton(towns, ui.pixelsPerDp, U"", 0.0f, MuiButtonStyle::Normal, townsPressed, ui.isFocused("worldmap.towns"));
+                float iconS = ui.dp(24.0f);
+                MuiRect iconBox = { towns.x + ui.dp(14.0f), towns.centerY() - iconS * 0.5f, iconS, iconS };
+                if (!muiRetroDrawUiIcon(RetroUiIconId::NavMap, iconBox)) {
+                    muiDrawIcon(MuiIcon::Map, towns.x + ui.dp(24.0f), towns.centerY(), ui.dp(20.0f), pal.warningAccent);
+                }
+                muiDrawTextAligned(townsLabel, { iconBox.right() + ui.dp(6.0f), towns.y, towns.right() - iconBox.right() - ui.dp(16.0f), towns.h }, ui.dp(15.0f), pal.textPrimary, MuiAlign::Center, MuiAlign::Center);
+            } else {
+                muiFillRoundRect(towns, ui.dp(theme.radius), townsPressed ? theme.buttonPressed : theme.panel.withAlpha(235));
+                muiStrokeRoundRect(towns, ui.dp(theme.radius), ui.dp(theme.borderWidth), theme.panelBorder);
+                muiDrawIcon(MuiIcon::Map, towns.x + ui.dp(22.0f), towns.centerY(), ui.dp(20.0f), theme.accent);
+                muiDrawTextAligned(townsLabel, { towns.x + ui.dp(40.0f), towns.y, towns.w - ui.dp(46.0f), towns.h }, ui.dp(15.0f), theme.text, MuiAlign::Start, MuiAlign::Center);
+            }
         }
 
         // "Enter" stays under the open list/menu, which covers it where they meet
@@ -924,10 +1024,11 @@ namespace {
             ui.isInteractive = interactive;
             buildTowns(ui, panel);
         } else if (pinsMenuOpen) {
-            float mw = ui.dp(190.0f);
-            float rowH = ui.dp(36.0f);
-            float mGap = ui.dp(4.0f);
-            float mh = ui.dp(12.0f) + 4 * rowH + 3 * mGap;
+            float mw = ui.dp(retro ? 216.0f : 190.0f);
+            float rowH = ui.dp(38.0f);
+            float mGap = ui.dp(5.0f);
+            float mPad = ui.dp(retro ? 18.0f : 6.0f);
+            float mh = mPad * 2.0f + 4 * rowH + 3 * mGap;
             MuiRect pinsMenuRect = { std::max(safe.x + margin, pinsBtn.right() - mw), pinsBtn.bottom() + ui.dp(6.0f), mw, mh };
             bool interactive = ui.isInteractive;
             if (pinsMenuRect.contains(ui.pointerX(), ui.pointerY())) {
@@ -937,8 +1038,12 @@ namespace {
             ui.isInteractive = interactive;
 
             ui.region(pinsMenuRect);
-            muiFillRoundRect(pinsMenuRect, ui.dp(6.0f), theme.panel.withAlpha(250));
-            muiStrokeRoundRect(pinsMenuRect, ui.dp(6.0f), ui.dp(1.2f), kSkinAmber);
+            if (retro) {
+                muiSkinDrawMetalPanel(pinsMenuRect, ui.pixelsPerDp, true, false);
+            } else {
+                muiFillRoundRect(pinsMenuRect, ui.dp(6.0f), theme.panel.withAlpha(250));
+                muiStrokeRoundRect(pinsMenuRect, ui.dp(6.0f), ui.dp(1.2f), kSkinAmber);
+            }
 
             if (!pinsToggled && ui.tappedOutside(pinsMenuRect)) {
                 pinsMenuOpen = false;
@@ -954,9 +1059,9 @@ namespace {
                 { 1405, "Add Quest Pin", 2 },
                 { 1406, "Remove Pin", 3 },
             };
-            float iy = pinsMenuRect.y + ui.dp(6.0f);
+            float iy = pinsMenuRect.y + mPad;
             for (int i = 0; i < 4; i++) {
-                MuiRect r = { pinsMenuRect.x + ui.dp(6.0f), iy, pinsMenuRect.w - ui.dp(12.0f), rowH };
+                MuiRect r = { pinsMenuRect.x + mPad, iy, pinsMenuRect.w - mPad * 2.0f, rowH };
                 iy += rowH + mGap;
                 bool activeTool = pinTool == items[i].tool;
                 if (ui.button("worldmap.pin." + std::to_string(i), r, muiDecodeGameText(muiText(items[i].id, items[i].fallback)), activeTool ? MuiButtonStyle::Primary : MuiButtonStyle::Normal)) {

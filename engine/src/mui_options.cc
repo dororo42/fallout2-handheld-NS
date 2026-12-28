@@ -113,10 +113,10 @@ namespace {
 
         MuiRect safe = ui.safeRect().inset(ui.dp(8.0f));
         bool compactH = safe.h < ui.dp(360.0f);
-        float padding = ui.dp(compactH ? 8.0f : 12.0f);
-        float gap = ui.dp(compactH ? 4.0f : 6.0f);
-        float headerHeight = ui.dp(compactH ? 23.0f : 27.0f);
-        float headerGap = ui.dp(compactH ? 3.0f : 4.0f);
+        float padding = retro ? ui.dp(compactH ? 18.0f : 20.0f) : ui.dp(compactH ? 8.0f : 12.0f);
+        float gap = ui.dp(compactH ? 5.0f : 6.0f);
+        float headerHeight = retro ? ui.dp(compactH ? 30.0f : 34.0f) : ui.dp(compactH ? 23.0f : 27.0f);
+        float headerGap = ui.dp(compactH ? 5.0f : 7.0f);
 
         struct Button {
             const char* id;
@@ -147,7 +147,7 @@ namespace {
         float titleExtra = retro ? ui.dp(compactH ? 18.0f : 22.0f) : 0.0f;
         float availForButtons = safe.h - padding * 2.0f - titleExtra - headerHeight - headerGap - gap * (buttonCount - 1);
         float buttonHeight = std::min(ui.dp(44.0f), std::max(ui.dp(compactH ? 31.0f : 34.0f), availForButtons / buttonCount));
-        float width = std::min(safe.w, ui.dp(320.0f));
+        float width = std::min(safe.w, ui.dp(retro ? 344.0f : 320.0f));
         float height = padding * 2.0f + titleExtra + headerHeight + headerGap + buttonHeight * buttonCount + gap * (buttonCount - 1);
         MuiRect card = { safe.centerX() - width / 2.0f, safe.centerY() - height / 2.0f, width, height };
 
@@ -157,7 +157,7 @@ namespace {
 
         if (retro) {
             ui.region(card);
-            muiSkinDrawMetalPanel(card, ui.pixelsPerDp, true, true, muiDecodeGameText(muiText(1459, "Handheld Control Center")));
+            muiSkinDrawMetalPanel(card, ui.pixelsPerDp, true, true, muiDecodeGameText(muiText(1930, "Game Menu")));
         } else {
             ui.panel(card);
         }
@@ -174,10 +174,19 @@ namespace {
         if (retro) {
             muiSkinDrawCrtPanel(header, ui.pixelsPerDp, false);
         }
-        MuiRect placeRect = { header.x + ui.dp(6.0f), header.y, header.w * 0.52f - ui.dp(6.0f), header.h };
-        MuiRect dateRect = { placeRect.right(), header.y, header.w - placeRect.w - ui.dp(12.0f), header.h };
-        muiDrawTextAligned(hasPlace ? place : muiPlaceText(mapGetCurrentMap(), gElevation), placeRect, ui.dp(12.0f), retro ? pal.phosphorPrimary : theme.textDim, MuiAlign::Start, MuiAlign::Center);
-        muiDrawTextAligned(muiDecodeUtf8(date), dateRect, ui.dp(11.0f), retro ? pal.warningAccent : theme.textDim, MuiAlign::End, MuiAlign::Center);
+        MuiRect headerIn = retro ? header.inset(ui.dp(13.0f), ui.dp(5.0f)) : header.inset(ui.dp(6.0f), 0.0f);
+        MuiRect placeRect = { headerIn.x, headerIn.y, headerIn.w * 0.56f, headerIn.h };
+        MuiRect dateRect = { placeRect.right() + ui.dp(4.0f), headerIn.y, std::max(headerIn.right() - (placeRect.right() + ui.dp(4.0f)), ui.dp(40.0f)), headerIn.h };
+        std::u32string placeText = hasPlace ? place : muiPlaceText(mapGetCurrentMap(), gElevation);
+        float placeSz = muiFitTextSize(placeText, placeRect.w, ui.dp(12.0f), ui.dp(9.5f));
+        muiPushClip(placeRect);
+        muiDrawTextAligned(placeText, placeRect, placeSz, retro ? pal.phosphorPrimary : theme.textDim, MuiAlign::Start, MuiAlign::Center);
+        muiPopClip();
+        std::u32string dateText = muiDecodeUtf8(date);
+        float dateSz = muiFitTextSize(dateText, dateRect.w, ui.dp(11.0f), ui.dp(9.0f));
+        muiPushClip(dateRect);
+        muiDrawTextAligned(dateText, dateRect, dateSz, retro ? pal.warningAccent : theme.textDim, MuiAlign::End, MuiAlign::Center);
+        muiPopClip();
 
         float y = header.bottom() + headerGap;
         for (int index = 0; index < buttonCount; index++) {
@@ -190,7 +199,9 @@ namespace {
                     muiSkinPlayButtonSound(true);
                     back();
                 }
-                muiSkinDrawRedButton(rect, ui.pixelsPerDp, muiDecodeGameText(muiText(button.textId, button.fallback)), ui.dp(14.5f), pressed, true, ui.isFocused(button.id));
+                std::u32string lbl = muiDecodeGameText(muiText(button.textId, button.fallback));
+                float sz = muiFitTextSize(lbl, rect.w - ui.dp(theme.padding), ui.dp(theme.buttonTextSize), ui.dp(10.0f));
+                muiSkinDrawRedButton(rect, ui.pixelsPerDp, lbl, sz, pressed, true, ui.isFocused(button.id));
             } else if (ui.button(button.id, rect, muiDecodeGameText(muiText(button.textId, button.fallback)), style)) {
                 if (button.action == Action::None) {
                     back();

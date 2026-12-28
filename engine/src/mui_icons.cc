@@ -768,7 +768,7 @@ namespace {
         std::vector<Uint32> pixels(coverage.size());
         for (size_t index = 0; index < coverage.size(); index++) {
             Uint32 value = coverage[index];
-            pixels[index] = (value << 24) | (value << 16) | (value << 8) | value;
+            pixels[index] = (value << 24) | 0x00FFFFFFu;
         }
 
         entry.texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, entry.extent, entry.extent);
@@ -776,7 +776,7 @@ namespace {
             return nullptr;
         }
         SDL_UpdateTexture(entry.texture, nullptr, pixels.data(), entry.extent * static_cast<int>(sizeof(Uint32)));
-        SDL_SetTextureBlendMode(entry.texture, muiPremultipliedBlendMode());
+        SDL_SetTextureBlendMode(entry.texture, SDL_BLENDMODE_BLEND);
         SDL_SetTextureScaleMode(entry.texture, SDL_ScaleModeNearest);
         return &entry;
     }
@@ -795,9 +795,8 @@ void muiDrawIcon(MuiIcon icon, float x, float y, float size, MuiColor color)
         return;
     }
 
-    // Premultiplied: the tint's alpha scales the color too.
     color.a = static_cast<Uint8>(color.a * muiLayerAlpha());
-    SDL_SetTextureColorMod(entry->texture, color.r * color.a / 255, color.g * color.a / 255, color.b * color.a / 255);
+    SDL_SetTextureColorMod(entry->texture, color.r, color.g, color.b);
     SDL_SetTextureAlphaMod(entry->texture, color.a);
 
     // Whole pixels keep the icon as sharp as rasterized.

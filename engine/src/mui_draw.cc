@@ -1474,13 +1474,13 @@ SDL_Texture* muiIndexedTexture(const std::string& key, const unsigned char* data
     return entry.base.texture;
 }
 
-SDL_Texture* muiRgbaTexture(const std::string& key, const unsigned char* data, int width, int height, unsigned int version)
+static SDL_Texture* uploadRgbaTexture(const std::string& cacheKey, const unsigned char* data, int width, int height, unsigned int version, SDL_ScaleMode scaleMode)
 {
     if (gRenderer == nullptr || data == nullptr || width <= 0 || height <= 0) {
         return nullptr;
     }
 
-    IndexedTexture& entry = gIndexedTextures["rgba." + key];
+    IndexedTexture& entry = gIndexedTextures[cacheKey];
     if (entry.base.texture != nullptr && entry.version == version && entry.base.width == width && entry.base.height == height) {
         return entry.base.texture;
     }
@@ -1496,7 +1496,7 @@ SDL_Texture* muiRgbaTexture(const std::string& key, const unsigned char* data, i
             return nullptr;
         }
         SDL_SetTextureBlendMode(entry.base.texture, SDL_BLENDMODE_BLEND);
-        SDL_SetTextureScaleMode(entry.base.texture, SDL_ScaleModeNearest);
+        SDL_SetTextureScaleMode(entry.base.texture, scaleMode);
     }
 
     SDL_UpdateTexture(entry.base.texture, nullptr, data, width * 4);
@@ -1504,6 +1504,16 @@ SDL_Texture* muiRgbaTexture(const std::string& key, const unsigned char* data, i
     entry.base.height = height;
     entry.version = version;
     return entry.base.texture;
+}
+
+SDL_Texture* muiRgbaTexture(const std::string& key, const unsigned char* data, int width, int height, unsigned int version)
+{
+    return uploadRgbaTexture("rgba." + key, data, width, height, version, SDL_ScaleModeNearest);
+}
+
+SDL_Texture* muiRgbaTextureSmooth(const std::string& key, const unsigned char* data, int width, int height, unsigned int version)
+{
+    return uploadRgbaTexture("rgba_smooth." + key, data, width, height, version, SDL_ScaleModeLinear);
 }
 
 SDL_Texture* muiArtTexture(const FrmId& frmId, int frame, int* width, int* height, int rotation)

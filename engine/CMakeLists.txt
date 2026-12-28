@@ -473,6 +473,11 @@ set(FALLOUT_PLATFORM_SOURCES
     "src/mui_focus.h"
     "src/mui_radial.cc"
     "src/mui_radial.h"
+    "src/mui_retro_atlas.cc"
+    "src/mui_retro_atlas.h"
+    "src/mui_retro_atlas_data.h"
+    "src/mui_disclosure.cc"
+    "src/mui_disclosure.h"
     "src/mui_skin.cc"
     "src/mui_skin.h"
     "src/mui_dialog.cc"
@@ -1085,8 +1090,21 @@ if(UNIX AND NOT ANDROID AND NOT IOS AND NOT CMAKE_SYSTEM_NAME MATCHES "Emscripte
     add_test(NAME handheld_invariants_property_test
         COMMAND handheld_invariants_property_test "${CMAKE_CURRENT_SOURCE_DIR}/files/ce.dat")
 
+    add_executable(mui_retro_ui_test EXCLUDE_FROM_ALL
+        "tests/mui_retro_ui_test.cc"
+        "src/mui_retro_atlas.cc"
+        "src/mui_disclosure.cc"
+        "third_party/lodepng/lodepng.cpp"
+    )
+    target_include_directories(mui_retro_ui_test PRIVATE "src" "third_party/lodepng" ${SDL2_INCLUDE_DIRS})
+    target_link_libraries(mui_retro_ui_test PRIVATE ${SDL2_LIBRARIES})
+    target_compile_definitions(mui_retro_ui_test PRIVATE MUI_RETRO_ATLAS_LOGIC_ONLY MUI_DISCLOSURE_LOGIC_ONLY)
+    add_test(NAME mui_retro_ui_test
+        COMMAND mui_retro_ui_test "${CMAKE_CURRENT_SOURCE_DIR}/files/ce.dat")
+
     add_custom_target(ce_unit_tests
         DEPENDS
+            mui_retro_ui_test
             save_catalog_test
             sound_tempo_test
             file_tree_test

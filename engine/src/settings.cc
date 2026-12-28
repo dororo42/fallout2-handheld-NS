@@ -491,7 +491,9 @@ void initSettingsRegistry(bool isMapper)
     SETTING(auto_reload_prompt);
     SETTING(visited_dialog_dim);
     SETTING(autosave_ring);
-    SETTING_P(handheld_theme, clamp(0, 2));
+    SETTING_P(handheld_theme, clamp(0, 1));
+    SETTING_P(ui_form_factor, clamp(0, 3));
+    SETTING_P(hud_menu_style, clamp(0, 2));
     SETTING_P(default_map_zoom_percent, clamp(100, 300));
     SETTING(touch_walk_confirm);
     SETTING(end_turn_confirm);

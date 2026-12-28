@@ -107,10 +107,10 @@ namespace {
         bool compact = safeWidthDp < 500.0f || safeHeightDp < 350.0f;
         MuiRect safe = rawSafe.inset(ui.dp(compact ? 4.0f : 8.0f));
         float side = ui.dp(hudMinimapSideDp(ui));
-        float topY = safe.y + ui.dp(compact ? 40.0f : 46.0f);
+        float topY = muiSkinIsRetroTheme() ? safe.y : (safe.y + ui.dp(compact ? 40.0f : 46.0f));
 
         bool touchChrome = touchHudIsEnabled() && !gamepadIsActive();
-        if (touchChrome) {
+        if (touchChrome && !muiSkinIsRetroTheme()) {
             MuiRect mapBtn{};
             if (touchHudGetElementRect(HudElementId::Map, &mapBtn) && mapBtn.h > 0.0f) {
                 topY = std::max(topY, mapBtn.bottom() + ui.dp(4.0f));
@@ -2204,10 +2204,18 @@ namespace {
         float closeS = ui.dp(18.0f);
         MuiRect closeRect = { box.right() - closeS - ui.dp(3.0f), box.y + ui.dp(3.0f), closeS, closeS };
 
-        muiFillRoundRect(box, ui.dp(7.0f), pal.crtBg.withAlpha(212));
-        muiStrokeRoundRect(box, ui.dp(7.0f), ui.dp(1.3f), pal.phosphorDim);
+        const bool retroRadar = muiSkinIsRetroTheme();
+        if (retroRadar) {
+            muiSkinDrawCircularRadarBezel(box, ui.pixelsPerDp);
+        } else {
+            muiFillRoundRect(box, ui.dp(7.0f), pal.crtBg.withAlpha(212));
+            muiStrokeRoundRect(box, ui.dp(7.0f), ui.dp(1.3f), pal.phosphorDim);
+        }
 
-        MuiRect inner = box.inset(ui.dp(4.0f));
+        // Circular bezel leaves ~17% inset around the curved glass opening.
+        MuiRect inner = retroRadar
+            ? box.inset(std::max(ui.dp(10.0f), box.w * 0.165f), std::max(ui.dp(10.0f), box.h * 0.165f))
+            : box.inset(ui.dp(4.0f));
         muiPushClip(inner);
 
         constexpr int kRadarSpan = 26;
@@ -2216,16 +2224,22 @@ namespace {
         int cyTile = gMinimapView.dudeY;
         float centerX = inner.centerX();
         float centerY = inner.centerY();
+        float radarRadius = std::min(inner.w, inner.h) * 0.49f;
+        float radarRadiusSq = radarRadius * radarRadius;
 
-        // Subtle radar crosshair lines
-        muiDrawLine(inner.x, centerY, inner.right(), centerY, 1.0f, pal.divider.withAlpha(130));
-        muiDrawLine(centerX, inner.y, centerX, inner.bottom(), 1.0f, pal.divider.withAlpha(130));
+        // Subtle radar crosshair and concentric range rings in Retro Pip-Boy radar.
+        muiDrawLine(inner.x, centerY, inner.right(), centerY, 1.0f, pal.phosphorDim.withAlpha(115));
+        muiDrawLine(centerX, inner.y, centerX, inner.bottom(), 1.0f, pal.phosphorDim.withAlpha(115));
+        if (retroRadar) {
+            muiStrokeCircle(centerX, centerY, radarRadius * 0.92f, 1.0f, pal.phosphorDim.withAlpha(105));
+            muiStrokeCircle(centerX, centerY, radarRadius * 0.54f, 1.0f, pal.phosphorDim.withAlpha(85));
+        }
 
         int minX = std::max(0, cxTile - kRadarSpan);
         int maxX = std::min(HEX_GRID_WIDTH - 1, cxTile + kRadarSpan);
         int minY = std::max(0, cyTile - kRadarSpan);
         int maxY = std::min(HEX_GRID_HEIGHT - 1, cyTile + kRadarSpan);
-        float wallDot = std::max(1.4f, pxPerTile * 0.85f);
+        float wallDot = std::max(retroRadar ? 2.2f : 1.4f, pxPerTile * (retroRadar ? 1.18f : 0.85f));
 
         for (int ty = minY; ty <= maxY; ty++) {
             for (int tx = minX; tx <= maxX; tx++) {
@@ -2235,10 +2249,19 @@ namespace {
                 }
                 float sx = centerX + (tx - cxTile) * pxPerTile;
                 float sy = centerY + (ty - cyTile) * pxPerTile;
+                if (retroRadar) {
+                    float ddx = sx - centerX;
+                    float ddy = sy - centerY;
+                    if (ddx * ddx + ddy * ddy > radarRadiusSq) {
+                        continue;
+                    }
+                }
                 if (t == MUI_MAP_TILE_WALL) {
-                    muiFillRect({ sx - wallDot * 0.5f, sy - wallDot * 0.5f, wallDot, wallDot }, pal.phosphorPrimary.withAlpha(210));
+                    muiFillRect({ sx - wallDot * 0.5f, sy - wallDot * 0.5f, wallDot, wallDot },
+                        retroRadar ? pal.phosphorBright.withAlpha(235) : pal.phosphorPrimary.withAlpha(210));
                 } else {
-                    muiFillRect({ sx - wallDot * 0.35f, sy - wallDot * 0.35f, wallDot * 0.7f, wallDot * 0.7f }, pal.phosphorDim.withAlpha(155));
+                    muiFillRect({ sx - wallDot * 0.42f, sy - wallDot * 0.42f, wallDot * 0.84f, wallDot * 0.84f },
+                        retroRadar ? pal.phosphorPrimary.withAlpha(185) : pal.phosphorDim.withAlpha(155));
                 }
             }
         }
@@ -2299,9 +2322,13 @@ namespace {
             muiNotify(muiText(1759, "Minimap hidden (long-press Map button or use Control Center to restore)"), MuiNoticeKind::Log);
             return;
         }
-        muiFillRoundRect(closeRect, ui.dp(3.0f), closePressed ? pal.dangerPressedFill : pal.crtBg.withAlpha(220));
-        muiStrokeRoundRect(closeRect, ui.dp(3.0f), ui.dp(1.0f), pal.phosphorDim);
-        muiDrawTextAligned(U"x", closeRect, ui.dp(10.0f), pal.warningAccent, MuiAlign::Center, MuiAlign::Center);
+        if (retroRadar) {
+            muiSkinDrawRedButton(closeRect, ui.pixelsPerDp, U"\u00D7", ui.dp(10.5f), closePressed, false, false);
+        } else {
+            muiFillRoundRect(closeRect, ui.dp(3.0f), closePressed ? pal.dangerPressedFill : pal.crtBg.withAlpha(220));
+            muiStrokeRoundRect(closeRect, ui.dp(3.0f), ui.dp(1.0f), pal.phosphorDim);
+            muiDrawTextAligned(U"x", closeRect, ui.dp(10.0f), pal.warningAccent, MuiAlign::Center, MuiAlign::Center);
+        }
 
         bool bodyPressed = false;
         if (ui.touchable("minimap.open_automap", box, &bodyPressed)) {
@@ -2690,6 +2717,11 @@ void explorationUxDrawOverlay(MuiContext& ui)
         }
         drawWorldFeedbackBubbles(ui);
     }
+}
+
+bool explorationUxGetHudMinimapRect(MuiContext& ui, MuiRect* outBox)
+{
+    return computeHudMinimapBox(ui, outBox);
 }
 
 void explorationUxDrawHudInteractive(MuiContext& ui)

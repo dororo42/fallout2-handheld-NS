@@ -217,15 +217,19 @@ static void gameConfigRecordCommandLineOverride(const char* section, const char*
     commandLineOverrides.push_back(std::move(override));
 }
 
-// Migrates legacy `[handheld] industrial_skin=0|1` into `handheld_theme=0|1`
-// before `settingsWriteToConfig(true)` populates the default `handheld_theme=1`.
+// Migrates legacy `[handheld] industrial_skin=0|1` into `handheld_theme=0|1`,
+// and migrates retired `handheld_theme=2` (Pip-Boy Retro Green) cleanly into
+// the new default `handheld_theme=1` (1998 Retro Authentic).
 static void gameConfigMigrateLegacyHandheldKeys(Config* config)
 {
     if (config == nullptr) {
         return;
     }
-    char* existingTheme = nullptr;
-    if (configGetString(config, "handheld", "handheld_theme", &existingTheme)) {
+    int existingTheme = 0;
+    if (configGetInt(config, "handheld", "handheld_theme", &existingTheme)) {
+        if (existingTheme >= 2) {
+            configSetInt(config, "handheld", "handheld_theme", 1);
+        }
         return;
     }
     bool legacyIndustrial = true;
