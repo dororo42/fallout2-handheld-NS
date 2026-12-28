@@ -1010,17 +1010,15 @@ namespace {
             && a.y < b.bottom() + pad && a.bottom() + pad > b.y;
     }
 
-    void collectVisibleHudRects(const MuiContext& ui)
+    void collectVisibleHudRects(MuiContext& ui)
     {
         gHudAvoidRects.clear();
-        for (int i = 0; i < static_cast<int>(HudElementId::Count); ++i) {
-            MuiRect r {};
-            if (touchHudGetElementRect(static_cast<HudElementId>(i), &r) && r.w > 0.0f && r.h > 0.0f) {
-                gHudAvoidRects.push_back(r);
-            }
-        }
-        // Also avoid the HUD minimap box when visible (cached during updateFrame for zero render-pass allocs).
-        if (settings.handheld.hud_minimap && gHasCachedMinimapRect && gCachedMinimapNormRect.w > 0.0f && gCachedMinimapNormRect.h > 0.0f) {
+        touchHudCollectVisibleRects(&gHudAvoidRects);
+        // Also avoid the live HUD minimap box (supports both circular Retro radar and Classic minimap).
+        MuiRect miniBox {};
+        if (explorationUxGetHudMinimapRect(ui, &miniBox) && miniBox.w > 0.0f && miniBox.h > 0.0f) {
+            gHudAvoidRects.push_back(miniBox);
+        } else if (settings.handheld.hud_minimap && gHasCachedMinimapRect && gCachedMinimapNormRect.w > 0.0f && gCachedMinimapNormRect.h > 0.0f) {
             MuiRect scr = ui.screenRect();
             gHudAvoidRects.push_back({
                 gCachedMinimapNormRect.x * scr.w,
@@ -2588,8 +2586,11 @@ void questGuidanceDrawMapOverlay(
     }
 
     const MuiThemePalette& pal = muiSkinPalette();
+    const bool circularRetro = isMinimap && muiSkinIsRetroTheme();
     const float halfW = clipRadiusOrW * 0.5f - ui.dp(5.0f);
     const float halfH = (clipH > 0.0f ? clipH * 0.5f : clipRadiusOrW * 0.5f) - ui.dp(5.0f);
+    const float circularRad = std::max(1.0f, std::min(halfW, halfH));
+    const float circularRadSq = circularRad * circularRad;
 
     auto tileToMapScreen = [&](int tile, float* outSx, float* outSy) -> bool {
         if (!tileIsValid(tile)) {
@@ -2602,9 +2603,27 @@ void questGuidanceDrawMapOverlay(
         return true;
     };
 
+    auto isInsideMapBounds = [&](float sx, float sy) -> bool {
+        float dx = sx - centerX;
+        float dy = sy - centerY;
+        if (circularRetro) {
+            return dx * dx + dy * dy <= circularRadSq;
+        }
+        return std::fabs(dx) <= halfW && std::fabs(dy) <= halfH;
+    };
+
     auto clampToMapBounds = [&](float& sx, float& sy) {
         float dx = sx - centerX;
         float dy = sy - centerY;
+        if (circularRetro) {
+            float d2 = dx * dx + dy * dy;
+            if (d2 > circularRadSq && d2 > 1e-4f) {
+                float t = circularRad / std::sqrt(d2);
+                sx = centerX + dx * t;
+                sy = centerY + dy * t;
+            }
+            return;
+        }
         if (halfW > 1.0f && halfH > 1.0f && (std::fabs(dx) > halfW || std::fabs(dy) > halfH)) {
             float tx = (std::fabs(dx) > 1e-3f) ? (halfW / std::fabs(dx)) : 1e9f;
             float ty = (std::fabs(dy) > 1e-3f) ? (halfH / std::fabs(dy)) : 1e9f;
@@ -2660,7 +2679,7 @@ void questGuidanceDrawMapOverlay(
             if (!tileToMapScreen(m.tile, &sx, &sy)) {
                 continue;
             }
-            if (std::fabs(sx - centerX) > halfW || std::fabs(sy - centerY) > halfH) {
+            if (!isInsideMapBounds(sx, sy)) {
                 continue;
             }
             const MuiColor col = (m.kind == OverheadMarkerKind::TurnInGoldQuestion || m.kind == OverheadMarkerKind::TrackedTurnInGold)
@@ -2707,7 +2726,7 @@ void questGuidanceDrawMapOverlay(
         } else {
             if (isPrimary) {
                 clampToMapBounds(sx, sy);
-            } else if (std::fabs(sx - centerX) > halfW || std::fabs(sy - centerY) > halfH) {
+            } else if (!isInsideMapBounds(sx, sy)) {
                 continue;
             }
             const float dRad = ui.dp(isMinimap ? 4.2f : 5.4f);
@@ -2733,7 +2752,7 @@ void questGuidanceDrawMapOverlay(
             if (!tileToMapScreen(m.tile, &sx, &sy)) {
                 continue;
             }
-            if (std::fabs(sx - centerX) > halfW || std::fabs(sy - centerY) > halfH) {
+            if (!isInsideMapBounds(sx, sy)) {
                 continue;
             }
             const float r = ui.dp(isMinimap ? 3.0f : 3.8f);

@@ -2970,7 +2970,7 @@ namespace {
     bool PreferencesScreen::isRetroAdvancedRow(const Row& row) const
     {
         if (row.section == Section::HandheldDisplay) {
-            // Core 6 Appearance rows stay front-and-center; power-user tuning folds under Advanced.
+            // Core Appearance & Quest Guidance rows stay front-and-center; power-user tuning folds under Advanced.
             switch (row.textId) {
             case 1675: // UI Visual Theme
             case 1950: // Device UI Form Factor
@@ -2978,6 +2978,10 @@ namespace {
             case 1680: // UI Scale Preset
             case 1657: // HUD Complexity Preset
             case 1536: // On-Screen HUD Minimap
+            case 1916: // Guidance Style (Progressive Explorer / Modern CRPG / Classic Guided / Off)
+            case 1900: // Quest Overhead Markers (shown in Classic Guided)
+            case 1904: // Quest Waypoint & Compass (shown in Classic Guided)
+            case 1905: // Auto-Track New Quest (shown when Guidance != Off)
                 return false;
             default:
                 return true;

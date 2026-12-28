@@ -8,6 +8,10 @@
 *.md text eol=lf
 VERSION text eol=lf
 *.msg text eol=lf
+engine/files/ce.dat/quests/*.ini text eol=lf
+tools/quest_db_src/*.ini text eol=lf
+tools/quest_db_src/hints/*.ini text eol=lf
+engine/tests/quest_guidance_scenarios.ini text eol=lf
 handheld_guide.txt text eol=lf
 .gitattributes text eol=lf
 .gitignore text eol=lf

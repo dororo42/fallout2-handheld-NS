@@ -13011,15 +13011,17 @@ void devAutotestTick()
                     }
 
                     int checkedHudRects = 0;
-                    for (int i = 0; i < static_cast<int>(HudElementId::Count); ++i) {
-                        MuiRect hr {};
-                        if (!touchHudGetElementRect(static_cast<HudElementId>(i), &hr) || hr.w <= 0.0f || hr.h <= 0.0f) {
+                    std::vector<MuiRect> hudRects;
+                    touchHudCollectVisibleRects(&hudRects);
+                    for (size_t i = 0; i < hudRects.size(); ++i) {
+                        const MuiRect& hr = hudRects[i];
+                        if (hr.w <= 0.0f || hr.h <= 0.0f) {
                             continue;
                         }
                         ++checkedHudRects;
                         float area = rectInterArea(cr.x, cr.y, cr.w, cr.h, hr.x, hr.y, hr.w, hr.h);
                         if (area > 0.0f) {
-                            devAutotestLog("FAIL: qg %s %dx%d compass (%.1f,%.1f,%.1f,%.1f) overlaps HUD[%d] (%.1f,%.1f,%.1f,%.1f) area=%.2f\n",
+                            devAutotestLog("FAIL: qg %s %dx%d compass (%.1f,%.1f,%.1f,%.1f) overlaps HUD[%zu] (%.1f,%.1f,%.1f,%.1f) area=%.2f\n",
                                 label, outW, outH, cr.x, cr.y, cr.w, cr.h, i, hr.x, hr.y, hr.w, hr.h, area);
                             exit(EXIT_FAILURE);
                         }

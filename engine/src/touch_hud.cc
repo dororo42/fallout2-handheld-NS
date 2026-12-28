@@ -294,6 +294,7 @@ namespace {
     // Element rects of the last frame (output pixels) and output width, for
     // tests.
     std::unordered_map<int, MuiRect> gElementRects;
+    std::vector<MuiRect> gExtraHudAvoidRects;
     float gOutputWidth = 1.0f;
 
     // Smooth opacity for touch-only corner buttons when switching between
@@ -888,6 +889,7 @@ namespace {
 
         const MuiThemePalette& pal = muiSkinPalette();
         const bool retro = muiSkinIsRetroTheme();
+        gElementRects[static_cast<int>(HudElementId::StatusCapsule)] = rect;
         ui.mark(elementWidgetId(HudElementId::StatusCapsule), rect);
         if (retro) {
             muiSkinDrawCastShadow(rect, ui.pixelsPerDp, 0.9f, 4.0f);
@@ -2057,6 +2059,7 @@ namespace {
                 muiRadialClose();
             }
             gElementRects.clear();
+            gExtraHudAvoidRects.clear();
             gModeChips.clear();
             return false;
         }
@@ -2258,6 +2261,7 @@ namespace {
             float latchW = ui.dp(56.0f);
             float latchH = ui.dp(30.0f);
             MuiRect latchRect = { curRight - latchW, topY + ui.dp(3.0f), latchW, latchH };
+            gExtraHudAvoidRects.push_back(latchRect);
             if (muiDisclosureFoldLatch(ui, "hud.radar_latch", latchRect, muiDecodeGameText(text({ 106, "Map" })), false, true)) {
                 settings.handheld.hud_minimap = true;
             }
@@ -2390,6 +2394,7 @@ namespace {
     // Swap Lever, enlarged curved CRT well, 10-bulb AP strip, Toggle Mode switch & Ruby Dome.
     void drawRetroWeaponPod(MuiContext& ui, const MuiRect& pod, bool endTurn, bool endCombat, bool tacticalView)
     {
+        gExtraHudAvoidRects.push_back(pod);
         muiSkinDrawMetalPanel(pod, ui.pixelsPerDp, true, false);
         // Riveted ChassisPanel border is ~17.4dp thick; 20x19dp inset guarantees every
         // control (including 3D drop shadows) sits 100% strictly inside the inner steel cavity!
@@ -2567,6 +2572,7 @@ namespace {
             float wW = std::min(ui.dp(250.0f), safe.w * 0.46f);
             float wH = ui.dp(108.0f);
             MuiRect weaponConsole = { safe.right() - margin - wW, safe.bottom() - hintReserve - margin - wH, wW, wH };
+            gExtraHudAvoidRects.push_back(weaponConsole);
             muiSkinDrawMetalPanel(weaponConsole, ui.pixelsPerDp, true, false);
 
             MuiRect wIn = weaponConsole.inset(ui.dp(19.0f), ui.dp(19.0f));
@@ -2636,6 +2642,7 @@ namespace {
                     float drawerH = safe.h - margin * 2.0f;
                     float dx = safe.x - drawerW * (1.0f - slide);
                     MuiRect drawer = { dx, safe.y + margin, drawerW, drawerH };
+                    gExtraHudAvoidRects.push_back(drawer);
 
                     float prevA = muiLayerAlpha();
                     muiSetLayerAlpha(prevA * std::clamp(slide * 1.15f, 0.0f, 1.0f));
@@ -2693,6 +2700,7 @@ namespace {
 
                 float handleX = safe.x + drawerW * slide;
                 MuiRect handleRect = { handleX, safe.centerY() - handleH * 0.5f, handleW, handleH };
+                gExtraHudAvoidRects.push_back(handleRect);
                 if (muiDisclosureDrawerHandle(ui, "hud.drawer_handle", handleRect, gUtilityDrawerOpen)) {
                     gUtilityDrawerOpen = !gUtilityDrawerOpen;
                     gUtilityDrawerToggleMs = ui.now;
@@ -2737,6 +2745,7 @@ namespace {
                 consoleH,
             };
 
+            gExtraHudAvoidRects.push_back(console);
             muiSkinDrawMetalPanel(console, ui.pixelsPerDp, true, false);
 
             MuiRect cIn = console.inset(ui.dp(19.0f), ui.dp(18.0f));
@@ -2943,6 +2952,7 @@ namespace {
                     trayW,
                     trayH,
                 };
+                gExtraHudAvoidRects.push_back(tray);
                 float prevA = muiLayerAlpha();
                 muiSetLayerAlpha(prevA * auxSlide);
                 muiSkinDrawMetalPanel(tray, ui.pixelsPerDp, true, false);
@@ -3015,6 +3025,7 @@ namespace {
     void HudScreen::build(MuiContext& ui)
     {
         gElementRects.clear();
+        gExtraHudAvoidRects.clear();
         gTooltipVisible = false;
         gOutputWidth = ui.screenRect().w;
 
@@ -3845,6 +3856,24 @@ bool touchHudGetElementRect(HudElementId id, MuiRect* rect)
 
     *rect = it->second;
     return true;
+}
+
+void touchHudCollectVisibleRects(std::vector<MuiRect>* outRects)
+{
+    if (!gInitialized || outRects == nullptr) {
+        return;
+    }
+    for (const auto& kv : gElementRects) {
+        const MuiRect& r = kv.second;
+        if (r.w > 0.0f && r.h > 0.0f) {
+            outRects->push_back(r);
+        }
+    }
+    for (const MuiRect& r : gExtraHudAvoidRects) {
+        if (r.w > 0.0f && r.h > 0.0f) {
+            outRects->push_back(r);
+        }
+    }
 }
 
 bool touchHudGetElementScreenCenter(HudElementId id, int* x, int* y)

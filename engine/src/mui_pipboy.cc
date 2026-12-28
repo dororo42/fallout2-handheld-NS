@@ -1033,13 +1033,18 @@ namespace {
             // [QUEST_GUIDANCE_HOOK:BEGIN]
             if (activeBtnRect.w > 0.0f) {
                 headerRightLimit = activeBtnRect.x - ui.dp(6.0f);
-                muiFillRoundRect(activeBtnRect, ui.dp(4.0f), activePressed ? theme.buttonPressed : theme.button);
-                muiStrokeRoundRect(activeBtnRect, ui.dp(4.0f), ui.dp(1.0f), pal.warningAccent.withAlpha(185));
                 std::u32string actLabel = ceText(1906, "Set Active");
-                muiDrawTextAligned(actLabel, activeBtnRect.inset(ui.dp(4.0f), 0.0f), muiFitTextSize(actLabel, activeBtnRect.w - ui.dp(8.0f), ui.dp(11.0f), ui.dp(8.5f)), pal.warningAccent, MuiAlign::Center, MuiAlign::Center);
+                float actSz = muiFitTextSize(actLabel, activeBtnRect.w - ui.dp(8.0f), ui.dp(11.0f), ui.dp(8.5f));
+                if (muiSkinIsRetroTheme()) {
+                    muiSkinDrawIndustrialButton(activeBtnRect, ui.pixelsPerDp, actLabel, actSz, MuiButtonStyle::Normal, activePressed, false);
+                } else {
+                    muiFillRoundRect(activeBtnRect, ui.dp(4.0f), activePressed ? theme.buttonPressed : theme.button);
+                    muiStrokeRoundRect(activeBtnRect, ui.dp(4.0f), ui.dp(1.0f), pal.warningAccent.withAlpha(185));
+                    muiDrawTextAligned(actLabel, activeBtnRect.inset(ui.dp(4.0f), 0.0f), actSz, pal.warningAccent, MuiAlign::Center, MuiAlign::Center);
+                }
                 if (activeTapped && !scrolling && questTrackerPromotePrimaryPin(item.questKey)) {
                     questGuidanceInvalidateCache();
-                    _gsound_med_butt_press(-1, 0);
+                    muiSkinPlayButtonSound(false);
                     muiNotify(muiText(1907, "Active Waypoint"), MuiNoticeKind::Log);
                 }
             }
@@ -1123,25 +1128,36 @@ namespace {
                 drawHintBox(1927, "Detailed Lead", layouts[i].l3Lines, pal.focusBracket);
 
                 const int tier = layouts[i].guidance.hintTier;
+                const bool retroSkin = muiSkinIsRetroTheme();
                 if (stepBtnRect.w > 0.0f) {
                     const int stepMsgId = (tier == 0) ? 1922 : ((tier == 1) ? 1923 : 1924);
                     const char* stepFallback = (tier == 0) ? "Reveal Clue" : ((tier == 1) ? "Mark Search Area" : "Exact Waypoint");
                     std::u32string stepLabel = ceText(stepMsgId, stepFallback);
-                    muiFillRoundRect(stepBtnRect, ui.dp(4.0f), stepPressed ? theme.buttonPressed : pal.panelBg.withAlpha(235));
-                    muiStrokeRoundRect(stepBtnRect, ui.dp(4.0f), ui.dp(1.1f), pal.warningAccent.withAlpha(210));
-                    if (stepFocused) {
-                        ui.drawFocusBrackets(stepBtnRect);
+                    float stepSz = muiFitTextSize(stepLabel, stepBtnRect.w - ui.dp(8.0f), ui.dp(11.0f), ui.dp(8.5f));
+                    if (retroSkin) {
+                        muiSkinDrawIndustrialButton(stepBtnRect, ui.pixelsPerDp, stepLabel, stepSz, MuiButtonStyle::Primary, stepPressed, stepFocused);
+                    } else {
+                        muiFillRoundRect(stepBtnRect, ui.dp(4.0f), stepPressed ? theme.buttonPressed : pal.panelBg.withAlpha(235));
+                        muiStrokeRoundRect(stepBtnRect, ui.dp(4.0f), ui.dp(1.1f), pal.warningAccent.withAlpha(210));
+                        if (stepFocused) {
+                            ui.drawFocusBrackets(stepBtnRect);
+                        }
+                        muiDrawTextAligned(stepLabel, stepBtnRect.inset(ui.dp(4.0f), 0.0f), stepSz, pal.warningAccent, MuiAlign::Center, MuiAlign::Center);
                     }
-                    muiDrawTextAligned(stepLabel, stepBtnRect.inset(ui.dp(4.0f), 0.0f), muiFitTextSize(stepLabel, stepBtnRect.w - ui.dp(8.0f), ui.dp(11.0f), ui.dp(8.5f)), pal.warningAccent, MuiAlign::Center, MuiAlign::Center);
                 }
                 if (hideBtnRect.w > 0.0f) {
                     std::u32string hideLabel = ceText(1925, "Hide Hints");
-                    muiFillRoundRect(hideBtnRect, ui.dp(4.0f), hidePressed ? theme.buttonPressed : theme.button);
-                    muiStrokeRoundRect(hideBtnRect, ui.dp(4.0f), ui.dp(1.0f), theme.textDim.withAlpha(185));
-                    if (hideFocused) {
-                        ui.drawFocusBrackets(hideBtnRect);
+                    float hideSz = muiFitTextSize(hideLabel, hideBtnRect.w - ui.dp(8.0f), ui.dp(11.0f), ui.dp(8.5f));
+                    if (retroSkin) {
+                        muiSkinDrawIndustrialButton(hideBtnRect, ui.pixelsPerDp, hideLabel, hideSz, MuiButtonStyle::Normal, hidePressed, hideFocused);
+                    } else {
+                        muiFillRoundRect(hideBtnRect, ui.dp(4.0f), hidePressed ? theme.buttonPressed : theme.button);
+                        muiStrokeRoundRect(hideBtnRect, ui.dp(4.0f), ui.dp(1.0f), theme.textDim.withAlpha(185));
+                        if (hideFocused) {
+                            ui.drawFocusBrackets(hideBtnRect);
+                        }
+                        muiDrawTextAligned(hideLabel, hideBtnRect.inset(ui.dp(4.0f), 0.0f), hideSz, theme.textDim, MuiAlign::Center, MuiAlign::Center);
                     }
-                    muiDrawTextAligned(hideLabel, hideBtnRect.inset(ui.dp(4.0f), 0.0f), muiFitTextSize(hideLabel, hideBtnRect.w - ui.dp(8.0f), ui.dp(11.0f), ui.dp(8.5f)), theme.textDim, MuiAlign::Center, MuiAlign::Center);
                 }
 
                 const bool triggerStep = (stepTapped && !scrolling)

@@ -1,6 +1,8 @@
 #ifndef FALLOUT_TOUCH_HUD_H_
 #define FALLOUT_TOUCH_HUD_H_
 
+#include <vector>
+
 #include "hud_layout.h"
 #include "interface.h"
 #include "mui_draw.h"
@@ -62,6 +64,9 @@ void touchHudSetIndicators(const InterfaceIndicator* indicators, int count);
 bool touchHudGetElementScreenCenter(HudElementId id, int* x, int* y);
 // Rect of element [id] of the last frame in output pixels (mobile UI).
 bool touchHudGetElementRect(HudElementId id, MuiRect* rect);
+// Appends all visible HUD rects (including retro panels, drawers, latches, and decks)
+// from the last frame into [outRects] without shrinking its capacity.
+void touchHudCollectVisibleRects(std::vector<MuiRect>* outRects);
 bool touchHudGetModeScreenCenter(int index, int* x, int* y);
 
 } // namespace fallout
