@@ -531,7 +531,7 @@ namespace {
             if (retro) {
                 muiSkinDrawMetalPanel(left, ui.pixelsPerDp, true, false);
             }
-            MuiRect leftInner = retro ? left.inset(ui.dp(15.0f)) : left;
+            MuiRect leftInner = retro ? left.inset(ui.dp(17.0f)) : left;
             float bottomHeight = ui.dp(34.0f);
             if (view.container == nullptr) {
                 float tabW = std::clamp(leftInner.w * 0.22f, ui.dp(54.0f), ui.dp(76.0f));
@@ -803,7 +803,7 @@ namespace {
         }
 
         float gap = ui.dp(tall ? 6.0f : 5.0f);
-        MuiRect area = rect.inset(gap);
+        MuiRect area = retro ? rect.inset(ui.dp(13.0f), ui.dp(13.0f)) : rect.inset(gap);
         int columns = tall
             ? muiItemColumns(ui, area.w, gap, tall)
             : (compact ? std::max(2, static_cast<int>(std::lround((area.w + gap) / (ui.dp(60.0f) + gap)))) : 4);
@@ -1077,7 +1077,7 @@ namespace {
         } else if (compact) {
             ui.panel(rect);
         }
-        MuiRect inner = retro ? rect.inset(ui.dp(15.0f)) : (compact ? rect.inset(ui.dp(6.0f)) : rect);
+        MuiRect inner = retro ? rect.inset(ui.dp(17.0f)) : (compact ? rect.inset(ui.dp(6.0f)) : rect);
         float gap = ui.dp(5.0f);
         bool showLoadouts = settings.handheld.loadout_presets_enabled && view.container == nullptr && view.critter == gDude;
         if (!showLoadouts) {
@@ -1534,7 +1534,7 @@ namespace {
 
         if (retro) {
             muiSkinDrawMetalPanel(topRect, ui.pixelsPerDp, true, false);
-            muiSkinDrawCrtPanel(topRect.inset(ui.dp(15.0f)), ui.pixelsPerDp, true);
+            muiSkinDrawCrtPanel(topRect.inset(ui.dp(17.0f)), ui.pixelsPerDp, true);
         } else {
             ui.panel(topRect);
         }
@@ -1570,7 +1570,7 @@ namespace {
         float actionBtnH = selected != nullptr ? (compact ? touchH : ui.dp(tall ? 36.0f : 34.0f)) : 0.0f;
         float actionGap = selected != nullptr ? ui.dp(5.0f) : 0.0f;
         MuiRect content = retro
-            ? topRect.inset(ui.dp(23.0f), ui.dp(21.0f))
+            ? topRect.inset(ui.dp(28.0f), ui.dp(27.0f))
             : (tall ? topRect.inset(ui.dp(18.0f), ui.dp(14.0f)) : topRect.inset(ui.dp(12.0f), ui.dp(10.0f)));
         content.h = std::max(content.h - accBarH - accBarGap - quickRowH - quickRowGap - actionBtnH - actionGap, ui.dp(24.0f));
 

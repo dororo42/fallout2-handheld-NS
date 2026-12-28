@@ -311,10 +311,11 @@ namespace {
 
         // Opaque over the map, or a window over it.
         MuiScreenFrame frame = muiScreenFrame(ui, pal.screenBg);
-        const MuiRect& content = frame.content;
+        MuiRect content = frame.content;
 
         if (retro) {
-            muiSkinDrawMetalPanel(content.inset(-ui.dp(4.0f)), ui.pixelsPerDp, true, false);
+            muiSkinDrawMetalPanel(frame.content, ui.pixelsPerDp, true, false);
+            content = frame.content.inset(ui.dp(18.0f), ui.dp(17.0f));
         }
 
         int tab = muiDialogTabs(ui, frame.tabs, MuiDialogTab::Barter, true, gameDialogSpeakerIsPartyMember());
@@ -585,7 +586,7 @@ namespace {
                 bool offerTapped = ui.touchable("barter.offer.button", offerRect, &offerPressed);
                 bool offerFocused = ui.isFocused("barter.offer.button");
                 if (retro) {
-                    muiSkinDrawRedButton(offerRect, ui.pixelsPerDp, offerLabel, ui.dp(13.5f), offerPressed, true, offerFocused);
+                    muiSkinDrawRedButton(offerRect, ui.pixelsPerDp, offerLabel, ui.dp(theme.buttonTextSize), offerPressed, true, offerFocused);
                 } else {
                     muiFillRoundRect(offerRect, ui.dp(theme.radius), offerPressed ? theme.buttonPressed : theme.buttonPrimary);
                     muiStrokeRoundRect(offerRect, ui.dp(theme.radius), ui.dp(theme.borderWidth), offerFocused ? pal.focusBracket : theme.accent);
@@ -603,7 +604,7 @@ namespace {
                 bool offerTapped = ui.touchable("barter.offer.button", offerRect, &offerPressed);
                 bool offerFocused = ui.isFocused("barter.offer.button");
                 if (retro) {
-                    muiSkinDrawRedButton(offerRect, ui.pixelsPerDp, offerLabel, ui.dp(13.5f), offerPressed, true, offerFocused);
+                    muiSkinDrawRedButton(offerRect, ui.pixelsPerDp, offerLabel, ui.dp(theme.buttonTextSize), offerPressed, true, offerFocused);
                 } else {
                     muiFillRoundRect(offerRect, ui.dp(theme.radius), offerPressed ? theme.buttonPressed : theme.buttonPrimary);
                     muiStrokeRoundRect(offerRect, ui.dp(theme.radius), ui.dp(theme.borderWidth), offerFocused ? pal.focusBracket : theme.accent);
@@ -805,7 +806,7 @@ namespace {
             bool offerTapped = ui.touchable("barter.offer.button", offerRect, &offerPressed);
             bool offerFocused = ui.isFocused("barter.offer.button");
             if (retro) {
-                muiSkinDrawRedButton(offerRect, ui.pixelsPerDp, offerLabel, ui.dp(tall ? 15.0f : 13.5f), offerPressed, true, offerFocused);
+                muiSkinDrawRedButton(offerRect, ui.pixelsPerDp, offerLabel, ui.dp(theme.buttonTextSize), offerPressed, true, offerFocused);
             } else {
                 muiFillRoundRect(offerRect, ui.dp(theme.radius), offerPressed ? theme.buttonPressed : theme.buttonPrimary);
                 muiStrokeRoundRect(offerRect, ui.dp(theme.radius), ui.dp(theme.borderWidth), offerFocused ? pal.focusBracket : theme.accent);
@@ -823,7 +824,7 @@ namespace {
             bool offerTapped = ui.touchable("barter.offer.button", offerRect, &offerPressed);
             bool offerFocused = ui.isFocused("barter.offer.button");
             if (retro) {
-                muiSkinDrawRedButton(offerRect, ui.pixelsPerDp, offerLabel, ui.dp(tall ? 15.0f : 13.5f), offerPressed, true, offerFocused);
+                muiSkinDrawRedButton(offerRect, ui.pixelsPerDp, offerLabel, ui.dp(theme.buttonTextSize), offerPressed, true, offerFocused);
             } else {
                 muiFillRoundRect(offerRect, ui.dp(theme.radius), offerPressed ? theme.buttonPressed : theme.buttonPrimary);
                 muiStrokeRoundRect(offerRect, ui.dp(theme.radius), ui.dp(theme.borderWidth), offerFocused ? pal.focusBracket : theme.accent);
@@ -997,8 +998,8 @@ namespace {
         }
 
         float gap = ui.dp(4.0f);
-        MuiRect area = rect.inset(gap);
-        float cell = compact ? (area.w - gap * (columns - 1)) / columns : cellSize;
+        MuiRect area = retro ? rect.inset(ui.dp(12.0f), ui.dp(12.0f)) : rect.inset(gap);
+        float cell = (area.w - gap * (columns - 1)) / std::max(columns, 1);
         float cellHeight = cell;
         const std::vector<MuiListItem>& items = lists[list];
         int rows = (static_cast<int>(items.size()) + columns - 1) / columns;

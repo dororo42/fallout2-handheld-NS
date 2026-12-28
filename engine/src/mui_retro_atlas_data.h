@@ -11,7 +11,7 @@ constexpr int kRetroAtlasHeight = 1024;
 constexpr int kPipboyIconsWidth = 512;
 constexpr int kPipboyIconsHeight = 384;
 constexpr int kRetroUiIconsWidth = 640;
-constexpr int kRetroUiIconsHeight = 512;
+constexpr int kRetroUiIconsHeight = 768;
 
 enum class RetroSpriteId : int {
     ChassisPanel,
@@ -40,6 +40,10 @@ enum class RetroSpriteId : int {
     CircularRadarBezel,
     SeamlessRivetBeamH,
     SeamlessRivetBeamV,
+    SeamlessRivetCornerTL,
+    SeamlessRivetCornerTR,
+    SeamlessRivetCornerBL,
+    SeamlessRivetCornerBR,
     Count,
 };
 
@@ -62,7 +66,7 @@ constexpr RetroSpriteMetrics kRetroSpriteMetrics[static_cast<int>(RetroSpriteId:
     { 784, 396, 192, 112, 25, 25, 25, 25 }, // TooltipFrame
     { 6, 707, 88, 88, 0, 0, 0, 0 }, // RedRoundUp
     { 100, 707, 88, 88, 0, 0, 0, 0 }, // RedRoundDown
-    { 6, 593, 168, 108, 39, 29, 39, 29 }, // RedRectAction
+    { 6, 593, 168, 108, 35, 26, 35, 26 }, // RedRectAction
     { 262, 593, 192, 96, 46, 21, 23, 21 }, // PlateIdle
     { 460, 593, 192, 96, 46, 21, 23, 21 }, // PlateActive
     { 658, 593, 192, 96, 46, 23, 23, 23 }, // PlateDanger
@@ -81,6 +85,10 @@ constexpr RetroSpriteMetrics kRetroSpriteMetrics[static_cast<int>(RetroSpriteId:
     { 6, 396, 192, 191, 0, 0, 0, 0 }, // CircularRadarBezel
     { 418, 801, 180, 36, 0, 0, 0, 0 }, // SeamlessRivetBeamH
     { 204, 396, 36, 180, 0, 0, 0, 0 }, // SeamlessRivetBeamV
+    { 604, 801, 36, 36, 0, 0, 0, 0 }, // SeamlessRivetCornerTL
+    { 646, 801, 36, 36, 0, 0, 0, 0 }, // SeamlessRivetCornerTR
+    { 688, 801, 36, 36, 0, 0, 0, 0 }, // SeamlessRivetCornerBL
+    { 730, 801, 36, 36, 0, 0, 0, 0 }, // SeamlessRivetCornerBR
 };
 
 struct RetroIconCell {
@@ -142,6 +150,14 @@ enum class RetroUiIconId : int {
     HelpQuestionActive,
     LedRedOn,
     LedOff,
+    WorldTownRingVisited,
+    WorldTownRingUnknown,
+    WorldPartyBeacon,
+    WorldQuestPin,
+    NavTalk,
+    NavBarter,
+    NavHistory,
+    WorldMenuIcon,
     Count,
 };
 
@@ -166,6 +182,14 @@ constexpr RetroIconCell kRetroUiIconCells[static_cast<int>(RetroUiIconId::Count)
     { 256, 384, 128, 128 }, // HelpQuestionActive
     { 384, 384, 128, 128 }, // LedRedOn
     { 512, 384, 128, 128 }, // LedOff
+    { 0, 512, 128, 128 }, // WorldTownRingVisited
+    { 128, 512, 128, 128 }, // WorldTownRingUnknown
+    { 256, 512, 128, 128 }, // WorldPartyBeacon
+    { 384, 512, 128, 128 }, // WorldQuestPin
+    { 512, 512, 128, 128 }, // NavTalk
+    { 0, 640, 128, 128 }, // NavBarter
+    { 128, 640, 128, 128 }, // NavHistory
+    { 256, 640, 128, 128 }, // WorldMenuIcon
 };
 
 } // namespace fallout

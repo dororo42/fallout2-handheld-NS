@@ -384,7 +384,7 @@ namespace {
             ui.panel(rect);
         }
 
-        float pad = ui.dp(compact ? 6.0f : 8.0f);
+        float pad = retro ? ui.dp(compact ? 16.0f : 18.0f) : ui.dp(compact ? 6.0f : 8.0f);
         float innerGap = ui.dp(compact ? 5.0f : 6.0f);
         MuiRect inner = rect.inset(pad);
 
@@ -637,7 +637,7 @@ namespace {
         bool retro = muiSkinIsRetroTheme();
         if (retro) {
             muiSkinDrawMetalPanel(rect, ui.pixelsPerDp, false, false);
-            muiSkinDrawCrtPanel(rect.inset(ui.dp(4.0f)), ui.pixelsPerDp, true);
+            muiSkinDrawCrtPanel(rect.inset(ui.dp(9.0f)), ui.pixelsPerDp, true);
         } else {
             ui.panel(rect);
         }
@@ -646,7 +646,9 @@ namespace {
         float minTextPx = muiMinCjkTextPx(ui, 13.5f);
         float size = std::max(ui.dp((tall ? 19.0f : 18.5f) * scale), minTextPx);
         float lineHeight = std::max(muiLineHeight(size), size * 1.42f);
-        MuiRect content = tall ? rect.inset(ui.dp(18.0f), ui.dp(12.0f)) : rect.inset(ui.dp(14.0f), ui.dp(10.0f));
+        MuiRect content = retro
+            ? (tall ? rect.inset(ui.dp(22.0f), ui.dp(18.0f)) : rect.inset(ui.dp(20.0f), ui.dp(16.0f)))
+            : (tall ? rect.inset(ui.dp(18.0f), ui.dp(12.0f)) : rect.inset(ui.dp(14.0f), ui.dp(10.0f)));
 
         // Speaker name + compact voice replay & quick font tier controls in tall mode
         // (or compact party-speaker mode where left console keeps 2 buttons/row).
@@ -740,12 +742,12 @@ namespace {
         MuiRect panelRect = area;
         if (retro) {
             muiSkinDrawMetalPanel(panelRect, ui.pixelsPerDp, false, false);
-            muiSkinDrawCrtPanel(panelRect.inset(ui.dp(4.0f)), ui.pixelsPerDp, true);
+            muiSkinDrawCrtPanel(panelRect.inset(ui.dp(8.0f)), ui.pixelsPerDp, true);
         } else {
             ui.panel(panelRect);
         }
 
-        MuiRect rect = panelRect.inset(ui.dp(retro ? 10.0f : 8.0f));
+        MuiRect rect = panelRect.inset(ui.dp(retro ? 19.0f : 8.0f));
         if (tall) {
             rect.w -= ui.dp(8.0f);
         }
@@ -813,13 +815,22 @@ namespace {
                 muiStrokeRoundRect(optionRect, radius, ui.dp(1.0f), pressed ? theme.accent : theme.buttonBorder);
             }
 
-            // Classic small red dot + [1]~[9] index prefix.
-            float dotR = ui.dp(4.0f);
+            // Classic small red jewel LED + [1]~[9] index prefix.
+            float dotR = ui.dp(4.5f);
             float dotX = optionRect.x + ui.dp(12.0f);
             float firstLineCenterY = optionRect.y + (optionRect.h - texts[index].size() * lineHeight) / 2.0f + lineHeight * 0.5f;
-            MuiColor dotColor = visited ? pal.dangerFill : (pressed || focused ? pal.dangerFg : pal.dangerBorder);
-            muiFillCircle(dotX, firstLineCenterY, dotR * 1.2f, pal.bezelInner);
-            muiFillCircle(dotX, firstLineCenterY, dotR, dotColor);
+            if (retro) {
+                float ledS = ui.dp(10.5f);
+                MuiRect ledBox = { dotX - ledS * 0.5f, firstLineCenterY - ledS * 0.5f, ledS, ledS };
+                if (!muiRetroDrawUiIcon(visited ? RetroUiIconId::LedOff : RetroUiIconId::LedRedOn, ledBox)) {
+                    MuiColor dotColor = visited ? pal.dangerFill : (pressed || focused ? pal.dangerFg : pal.dangerBorder);
+                    muiFillCircle(dotX, firstLineCenterY, dotR, dotColor);
+                }
+            } else {
+                MuiColor dotColor = visited ? pal.dangerFill : (pressed || focused ? pal.dangerFg : pal.dangerBorder);
+                muiFillCircle(dotX, firstLineCenterY, dotR * 1.2f, pal.bezelInner);
+                muiFillCircle(dotX, firstLineCenterY, dotR, dotColor);
+            }
 
             std::u32string numLabel = index < 9
                 ? U"[" + muiDecodeUtf8(std::to_string(index + 1).c_str()) + U"]"
@@ -1528,10 +1539,14 @@ int muiDialogTabs(MuiContext& ui, const MuiRect& column, MuiDialogTab active, bo
         float fit = muiFitTextSize(label, lblRect.w, ui.dp(10.0f), ui.dp(7.5f));
 
         if (muiSkinIsRetroTheme()) {
-            muiSkinDrawIndustrialButton(backRect, ui.pixelsPerDp, U"", 0.0f, MuiButtonStyle::AccentBorder, pressed, focused);
-            MuiColor fg = pressed ? pal.phosphorBright : pal.phosphorPrimary;
-            muiDrawIcon(MuiIcon::Back, backRect.centerX(), backRect.y + backRect.h * 0.38f, backRect.w * 0.36f, fg);
-            muiDrawTextAligned(label, lblRect, fit, fg, MuiAlign::Center, MuiAlign::Center);
+            muiSkinDrawIndustrialButton(backRect, ui.pixelsPerDp, U"", 0.0f, MuiButtonStyle::Normal, pressed, focused);
+            float sz = std::min(backRect.w, backRect.h) * 0.44f;
+            MuiRect iconBox = { backRect.centerX() - sz * 0.5f, backRect.y + backRect.h * 0.36f - sz * 0.5f, sz, sz };
+            if (!muiRetroDrawUiIcon(RetroUiIconId::NavBack, iconBox, pressed ? MuiColor { 255, 240, 180, 255 } : MuiColor { 255, 255, 255, 255 })) {
+                MuiColor fg = pressed ? pal.phosphorBright : pal.phosphorPrimary;
+                muiDrawIcon(MuiIcon::Back, backRect.centerX(), backRect.y + backRect.h * 0.38f, backRect.w * 0.36f, fg);
+            }
+            muiDrawTextAligned(label, lblRect, fit, pressed ? pal.warningAccent : pal.textPrimary, MuiAlign::Center, MuiAlign::Center);
             if (focused) {
                 ui.drawFocusBrackets(backRect);
             }
@@ -1778,6 +1793,9 @@ bool muiTabButton(MuiContext& ui, const std::string& id, const MuiRect& rect, Mu
         case MuiIcon::Character: retroIcon = RetroUiIconId::NavChar; hasRetroIcon = true; break;
         case MuiIcon::Pipboy: retroIcon = RetroUiIconId::NavPipboy; hasRetroIcon = true; break;
         case MuiIcon::Map: retroIcon = RetroUiIconId::NavMap; hasRetroIcon = true; break;
+        case MuiIcon::Talk: retroIcon = RetroUiIconId::NavTalk; hasRetroIcon = true; break;
+        case MuiIcon::Barter: retroIcon = RetroUiIconId::NavBarter; hasRetroIcon = true; break;
+        case MuiIcon::Review: retroIcon = RetroUiIconId::NavHistory; hasRetroIcon = true; break;
         default: break;
         }
         if (hasRetroIcon) {

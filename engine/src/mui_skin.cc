@@ -191,12 +191,12 @@ namespace {
 
     void drawHazardHeaderOnPanel(const MuiRect& rect, float s, const std::u32string& title)
     {
-        if (rect.h < 24.0f * s || rect.w < 40.0f * s) {
+        if (rect.h < 24.0f * s || rect.w < 56.0f * s) {
             return;
         }
-        float headerH = !title.empty() ? std::min(22.0f * s, rect.h * 0.35f) : std::min(9.0f * s, rect.h * 0.2f);
-        float padX = std::clamp(8.0f * s, 5.0f, rect.w * 0.12f);
-        MuiRect header = { rect.x + padX, rect.y + 4.0f * s, rect.w - padX * 2.0f, headerH };
+        float headerH = !title.empty() ? std::min(20.0f * s, rect.h * 0.35f) : std::min(9.0f * s, rect.h * 0.2f);
+        float padX = std::clamp(18.0f * s, 8.0f, rect.w * 0.16f);
+        MuiRect header = { rect.x + padX, rect.y + 3.0f * s, rect.w - padX * 2.0f, headerH };
         if (header.w <= 12.0f || header.h <= 4.0f) {
             return;
         }
@@ -437,9 +437,9 @@ void muiSkinDrawRedButton(const MuiRect& rect, float dpScale, const std::u32stri
     MuiColor pressTint = pressed ? MuiColor { 222, 198, 192, 255 } : MuiColor { 255, 255, 255, 255 };
 
     if (primaryBig) {
-        muiSkinDrawCastShadow(box, s, pressed ? 0.35f : 1.05f, 3.5f);
-        // Chunky bolted heavy ruby-red Bakelite action bar.
-        if (!muiRetroDrawNineSlice(RetroSpriteId::RedRectAction, box, s, 0.54f, pressTint)) {
+        muiSkinDrawCastShadow(box, s, pressed ? 0.30f : 0.95f, 3.0f);
+        // Chunky bolted heavy ruby-red Bakelite action bar matching SymPlateIdle's exact visual border weight & typography.
+        if (!muiRetroDrawNineSlice(RetroSpriteId::RedRectAction, box, s, 0.52f, pressTint)) {
             muiFillRoundRect(rect, 3.0f * s, kSkinSteelDark);
             MuiRect cap = box.inset(1.5f * s);
             MuiColor topCol = pressed ? muiRgb(0x9A2018) : muiRgb(0xDB382C);
@@ -448,12 +448,13 @@ void muiSkinDrawRedButton(const MuiRect& rect, float dpScale, const std::u32stri
         }
 
         if (!label.empty()) {
-            float padX = std::clamp(8.0f * s, 4.0f, box.w * 0.14f);
-            MuiRect inner = box.inset(padX, 2.0f * s);
-            float fit = muiFitTextSize(label, std::max(inner.w, 8.0f), textSize > 0.0f ? textSize : kUiFontPrimaryBtnDp * s, 8.5f * s);
+            float padX = std::clamp(7.0f * s, 4.0f, box.w * 0.10f);
+            MuiRect inner = { box.x + padX, box.y + 1.0f * s, std::max(box.w - padX * 2.0f, 8.0f), std::max(box.h - 2.0f * s, 6.0f) };
+            float targetSz = textSize > 0.0f ? textSize : kUiFontSubBtnDp * s;
+            float fit = muiFitTextSize(label, inner.w, targetSz, 8.5f * s);
             MuiColor textColor = pressed ? muiRgb(0xFFE0C8) : muiRgb(0xFFF6E6);
             muiPushClip(inner);
-            muiDrawTextAligned(label, { inner.x + s * 0.6f, inner.y + s * 0.9f, inner.w, inner.h }, fit, muiRgb(0x280604, 230), MuiAlign::Center, MuiAlign::Center);
+            muiDrawTextAligned(label, { inner.x + s * 0.7f, inner.y + s * 0.9f, inner.w, inner.h }, fit, muiRgb(0x280604, 230), MuiAlign::Center, MuiAlign::Center);
             muiDrawTextAligned(label, inner, fit, textColor, MuiAlign::Center, MuiAlign::Center);
             muiPopClip();
         }

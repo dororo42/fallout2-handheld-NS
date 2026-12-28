@@ -436,15 +436,22 @@ bool muiRetroDrawNineSlice(RetroSpriteId id, const MuiRect& dst, float dpScale, 
             }
         }
 
-        // 3) 4 heavy bolted steel corner caps on top so corner miter joints look cast as one piece.
+        // 3) 4 pixel-matched mitered olive-iron bolted corner caps (ZERO color/bevel splice!).
+        const RetroSpriteId cornerIds[2][2] = {
+            { RetroSpriteId::SeamlessRivetCornerTL, RetroSpriteId::SeamlessRivetCornerTR },
+            { RetroSpriteId::SeamlessRivetCornerBL, RetroSpriteId::SeamlessRivetCornerBR },
+        };
         const int cRows[2] = { 0, 2 };
         const int cCols[2] = { 0, 2 };
-        for (int r : cRows) {
-            for (int c : cCols) {
+        for (int ri = 0; ri < 2; ri++) {
+            int r = cRows[ri];
+            for (int ci = 0; ci < 2; ci++) {
+                int c = cCols[ci];
                 float dw = dx[c + 1] - dx[c];
                 float dh = dy[r + 1] - dy[r];
                 if (dw > 0.25f && dh > 0.25f) {
-                    muiDrawTexturePart(tex, { sx[c], sy[r], sx[c + 1] - sx[c], sy[r + 1] - sy[r] }, { dx[c], dy[r], dw, dh }, tint);
+                    const RetroSpriteMetrics& cm = muiRetroSpriteMetrics(cornerIds[ri][ci]);
+                    muiDrawTexturePart(tex, { cm.x, cm.y, cm.w, cm.h }, { dx[c], dy[r], dw, dh }, beamTint);
                 }
             }
         }

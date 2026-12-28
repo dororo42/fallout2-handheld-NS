@@ -2,6 +2,7 @@
 #include "mui_icons.h"
 #include "mui_map_view.h"
 #include "mui_notify.h"
+#include "mui_retro_atlas.h"
 #include "mui_screens.h"
 #include "mui_skin.h"
 
@@ -87,9 +88,9 @@ namespace {
         const MuiTheme& theme = muiTheme();
         bool pressed;
         bool tapped = ui.touchable(id, rect, &pressed);
-        float size = muiFitTextSize(label, rect.w - ui.dp(12.0f), ui.dp(tall ? 16.0f : 14.0f), ui.dp(10.0f));
+        float size = muiFitTextSize(label, std::max(ui.dp(20.0f), rect.w - ui.dp(16.0f)), ui.dp(tall ? 16.0f : theme.buttonTextSize), ui.dp(10.0f));
         if (muiSkinIsRetroTheme()) {
-            muiSkinDrawRedButton(rect, ui.pixelsPerDp, label, size, pressed || on, false, ui.isFocused(id));
+            muiSkinDrawIndustrialButton(rect, ui.pixelsPerDp, label, size, on ? MuiButtonStyle::Primary : MuiButtonStyle::Normal, pressed, ui.isFocused(id));
             if (!enabled && !on) {
                 muiFillRect(rect.inset(ui.dp(2.0f)), muiRgb(0x000000, 90));
             }
@@ -158,19 +159,24 @@ namespace {
                 if (remaining < ui.dp(24.0f)) {
                     break;
                 }
-                float desired = muiTextWidth(chip.first, size) + padding * 2.0f;
+                float desired = muiTextWidth(chip.first, size) + padding * 2.0f + (retro ? ui.dp(12.0f) : 0.0f);
                 int leftAfter = activeCount - drawn - 1;
                 float chipMax = leftAfter > 0
                     ? std::max(ui.dp(40.0f), (remaining - gap) * 0.55f)
                     : remaining;
                 float width = std::min(desired, std::min(remaining, chipMax));
                 MuiRect rect = { x, header.y, width, header.h };
-                muiFillRoundRect(rect, ui.dp(6.0f), kListBackground);
-                muiStrokeRoundRect(rect, ui.dp(6.0f), ui.dp(1.0f), theme.panelBorder);
-                MuiRect textRect = { rect.x + ui.dp(4.0f), rect.y, std::max(0.0f, rect.w - ui.dp(8.0f)), rect.h };
+                if (retro) {
+                    muiSkinDrawCrtPanel(rect, ui.pixelsPerDp, false);
+                } else {
+                    muiFillRoundRect(rect, ui.dp(6.0f), kListBackground);
+                    muiStrokeRoundRect(rect, ui.dp(6.0f), ui.dp(1.0f), theme.panelBorder);
+                }
+                float textPadX = ui.dp(retro ? 10.0f : 4.0f);
+                MuiRect textRect = { rect.x + textPadX, rect.y, std::max(0.0f, rect.w - textPadX * 2.0f), rect.h };
                 float fitSize = muiFitTextSize(chip.first, textRect.w, size, ui.dp(9.0f));
                 muiPushClip(textRect);
-                muiDrawTextAligned(chip.first, textRect, fitSize, chip.second, MuiAlign::Center, MuiAlign::Center);
+                muiDrawTextAligned(chip.first, textRect, fitSize, retro ? (drawn == 0 ? pal.phosphorBright : pal.textPrimary) : chip.second, MuiAlign::Center, MuiAlign::Center);
                 muiPopClip();
                 x += width + gap;
                 drawn++;
@@ -247,10 +253,11 @@ namespace {
             body.h = std::max(ui.dp(40.0f), body.h - pinBarH - ui.dp(6.0f));
         }
 
+        MuiRect crtRect = retro ? body.inset(ui.dp(17.0f), ui.dp(17.0f)) : body;
         if (retro) {
             ui.region(body);
             muiSkinDrawMetalPanel(body, ui.pixelsPerDp, true, false);
-            muiSkinDrawCrtPanel(body.inset(ui.dp(4.0f)), ui.pixelsPerDp, true);
+            muiSkinDrawCrtPanel(crtRect, ui.pixelsPerDp, true);
         } else {
             ui.panel(body);
         }
@@ -290,11 +297,11 @@ namespace {
             markers.push_back({ static_cast<float>(view.dudeX), static_cast<float>(view.dudeY), kDude, 4.0f });
         }
 
-        MuiRect mapArea = body.inset(ui.dp(retro ? 7.0f : 4.0f));
+        MuiRect mapArea = retro ? crtRect.inset(ui.dp(11.0f), ui.dp(10.0f)) : body.inset(ui.dp(4.0f));
         if (settings.handheld.automap_rich_markers) {
-            float barH = ui.dp(tall ? 32.0f : 26.0f);
+            float barH = ui.dp(tall ? 34.0f : (retro ? 30.0f : 26.0f));
             MuiRect filterBar = { mapArea.x, mapArea.bottom() - barH, mapArea.w, barH };
-            mapArea.h = std::max(ui.dp(40.0f), mapArea.h - barH - ui.dp(4.0f));
+            mapArea.h = std::max(ui.dp(40.0f), mapArea.h - barH - ui.dp(retro ? 6.0f : 4.0f));
 
             const struct {
                 const char* id;
@@ -308,7 +315,7 @@ namespace {
                 { "automap.flt.npc", 1560, "NPCs", &showNpcMarkers, muiRgb(0x38BDF8) },
             };
             float fGap = ui.dp(6.0f);
-            float fW = std::min(ui.dp(116.0f), (filterBar.w - fGap * 2.0f) / 3.0f);
+            float fW = std::min(ui.dp(retro ? 124.0f : 116.0f), (filterBar.w - fGap * 2.0f) / 3.0f);
             for (int i = 0; i < 3; i++) {
                 MuiRect chip = { filterBar.x + i * (fW + fGap), filterBar.y, fW, barH };
                 bool on = *(filters[i].flag);
@@ -317,12 +324,22 @@ namespace {
                     _gsound_toggle_butt_press_(-1, 0);
                     *(filters[i].flag) = !on;
                 }
-                muiFillRoundRect(chip, ui.dp(4.0f), pressed ? muiRgb(0x234227) : (on ? muiRgb(0x112617) : muiRgb(0x080F0A)));
-                muiStrokeRoundRect(chip, ui.dp(4.0f), ui.dp(1.0f), on ? filters[i].dotCol : pal.phosphorDim.withAlpha(110));
-                muiFillCircle(chip.x + ui.dp(10.0f), chip.centerY(), ui.dp(3.5f), on ? filters[i].dotCol : filters[i].dotCol.withAlpha(70));
-                std::u32string flabel = muiDecodeGameText(muiText(filters[i].msgId, filters[i].fallback));
-                MuiRect txtR = { chip.x + ui.dp(18.0f), chip.y, std::max(ui.dp(16.0f), chip.w - ui.dp(22.0f)), chip.h };
-                muiDrawTextAligned(flabel, txtR, muiFitTextSize(flabel, txtR.w, ui.dp(11.5f), ui.dp(8.5f)), on ? pal.phosphorBright : pal.phosphorDim, MuiAlign::Start, MuiAlign::Center);
+                if (retro) {
+                    muiSkinDrawIndustrialButton(chip, ui.pixelsPerDp, U"", 0.0f, on ? MuiButtonStyle::Primary : MuiButtonStyle::Normal, pressed, ui.isFocused(filters[i].id));
+                    float dotX = chip.x + ui.dp(14.0f);
+                    muiFillCircle(dotX, chip.centerY(), ui.dp(4.8f), muiRgb(0x14120D, 230));
+                    muiFillCircle(dotX, chip.centerY(), ui.dp(3.4f), on ? filters[i].dotCol : filters[i].dotCol.withAlpha(65));
+                    std::u32string flabel = muiDecodeGameText(muiText(filters[i].msgId, filters[i].fallback));
+                    MuiRect txtR = { chip.x + ui.dp(23.0f), chip.y, std::max(ui.dp(16.0f), chip.w - ui.dp(30.0f)), chip.h };
+                    muiDrawTextAligned(flabel, txtR, muiFitTextSize(flabel, txtR.w, ui.dp(11.5f), ui.dp(8.5f)), on ? pal.textPrimary : pal.textMuted, MuiAlign::Start, MuiAlign::Center);
+                } else {
+                    muiFillRoundRect(chip, ui.dp(4.0f), pressed ? muiRgb(0x234227) : (on ? muiRgb(0x112617) : muiRgb(0x080F0A)));
+                    muiStrokeRoundRect(chip, ui.dp(4.0f), ui.dp(1.0f), on ? filters[i].dotCol : pal.phosphorDim.withAlpha(110));
+                    muiFillCircle(chip.x + ui.dp(10.0f), chip.centerY(), ui.dp(3.5f), on ? filters[i].dotCol : filters[i].dotCol.withAlpha(70));
+                    std::u32string flabel = muiDecodeGameText(muiText(filters[i].msgId, filters[i].fallback));
+                    MuiRect txtR = { chip.x + ui.dp(18.0f), chip.y, std::max(ui.dp(16.0f), chip.w - ui.dp(22.0f)), chip.h };
+                    muiDrawTextAligned(flabel, txtR, muiFitTextSize(flabel, txtR.w, ui.dp(11.5f), ui.dp(8.5f)), on ? pal.phosphorBright : pal.phosphorDim, MuiAlign::Start, MuiAlign::Center);
+                }
             }
         }
 

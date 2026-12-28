@@ -1,5 +1,6 @@
 #include "mui_focus.h"
 #include "mui_notify.h"
+#include "mui_retro_atlas.h"
 #include "mui_screens.h"
 #include "mui_skin.h"
 
@@ -505,7 +506,11 @@ namespace {
         }
         if (skin) {
             muiSkinDrawIndustrialButton(back, ui.pixelsPerDp, U"", 0.0f, MuiButtonStyle::Normal, backPressed, false);
-            muiDrawIcon(MuiIcon::Back, back.centerX(), back.centerY(), back.w * 0.46f, pal.warningAccent);
+            float iconS = back.w * 0.62f;
+            MuiRect iconBox = { back.centerX() - iconS * 0.5f, back.centerY() - iconS * 0.5f, iconS, iconS };
+            if (!muiRetroDrawUiIcon(RetroUiIconId::NavBack, iconBox)) {
+                muiDrawIcon(MuiIcon::Back, back.centerX(), back.centerY(), back.w * 0.46f, pal.warningAccent);
+            }
         } else {
             muiFillRoundRect(back, ui.dp(theme.radius), backPressed ? theme.buttonPressed : theme.button);
             muiStrokeRoundRect(back, ui.dp(theme.radius), ui.dp(theme.borderWidth), backPressed ? theme.accent : theme.buttonBorder);
@@ -568,7 +573,7 @@ namespace {
             if (skin) {
                 muiSkinDrawMetalPanel(colPanel, ui.pixelsPerDp, true, false);
             }
-            MuiRect colInner = skin ? colPanel.inset(ui.dp(6.0f)) : colPanel;
+            MuiRect colInner = skin ? colPanel.inset(ui.dp(19.0f), ui.dp(18.0f)) : colPanel;
 
             float y = colInner.y;
             buildHeader(ui, view, static_cast<Side>(side), { colInner.x, y, colInner.w, headerHeight });
@@ -778,7 +783,7 @@ namespace {
         }
 
         float gap = ui.dp(tall ? 6.0f : 4.0f);
-        MuiRect area = rect.inset(gap);
+        MuiRect area = skin ? rect.inset(ui.dp(13.0f), ui.dp(13.0f)) : rect.inset(gap);
         int columns = muiItemColumns(ui, area.w, gap, tall);
         float cell = (area.w - gap * (columns - 1)) / columns;
         const std::vector<MuiListItem>& items = lists[side];
@@ -944,10 +949,11 @@ namespace {
         bool primary = side == SIDE_RIGHT;
         bool skin = muiSkinIsRetroTheme();
         std::u32string label = muiDecodeGameText(primary ? muiText(kTextTakeAll, "TAKE ALL") : muiText(kTextGiveAll, "GIVE ALL"));
+        float retroBtnSize = muiFitTextSize(label, std::max(ui.dp(24.0f), button.w - ui.dp(18.0f)), ui.dp(tall ? 15.0f : theme.buttonTextSize), muiMinCjkTextPx(ui, 10.5f));
         if (skin && primary) {
-            muiSkinDrawRedButton(button, ui.pixelsPerDp, label, ui.dp(tall ? 14.0f : 12.0f), pressed, true, false);
+            muiSkinDrawRedButton(button, ui.pixelsPerDp, label, retroBtnSize, pressed, true, false);
         } else if (skin) {
-            muiSkinDrawIndustrialButton(button, ui.pixelsPerDp, label, ui.dp(tall ? 14.0f : 12.0f), MuiButtonStyle::Normal, pressed, false);
+            muiSkinDrawIndustrialButton(button, ui.pixelsPerDp, label, retroBtnSize, MuiButtonStyle::Normal, pressed, false);
         } else {
             MuiColor fill = pressed ? theme.buttonPressed : (primary ? theme.buttonPrimary : theme.button);
             MuiColor color = primary && !pressed ? theme.buttonPrimaryText : theme.accent;

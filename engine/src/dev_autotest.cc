@@ -8299,8 +8299,8 @@ void devAutotestTick()
             break;
         case DEV_AUTOTEST_ACTION_SET_NAME:
             if (step->widget != nullptr) {
-                bool english = step->a == 1 && compat_stricmp(settings.system.language.c_str(), ENGLISH) == 0;
-                dudeSetName(english ? "Chosen One" : step->widget);
+                bool useNonCyrillic = step->a == 1 && !gameCharsetIsCyrillic();
+                dudeSetName(useNonCyrillic ? "Chosen One" : step->widget);
             }
             break;
         case DEV_AUTOTEST_ACTION_MARK:

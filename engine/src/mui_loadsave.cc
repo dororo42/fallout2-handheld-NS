@@ -1,4 +1,5 @@
 #include "mui.h"
+#include "mui_retro_atlas.h"
 #include "mui_screens.h"
 
 #include <algorithm>
@@ -819,10 +820,17 @@ namespace {
     {
         const MuiTheme& theme = muiTheme();
         const MuiThemePalette& pal = muiSkinPalette();
+        const bool retro = muiSkinIsRetroTheme();
         muiSkinDrawSurfacePanel(list, ui.pixelsPerDp, MuiSurfaceVariant::Card);
 
         bool compact = muiIsCompactContent(ui) && !tall;
-        MuiRect inner = list.inset(ui.dp(tall ? 8.0f : (compact ? 5.0f : 6.0f)));
+        MuiRect inner = retro
+            ? list.inset(ui.dp(18.0f), ui.dp(18.0f))
+            : list.inset(ui.dp(tall ? 8.0f : (compact ? 5.0f : 6.0f)));
+        if (retro) {
+            muiSkinDrawCrtPanel(inner, ui.pixelsPerDp, false);
+            inner = inner.inset(ui.dp(10.0f), ui.dp(9.0f));
+        }
         float minBtnH = muiMinTouchPx(ui, 38.0f);
         float minTextPx = muiMinCjkTextPx(ui, 10.5f);
         // Tall: a thumbnail and three lines.
@@ -848,7 +856,8 @@ namespace {
         }
         float offset = ui.scroll("loadsave.slots", scrollArea, rows.size() * rowHeight);
 
-        float numberWidth = ui.dp(compact ? 22.0f : 31.0f);
+        float ledCol = (retro && !tall) ? ui.dp(18.0f) : 0.0f;
+        float numberWidth = ui.dp(compact ? 20.0f : 26.0f);
         float badgeWidth = ui.dp(43.0f);
         int count = static_cast<int>(rows.size()) + (hasNewRow ? 1 : 0);
         for (int index = 0; index < count; index++) {
@@ -858,8 +867,8 @@ namespace {
 
             MuiRect clip = isNew ? inner : scrollArea;
             MuiRect rect = isNew
-                ? MuiRect { inner.x, inner.y, inner.w, newRowHeight - ui.dp(3.0f) }
-                : MuiRect { inner.x, scrollArea.y + rowIndex * rowHeight - offset, inner.w, rowHeight - ui.dp(3.0f) };
+                ? MuiRect { inner.x, inner.y, inner.w, newRowHeight - ui.dp(4.0f) }
+                : MuiRect { inner.x, scrollArea.y + rowIndex * rowHeight - offset, inner.w, rowHeight - ui.dp(4.0f) };
             if (rect.bottom() < clip.y || rect.y > clip.bottom()) {
                 continue;
             }
@@ -867,7 +876,16 @@ namespace {
             muiPushClip(clip);
 
             bool isRowSelected = (selected == slot);
-            if (isRowSelected) {
+            if (retro) {
+                if (isRowSelected) {
+                    muiFillRoundRect(rect, ui.dp(3.0f), muiRgb(0x3B2E12, 236));
+                    muiStrokeRoundRect(rect, ui.dp(3.0f), ui.dp(1.3f), pal.focusBracket);
+                    muiFillRect({ rect.x + ui.dp(1.5f), rect.y + ui.dp(4.0f), ui.dp(3.0f), std::max(0.0f, rect.h - ui.dp(8.0f)) }, pal.focusBracket);
+                } else {
+                    muiFillRoundRect(rect, ui.dp(3.0f), muiRgb(0x0E150F, 185));
+                    muiStrokeRoundRect(rect, ui.dp(3.0f), ui.dp(0.9f), pal.bezelOuter.withAlpha(85));
+                }
+            } else if (isRowSelected) {
                 muiFillRoundRect(rect, ui.dp(5.0f), pal.selectedFill);
             }
 
@@ -878,8 +896,8 @@ namespace {
                 select(slot);
             }
 
-            float textX = rect.x + numberWidth + ui.dp(compact ? 8.0f : 13.0f);
-            float textWidth = rect.right() - textX - ui.dp(5.0f);
+            float textX = rect.x + ledCol + numberWidth + ui.dp(compact ? 8.0f : 12.0f);
+            float textWidth = rect.right() - textX - ui.dp(6.0f);
 
             if (tall && !isNew) {
                 buildTallRow(ui, rows[rowIndex], rect, isRowSelected);
@@ -887,12 +905,18 @@ namespace {
                 continue;
             }
 
+            if (retro) {
+                float ledS = ui.dp(11.0f);
+                MuiRect ledBox = { rect.x + ui.dp(7.0f), rect.centerY() - ledS * 0.5f, ledS, ledS };
+                muiRetroDrawUiIcon(isRowSelected ? RetroUiIconId::LedRedOn : RetroUiIconId::LedOff, ledBox);
+            }
+
             if (isNew) {
-                muiStrokeRoundRect(rect, ui.dp(5.0f), ui.dp(1.0f), isRowSelected ? pal.selectedFg : theme.accent);
+                muiStrokeRoundRect(rect, ui.dp(retro ? 3.0f : 5.0f), ui.dp(1.2f), isRowSelected ? pal.focusBracket : theme.accent);
                 std::u32string title = U"+ " + text(kTextNewSave, "New save");
                 muiDrawTextAligned(title, { textX, rect.y, textWidth, rect.h },
                     muiFitTextSize(title, textWidth, std::max(ui.dp(15.0f), minTextPx), minTextPx),
-                    isRowSelected ? pal.selectedFg : theme.accent, MuiAlign::Start, MuiAlign::Center);
+                    isRowSelected ? pal.focusBracket : theme.accent, MuiAlign::Start, MuiAlign::Center);
                 muiPopClip();
                 continue;
             }
@@ -901,8 +925,8 @@ namespace {
 
             // Position in the list, newest first.
             std::string number = std::to_string(rowIndex + 1);
-            muiDrawTextAligned(muiDecodeUtf8(number.c_str()), { rect.x + ui.dp(2.0f), rect.y, numberWidth, rect.h },
-                std::max(ui.dp(11.5f), minTextPx), isRowSelected ? pal.selectedFg.withAlpha(200) : pal.textMuted, MuiAlign::End, MuiAlign::Center);
+            muiDrawTextAligned(muiDecodeUtf8(number.c_str()), { rect.x + ledCol + ui.dp(2.0f), rect.y, numberWidth, rect.h },
+                std::max(ui.dp(11.5f), minTextPx), isRowSelected ? pal.focusBracket : pal.textMuted, MuiAlign::End, MuiAlign::Center);
 
             float badgeRight = rect.right() - ui.dp(2.0f);
             bool rowQuick = lsgMobileIsQuickSlot(slot);
@@ -1024,10 +1048,13 @@ namespace {
     {
         const MuiTheme& theme = muiTheme();
         const MuiThemePalette& pal = muiSkinPalette();
+        const bool retro = muiSkinIsRetroTheme();
         muiSkinDrawSurfacePanel(details, ui.pixelsPerDp, MuiSurfaceVariant::Card);
 
         bool compact = muiIsCompactContent(ui) && !tall;
-        MuiRect inner = details.inset(ui.dp(tall ? 14.0f : (compact ? 6.0f : 8.0f)));
+        MuiRect inner = retro
+            ? details.inset(ui.dp(19.0f), ui.dp(18.0f))
+            : details.inset(ui.dp(tall ? 14.0f : (compact ? 6.0f : 8.0f)));
         float minBtnH = muiMinTouchPx(ui, 38.0f);
         float minTextPx = muiMinCjkTextPx(ui, 10.5f);
 
@@ -1077,14 +1104,15 @@ namespace {
             controlsTopY = fullNoticeRect.y;
         }
 
-        float lineHeight = ui.dp(tall ? 26.0f : (compact ? 15.5f : 17.0f));
+        float lineHeight = ui.dp(tall ? 26.0f : (compact ? 15.5f : 18.0f));
         int metaLines = 1;
         if (occupied) {
             metaLines = 3 + (info->created > 0 ? 1 : 0);
         }
-        float metaSpace = ui.dp(tall ? 10.0f : 4.0f) + static_cast<float>(metaLines) * lineHeight + ui.dp(4.0f);
+        float metaPadY = retro ? ui.dp(10.0f) : 0.0f;
+        float metaSpace = ui.dp(tall ? 10.0f : 6.0f) + static_cast<float>(metaLines) * lineHeight + metaPadY * 2.0f + ui.dp(6.0f);
         float maxPicSpace = (controlsTopY - inner.y) - metaSpace;
-        float basePicHeight = tall ? std::min(inner.h * 0.55f, inner.w * 10.0f / 16.0f) : std::min(inner.h * (compact ? 0.38f : 0.5f), inner.w * 9.0f / 16.0f);
+        float basePicHeight = tall ? std::min(inner.h * 0.55f, inner.w * 10.0f / 16.0f) : std::min(inner.h * (compact ? 0.38f : 0.48f), inner.w * 9.0f / 16.0f);
         float pictureHeight = std::max(0.0f, std::min(basePicHeight, maxPicSpace));
         if ((saving && isQuick && inner.h < ui.dp(270.0f) && pictureHeight < ui.dp(48.0f)) || pictureHeight < ui.dp(32.0f)) {
             pictureHeight = 0.0f;
@@ -1093,24 +1121,44 @@ namespace {
         float y = inner.y;
         if (pictureHeight > 0.0f) {
             MuiRect frame = { inner.x, inner.y, inner.w, pictureHeight };
-            muiFillRoundRect(frame, ui.dp(5.0f), pal.crtBg);
-            if (picture.valid) {
-                SDL_Texture* texture = muiRgbaTexture("loadsave.picture", picture.rgba.data(), picture.width, picture.height, pictureVersion);
-                if (texture != nullptr) {
-                    MuiRect image = frame.inset(ui.dp(2.0f));
-                    muiPushClip(image);
-                    muiDrawTextureCover(texture, image);
-                    muiPopClip();
+            if (retro) {
+                muiSkinDrawCrtPanel(frame, ui.pixelsPerDp, false);
+                if (picture.valid) {
+                    SDL_Texture* texture = muiRgbaTexture("loadsave.picture", picture.rgba.data(), picture.width, picture.height, pictureVersion);
+                    if (texture != nullptr) {
+                        MuiRect image = frame.inset(ui.dp(7.0f));
+                        muiPushClip(image);
+                        muiDrawTextureCover(texture, image);
+                        muiPopClip();
+                    }
                 }
+            } else {
+                muiFillRoundRect(frame, ui.dp(5.0f), pal.crtBg);
+                if (picture.valid) {
+                    SDL_Texture* texture = muiRgbaTexture("loadsave.picture", picture.rgba.data(), picture.width, picture.height, pictureVersion);
+                    if (texture != nullptr) {
+                        MuiRect image = frame.inset(ui.dp(2.0f));
+                        muiPushClip(image);
+                        muiDrawTextureCover(texture, image);
+                        muiPopClip();
+                    }
+                }
+                muiStrokeRoundRect(frame, ui.dp(5.0f), ui.dp(1.0f), pal.bezelOuter);
             }
-            muiStrokeRoundRect(frame, ui.dp(5.0f), ui.dp(1.0f), pal.bezelOuter);
-            y = frame.bottom() + ui.dp(tall ? 10.0f : 4.0f);
+            y = frame.bottom() + ui.dp(tall ? 10.0f : 6.0f);
+        }
+
+        MuiRect metaArea = { inner.x, y, inner.w, std::max(0.0f, controlsTopY - ui.dp(6.0f) - y) };
+        if (retro && metaArea.h > ui.dp(24.0f)) {
+            muiSkinDrawCrtPanel(metaArea, ui.pixelsPerDp, true);
+            metaArea = metaArea.inset(ui.dp(12.0f), ui.dp(9.0f));
+            y = metaArea.y;
         }
 
         // Details: who, where, game time, when it was made.
         auto line = [&](const std::u32string& value, float size, MuiColor color) {
             float sz = std::max(ui.dp(size), minTextPx);
-            muiDrawTextAligned(value, { inner.x, y, inner.w, lineHeight }, muiFitTextSize(value, inner.w, sz, minTextPx), color, MuiAlign::Start, MuiAlign::Center);
+            muiDrawTextAligned(value, { metaArea.x, y, metaArea.w, lineHeight }, muiFitTextSize(value, metaArea.w, sz, minTextPx), color, MuiAlign::Start, MuiAlign::Center);
             y += lineHeight;
         };
 
@@ -1121,7 +1169,7 @@ namespace {
             if (!lvl.empty()) {
                 name = name.empty() ? lvl : (name + U"  " + lvl);
             }
-            float nameSize = std::max(ui.dp(tall ? 18.0f : 12.0f), minTextPx);
+            float nameSize = std::max(ui.dp(tall ? 18.0f : 12.5f), minTextPx);
             std::u32string badge;
             MuiColor badgeColor = pal.textMuted;
             if (selectedRow->compatibility == SaveCompatibility::kUnknown) {
@@ -1134,12 +1182,12 @@ namespace {
                 }
                 badgeColor = unlikely ? pal.dangerFg : pal.warningAccent;
             }
-            float nameRoom = badge.empty() ? inner.w : std::max(inner.w * 0.45f, inner.w - ui.dp(72.0f));
+            float nameRoom = badge.empty() ? metaArea.w : std::max(metaArea.w * 0.45f, metaArea.w - ui.dp(72.0f));
             float fittedNameSize = muiFitTextSize(name, nameRoom, nameSize, minTextPx);
-            muiDrawTextAligned(name, { inner.x, y, nameRoom, lineHeight }, fittedNameSize, pal.phosphorBright, MuiAlign::Start, MuiAlign::Center);
+            muiDrawTextAligned(name, { metaArea.x, y, nameRoom, lineHeight }, fittedNameSize, pal.phosphorBright, MuiAlign::Start, MuiAlign::Center);
             if (!badge.empty()) {
-                float x = inner.x + std::min(nameRoom, muiTextWidth(name, fittedNameSize)) + ui.dp(6.0f);
-                float room = inner.right() - x;
+                float x = metaArea.x + std::min(nameRoom, muiTextWidth(name, fittedNameSize)) + ui.dp(6.0f);
+                float room = metaArea.right() - x;
                 if (room > ui.dp(24.0f)) {
                     float size = muiFitTextSize(badge, room - ui.dp(8.0f), std::max(ui.dp(tall ? 13.0f : 10.5f), minTextPx), minTextPx);
                     float width = std::min(room, muiTextWidth(badge, size) + ui.dp(8.0f));
@@ -1251,12 +1299,13 @@ namespace {
         ui.dim();
 
         // At the top, over the keyboard.
+        const bool retro = muiSkinIsRetroTheme();
         MuiRect safe = ui.safeRect().inset(ui.dp(9.0f));
         float width = std::min(safe.w, ui.dp(540.0f));
-        MuiRect card = { safe.centerX() - width / 2.0f, safe.y, width, ui.dp(104.0f) };
+        MuiRect card = { safe.centerX() - width / 2.0f, safe.y, width, ui.dp(retro ? 120.0f : 104.0f) };
         ui.panel(card);
 
-        MuiRect inner = card.inset(ui.dp(10.0f));
+        MuiRect inner = retro ? card.inset(ui.dp(19.0f), ui.dp(17.0f)) : card.inset(ui.dp(10.0f));
         muiDrawTextAligned(text(kTextDescription, "Description"), { inner.x, inner.y, inner.w, ui.dp(22.0f) }, ui.dp(13.0f), pal.textMuted, MuiAlign::Start, MuiAlign::Center);
 
         float doneWidth = ui.dp(102.0f);

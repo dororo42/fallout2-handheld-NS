@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """
-Builds the Fallout 2 Handheld v3 heavy-rust 1998 Pip-Boy UI texture atlases:
-1. `engine/files/ce.dat/art/ui_retro/retro_atlas.png` (26 hardware/9-slice sprites + seamless metal tile + seamless H/V rivet beams)
+Builds the Fallout 2 Handheld v5 heavy-rust 1998 Pip-Boy UI texture atlases:
+1. `engine/files/ce.dat/art/ui_retro/retro_atlas.png` (30 hardware/9-slice sprites + seamless metal tile + seamless H/V rivet beams & mitered corners)
 2. `engine/files/ce.dat/art/ui_retro/pipboy_icons.png` (12 green-phosphor Pip-Boy Vault Boy line-art icons)
-3. `engine/files/ce.dat/art/ui_retro/retro_ui_icons.png` (20 pre-rendered 1998 wasteland UI, slot, help '?' & jewel LED icons)
+3. `engine/files/ce.dat/art/ui_retro/retro_ui_icons.png` (28 pre-rendered 1998 wasteland UI, worldmap, nav, help '?' & jewel LED icons)
 4. `engine/src/mui_retro_atlas_data.h` (compile-time sprite metrics for all 3 atlases)
 """
 
 from __future__ import annotations
 
+import argparse
 import collections
 import math
 from dataclasses import dataclass
@@ -25,12 +26,6 @@ OUT_PIPBOY_PNG = OUT_DIR / "pipboy_icons.png"
 OUT_UI_ICONS_PNG = OUT_DIR / "retro_ui_icons.png"
 OUT_HEADER = REPO_ROOT / "engine" / "src" / "mui_retro_atlas_data.h"
 
-DEBUG_ATLAS_PNG = REPO_ROOT / "docs" / "ui-redesign" / "atlas_preview_debug.png"
-DEBUG_PIPBOY_PNG = REPO_ROOT / "docs" / "ui-redesign" / "pipboy_icons_debug.png"
-DEBUG_UI_ICONS_PNG = REPO_ROOT / "docs" / "ui-redesign" / "retro_ui_icons_debug.png"
-DEBUG_TILE_PNG = REPO_ROOT / "docs" / "ui-redesign" / "seamless_tile_debug.png"
-DEBUG_BEAM_PNG = REPO_ROOT / "docs" / "ui-redesign" / "seamless_beam_debug.png"
-
 
 @dataclass
 class SpriteSpec:
@@ -43,7 +38,8 @@ class SpriteSpec:
     rotate_deg: float = 0.0
     circular: bool = False
     bg_thresh: int = 18
-    kind: str = "normal"  # "normal", "seamless_tile", "seamless_beam_h", "seamless_beam_v"
+    kind: str = "normal"  # "normal", "seamless_tile", "seamless_beam_h", "seamless_beam_v", "seamless_corner_tl/tr/bl/br"
+    alpha_cutoff: int = 28
 
 
 SPRITES: List[SpriteSpec] = [
@@ -57,7 +53,7 @@ SPRITES: List[SpriteSpec] = [
     # Sheet 3: 3x2 buttons & switch plates
     SpriteSpec("RedRoundUp", "sheet_03_buttons.jpg", (0.0, 0.0, 0.333, 0.5), 88, 88, (0.0, 0.0, 0.0, 0.0), circular=True, bg_thresh=18),
     SpriteSpec("RedRoundDown", "sheet_03_buttons.jpg", (0.333, 0.0, 0.666, 0.5), 88, 88, (0.0, 0.0, 0.0, 0.0), circular=True, bg_thresh=18),
-    SpriteSpec("RedRectAction", "sheet_03_buttons.jpg", (0.666, 0.0, 1.0, 0.5), 168, 108, (0.23, 0.27, 0.23, 0.27), bg_thresh=18),
+    SpriteSpec("RedRectAction", "sheet_03_buttons.jpg", (0.666, 0.0, 1.0, 0.5), 168, 108, (0.21, 0.24, 0.21, 0.24), bg_thresh=22, alpha_cutoff=110),
     SpriteSpec("PlateIdle", "sheet_03_buttons.jpg", (0.0, 0.5, 0.333, 1.0), 192, 96, (0.24, 0.22, 0.12, 0.22), bg_thresh=18),
     SpriteSpec("PlateActive", "sheet_03_buttons.jpg", (0.333, 0.5, 0.666, 1.0), 192, 96, (0.24, 0.22, 0.12, 0.22), bg_thresh=18),
     SpriteSpec("PlateDanger", "sheet_03_buttons.jpg", (0.666, 0.5, 1.0, 1.0), 192, 96, (0.24, 0.24, 0.12, 0.24), bg_thresh=18),
@@ -77,9 +73,13 @@ SPRITES: List[SpriteSpec] = [
     SpriteSpec("SwapLever", "sheet_08_v2_hardware.jpg", (0.0, 0.5, 0.333, 1.0), 64, 0, (0.0, 0.0, 0.0, 0.0), bg_thresh=16),
     SpriteSpec("ToggleSwitchPlate", "sheet_08_v2_hardware.jpg", (0.333, 0.5, 0.666, 1.0), 96, 0, (0.0, 0.0, 0.0, 0.0), bg_thresh=16),
     SpriteSpec("CircularRadarBezel", "sheet_08_v2_hardware.jpg", (0.666, 0.5, 1.0, 1.0), 192, 0, (0.0, 0.0, 0.0, 0.0), bg_thresh=18),
-    # Sheet 9 (v3): Seamless evenly-lit riveted frame beams (H & V) for continuous splice-free chassis borders
+    # Sheet 9 (v3/v5): Seamless evenly-lit riveted frame beams (H & V) + exact pixel-matched mitered corners
     SpriteSpec("SeamlessRivetBeamH", "sheet_09_v3_icons.jpg", (0.75, 0.5, 1.0, 1.0), 180, 36, (0.0, 0.0, 0.0, 0.0), bg_thresh=16, kind="seamless_beam_h"),
     SpriteSpec("SeamlessRivetBeamV", "sheet_09_v3_icons.jpg", (0.75, 0.5, 1.0, 1.0), 36, 180, (0.0, 0.0, 0.0, 0.0), bg_thresh=16, kind="seamless_beam_v"),
+    SpriteSpec("SeamlessRivetCornerTL", "sheet_09_v3_icons.jpg", (0.75, 0.5, 1.0, 1.0), 36, 36, (0.0, 0.0, 0.0, 0.0), bg_thresh=16, kind="seamless_corner_tl"),
+    SpriteSpec("SeamlessRivetCornerTR", "sheet_09_v3_icons.jpg", (0.75, 0.5, 1.0, 1.0), 36, 36, (0.0, 0.0, 0.0, 0.0), bg_thresh=16, kind="seamless_corner_tr"),
+    SpriteSpec("SeamlessRivetCornerBL", "sheet_09_v3_icons.jpg", (0.75, 0.5, 1.0, 1.0), 36, 36, (0.0, 0.0, 0.0, 0.0), bg_thresh=16, kind="seamless_corner_bl"),
+    SpriteSpec("SeamlessRivetCornerBR", "sheet_09_v3_icons.jpg", (0.75, 0.5, 1.0, 1.0), 36, 36, (0.0, 0.0, 0.0, 0.0), bg_thresh=16, kind="seamless_corner_br"),
 ]
 
 
@@ -138,6 +138,15 @@ RETRO_UI_ICONS: List[GridIconSpec] = [
     GridIconSpec("HelpQuestionActive", "sheet_09_v3_icons.jpg", 4, 2, 0, 1, mode="flood", bg_thresh=16, circular=True),
     GridIconSpec("LedRedOn", "sheet_09_v3_icons.jpg", 4, 2, 1, 1, mode="flood", bg_thresh=16, circular=True),
     GridIconSpec("LedOff", "sheet_09_v3_icons.jpg", 4, 2, 2, 1, mode="flood", bg_thresh=16, circular=True),
+    # v5 bespoke Worldmap markers & secondary nav/toolbar icons:
+    GridIconSpec("WorldTownRingVisited", "sheet_10_v5_secondary.jpg", 4, 2, 0, 0, mode="flood_holes", bg_thresh=18),
+    GridIconSpec("WorldTownRingUnknown", "sheet_10_v5_secondary.jpg", 4, 2, 1, 0, mode="flood_holes", bg_thresh=18),
+    GridIconSpec("WorldPartyBeacon", "sheet_10_v5_secondary.jpg", 4, 2, 2, 0, mode="flood_holes", bg_thresh=18),
+    GridIconSpec("WorldQuestPin", "sheet_10_v5_secondary.jpg", 4, 2, 3, 0, mode="flood", bg_thresh=18, circular=True),
+    GridIconSpec("NavTalk", "sheet_10_v5_secondary.jpg", 4, 2, 0, 1, mode="flood", bg_thresh=18),
+    GridIconSpec("NavBarter", "sheet_10_v5_secondary.jpg", 4, 2, 1, 1, mode="flood_holes", bg_thresh=18),
+    GridIconSpec("NavHistory", "sheet_10_v5_secondary.jpg", 4, 2, 2, 1, mode="flood", bg_thresh=18),
+    GridIconSpec("WorldMenuIcon", "sheet_10_v5_secondary.jpg", 4, 2, 3, 1, mode="flood", bg_thresh=18),
 ]
 
 
@@ -447,6 +456,125 @@ def make_seamless_rivet_beam_h(sub: Image.Image, target_w: int = 180, target_h: 
     return out
 
 
+def make_seamless_rivet_corner(beam_h: Image.Image, beam_v: Image.Image, corner: str) -> Image.Image:
+    """
+    Synthesizes an exact 36x36 mitered olive-iron corner directly from
+    SeamlessRivetBeamH (180x36) and SeamlessRivetBeamV (36x180) so that the
+    outer/inner bevels and color tone match the beams PIXEL-FOR-PIXEL with zero
+    step or splice seam, topped with a color-matched machined slotted bolt head.
+    """
+    bw, s = beam_h.size  # 180 x 36
+    _, bh = beam_v.size  # 36 x 180
+    hp = beam_h.load()
+    vp = beam_v.load()
+    out = Image.new("RGBA", (s, s), (0, 0, 0, 255))
+    op = out.load()
+
+    # Sample beam segments adjacent to the periodic endpoints so edges join seamlessly.
+    for y in range(s):
+        for x in range(s):
+            if corner == "tl":
+                hx = bw - s + x
+                vy = bh - s + y
+                d = x - y  # >= 0 => top beam_h, < 0 => left beam_v
+            elif corner == "tr":
+                hx = x
+                vy = bh - s + y
+                d = (s - 1 - x) - y  # >= 0 => top beam_h, < 0 => right beam_v
+            elif corner == "bl":
+                hx = bw - s + x
+                vy = y
+                d = x - (s - 1 - y)  # >= 0 => bottom beam_h, < 0 => left beam_v
+            else:  # "br"
+                hx = x
+                vy = y
+                d = (s - 1 - x) - (s - 1 - y)  # >= 0 => bottom beam_h, < 0 => right beam_v
+
+            hr, hg, hb, _ = hp[hx % bw, y]
+            vr, vg, vb, _ = vp[x, vy % bh]
+            # Soft 2px feather across the 45-degree miter line
+            t = max(0.0, min(1.0, (d + 1.5) / 3.0))
+            op[x, y] = (
+                int(round(vr * (1.0 - t) + hr * t)),
+                int(round(vg * (1.0 - t) + hg * t)),
+                int(round(vb * (1.0 - t) + hb * t)),
+                255,
+            )
+
+    # Stamp a machined slotted olive-steel corner screw head centered cleanly in the miter square.
+    # Drawn at 4x supersampling for silky metallic anti-aliasing matching the beam's exact tone.
+    ss = 4
+    S = s * ss
+    cx = cy = (S - 1) * 0.5
+    # Measure mean beam color to keep screw head 100% palette-locked.
+    mr = sum(hp[i, s // 2][0] for i in range(0, bw, 4)) / (bw / 4)
+    mg = sum(hp[i, s // 2][1] for i in range(0, bw, 4)) / (bw / 4)
+    mb = sum(hp[i, s // 2][2] for i in range(0, bw, 4)) / (bw / 4)
+
+    bolt = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    bp = bolt.load()
+    r_outer = 9.2 * ss
+    r_head = 7.4 * ss
+    slot_angle = math.radians(-38.0 if corner in ("tl", "br") else 38.0)
+    ca, sa = math.cos(slot_angle), math.sin(slot_angle)
+    for yy in range(S):
+        dy = yy - cy
+        for xx in range(S):
+            dx = xx - cx
+            dist = math.hypot(dx, dy)
+            if dist > r_outer + 2.0 * ss:
+                continue
+            # Countersunk recessed socket shadow
+            if dist > r_head:
+                ring_t = (dist - r_head) / (r_outer - r_head)
+                if ring_t <= 1.0:
+                    # Dark recessed collar with subtle bottom-right bevel highlight
+                    lit = max(0.0, (dx * 0.7 + dy * 0.7) / max(dist, 1.0))
+                    a = int(round(220 * (1.0 - 0.35 * ring_t)))
+                    cr = int(round(mr * (0.22 + 0.30 * lit)))
+                    cg = int(round(mg * (0.22 + 0.30 * lit)))
+                    cb = int(round(mb * (0.20 + 0.28 * lit)))
+                    bp[xx, yy] = (cr, cg, cb, a)
+                else:
+                    # Soft outer shadow feather
+                    fade = max(0.0, 1.0 - (dist - r_outer) / (2.0 * ss))
+                    bp[xx, yy] = (10, 9, 7, int(round(135 * fade)))
+                continue
+
+            # Domed metallic screw head lit from top-left (-0.707, -0.707)
+            nx = dx / r_head
+            ny = dy / r_head
+            nz = math.sqrt(max(0.0, 1.0 - nx * nx - ny * ny))
+            ndotl = max(0.0, -0.62 * nx - 0.62 * ny + 0.48 * nz)
+            spec = (max(0.0, -0.55 * nx - 0.55 * ny + 0.63 * nz) ** 8) * 0.55
+            shade = 0.46 + 0.92 * ndotl + spec
+
+            # Recessed diagonal screw slot
+            along = dx * ca + dy * sa
+            perp = -dx * sa + dy * ca
+            if abs(along) <= r_head * 0.86 and abs(perp) <= 1.45 * ss:
+                if perp < -0.55 * ss:
+                    shade *= 0.20  # deep shadow upper edge of slot
+                elif perp > 0.75 * ss:
+                    shade *= 1.15  # subtle catchlight on lower lip of slot
+                else:
+                    shade *= 0.28
+
+            # Outer screw rim darkening
+            if dist > r_head - 1.1 * ss:
+                shade *= 0.72
+
+            bp[xx, yy] = (
+                int(round(max(0.0, min(255.0, mr * shade)))),
+                int(round(max(0.0, min(255.0, mg * shade)))),
+                int(round(max(0.0, min(255.0, mb * shade * 0.96)))),
+                255,
+            )
+
+    bolt_small = bolt.resize((s, s), Image.Resampling.LANCZOS)
+    return Image.alpha_composite(out, bolt_small)
+
+
 def process_sprite(spec: SpriteSpec, sheets: dict[str, Image.Image]) -> Image.Image:
     sheet = sheets[spec.sheet]
     sw, sh = sheet.size
@@ -463,13 +591,17 @@ def process_sprite(spec: SpriteSpec, sheets: dict[str, Image.Image]) -> Image.Im
     if spec.kind == "seamless_beam_v":
         beam_h = make_seamless_rivet_beam_h(sub, target_w=spec.target_h, target_h=spec.target_w, bg_thresh=spec.bg_thresh)
         return beam_h.transpose(Image.Transpose.ROTATE_90)
+    if spec.kind.startswith("seamless_corner_"):
+        beam_h = make_seamless_rivet_beam_h(sub, target_w=180, target_h=36, bg_thresh=spec.bg_thresh)
+        beam_v = beam_h.transpose(Image.Transpose.ROTATE_90)
+        return make_seamless_rivet_corner(beam_h, beam_v, spec.kind.split("_")[-1])
 
     extracted = exterior_flood_alpha(sub, spec.bg_thresh, erode=True)
-    cropped = crop_tight_alpha(extracted, alpha_cutoff=28)
+    cropped = crop_tight_alpha(extracted, alpha_cutoff=spec.alpha_cutoff)
 
     if abs(spec.rotate_deg) > 1e-3:
         cropped = cropped.rotate(spec.rotate_deg, resample=Image.Resampling.BICUBIC, expand=False)
-        cropped = crop_tight_alpha(cropped, alpha_cutoff=28)
+        cropped = crop_tight_alpha(cropped, alpha_cutoff=spec.alpha_cutoff)
 
     tw = spec.target_w
     th = spec.target_h if spec.target_h > 0 else max(1, int(round(cropped.height * (tw / cropped.width))))
@@ -763,6 +895,10 @@ def make_grid_debug(atlas: Image.Image, placements) -> Image.Image:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Build Fallout 2 Handheld retro UI texture atlases.")
+    parser.add_argument("--debug-dir", type=Path, default=None, help="Optional directory for debug contact sheets.")
+    args = parser.parse_args()
+
     needed_sheets = set(spec.sheet for spec in SPRITES)
     needed_sheets.update(spec.sheet for spec in PIPBOY_ICONS)
     needed_sheets.update(spec.sheet for spec in RETRO_UI_ICONS)
@@ -778,14 +914,10 @@ def main() -> None:
     atlas_w, atlas_h, placements = pack_shelf(processed, atlas_w=1024, pad=6)
 
     atlas = Image.new("RGBA", (atlas_w, atlas_h), (0, 0, 0, 0))
-    seamless_im = None
-    beam_h_im = None
+    by_img = {}
     for spec, im, x, y, w, h in placements:
         paste_with_bleed(atlas, im, x, y, spec.kind)
-        if spec.enum_name == "SeamlessMetalTile":
-            seamless_im = im
-        elif spec.enum_name == "SeamlessRivetBeamH":
-            beam_h_im = im
+        by_img[spec.enum_name] = im
 
     pipboy_atlas, pipboy_placements = build_icon_atlas(
         sheets, PIPBOY_ICONS, atlas_cols=4, cell_size=128, pad=6, keep_outline=True
@@ -809,24 +941,31 @@ def main() -> None:
         ui_icon_placements,
     )
 
-    make_debug_preview(atlas, placements).save(DEBUG_ATLAS_PNG, format="PNG", optimize=True)
-    make_grid_debug(pipboy_atlas, pipboy_placements).save(DEBUG_PIPBOY_PNG, format="PNG", optimize=True)
-    make_grid_debug(ui_icons_atlas, ui_icon_placements).save(DEBUG_UI_ICONS_PNG, format="PNG", optimize=True)
+    if args.debug_dir is not None:
+        args.debug_dir.mkdir(parents=True, exist_ok=True)
+        make_debug_preview(atlas, placements).save(args.debug_dir / "atlas_preview_debug.png", format="PNG", optimize=True)
+        make_grid_debug(pipboy_atlas, pipboy_placements).save(args.debug_dir / "pipboy_icons_debug.png", format="PNG", optimize=True)
+        make_grid_debug(ui_icons_atlas, ui_icon_placements).save(args.debug_dir / "retro_ui_icons_debug.png", format="PNG", optimize=True)
 
-    if seamless_im is not None:
-        tw, th = seamless_im.size
-        wall = Image.new("RGBA", (tw * 4, th * 3))
-        for ry in range(3):
-            for rx in range(4):
-                wall.paste(seamless_im, (rx * tw, ry * th))
-        wall.save(DEBUG_TILE_PNG, format="PNG", optimize=True)
-
-    if beam_h_im is not None:
-        bw, bh = beam_h_im.size
-        strip = Image.new("RGBA", (bw * 4, bh * 3), (24, 24, 24, 255))
-        for rx in range(4):
-            strip.paste(beam_h_im, (rx * bw, bh))
-        strip.save(DEBUG_BEAM_PNG, format="PNG", optimize=True)
+        # Render a 4-corner miter frame joint test preview so corners vs beams can be visually inspected!
+        bh = by_img["SeamlessRivetBeamH"]
+        bv = by_img["SeamlessRivetBeamV"]
+        ctl = by_img["SeamlessRivetCornerTL"]
+        ctr = by_img["SeamlessRivetCornerTR"]
+        cbl = by_img["SeamlessRivetCornerBL"]
+        cbr = by_img["SeamlessRivetCornerBR"]
+        s = ctl.size[0]
+        bw = bh.size[0]
+        frame = Image.new("RGBA", (bw + s * 2, bw + s * 2), (24, 24, 24, 255))
+        frame.paste(ctl, (0, 0))
+        frame.paste(bh, (s, 0))
+        frame.paste(ctr, (s + bw, 0))
+        frame.paste(bv, (0, s))
+        frame.paste(bv, (s + bw, s))
+        frame.paste(cbl, (0, s + bw))
+        frame.paste(bh, (s, s + bw))
+        frame.paste(cbr, (s + bw, s + bw))
+        frame.save(args.debug_dir / "seamless_frame_corners_debug.png", format="PNG", optimize=True)
 
     print(f"retro_atlas.png: {atlas_w}x{atlas_h} ({OUT_ATLAS_PNG.stat().st_size / 1024:.1f} KB), {len(placements)} sprites")
     print(f"pipboy_icons.png: {pipboy_atlas.size[0]}x{pipboy_atlas.size[1]} ({OUT_PIPBOY_PNG.stat().st_size / 1024:.1f} KB), {len(pipboy_placements)} icons")
