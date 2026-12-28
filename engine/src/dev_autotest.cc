@@ -5032,6 +5032,42 @@ static const DevAutotestStep kDevAutotestHandheldP0MainmenuGamepadBounceSteps[] 
     { DEV_AUTOTEST_ACTION_HANDHELD_VERIFY, 10, 4, 0, 2, "mmb07_verify_stayed" },
 };
 
+static const DevAutotestStep kDevAutotestRetroUiMainMenuSteps[] = {
+    { DEV_AUTOTEST_ACTION_NONE, 0, 0, 0, 35, "01_live_mainmenu_switchboard" },
+    { DEV_AUTOTEST_ACTION_CHECK_WIDGET, 1, 0, 0, 1, "retro_mm_check_more", "mainmenu.more_drawer" },
+    { DEV_AUTOTEST_ACTION_MUI_TAP, 0, 0, 0, 20, "02_live_mainmenu_more_drawer", "mainmenu.more_drawer" },
+    { DEV_AUTOTEST_ACTION_CHECK_WIDGET, 1, 0, 0, 1, "retro_mm_check_fb", "mainmenu.feedback" },
+};
+
+static const DevAutotestStep kDevAutotestRetroUiThreeDevicesSteps[] = {
+    { DEV_AUTOTEST_ACTION_NONE, 0, 0, 0, 25, "retro_00_map" },
+    // 1) Handheld Mode (Default Wheel style)
+    { DEV_AUTOTEST_ACTION_HANDHELD_VERIFY, 28, 0, 0, 12, "03_live_handheld_hud" },
+    { DEV_AUTOTEST_ACTION_HANDHELD_VERIFY, 28, 1, 0, 14, "04_live_handheld_radial" },
+    { DEV_AUTOTEST_ACTION_BACK, 0, 0, 0, 12, "retro_close_radial" },
+    // 2) Phone Mode (Default Wheel style: bottom-left Vault Boy medallion + rich Weapon Pod)
+    { DEV_AUTOTEST_ACTION_HANDHELD_VERIFY, 28, 2, 0, 14, "05_live_phone_hud_clean" },
+    // 2b) Phone Mode (Optional Slide-Out Drawer style: hud_menu_style=1)
+    { DEV_AUTOTEST_ACTION_HANDHELD_VERIFY, 28, 5, 0, 10, "retro_phone_drawer_mode" },
+    { DEV_AUTOTEST_ACTION_WAIT_WIDGET, 120, 0, 0, 2, "retro_wait_handle", "hud.drawer_handle" },
+    { DEV_AUTOTEST_ACTION_MUI_TAP, 0, 0, 0, 20, "06_live_phone_drawer_open", "hud.drawer_handle" },
+    { DEV_AUTOTEST_ACTION_BACK, 0, 0, 0, 14, "retro_close_phone_drawer" },
+    // 3) Tablet Mode (Reimagined 1998 Bottom Classic Steel Deck with Wheel + stacked HP/AC)
+    { DEV_AUTOTEST_ACTION_HANDHELD_VERIFY, 28, 3, 0, 14, "07_live_tablet_console_hud" },
+    // 4) Inventory Heavy-Rust Chassis (v2 pre-rendered icons + brass slot watermarks)
+    { DEV_AUTOTEST_ACTION_COMMAND, static_cast<int>(GameCommandType::Inventory), 0, 0, 25, "08_live_inventory_retro" },
+    { DEV_AUTOTEST_ACTION_BACK, 0, 0, 0, 15, "retro_close_inv" },
+    // 5) Control Center v2 (5-tab riveted sidebar + clean CRT rows + Tooltip)
+    { DEV_AUTOTEST_ACTION_COMMAND, static_cast<int>(GameCommandType::Menu), 0, 0, 15, "retro_open_menu" },
+    { DEV_AUTOTEST_ACTION_WAIT_WIDGET, 120, 0, 0, 2, "retro_wait_settings", "menu.settings" },
+    { DEV_AUTOTEST_ACTION_MUI_TAP, 0, 0, 0, 12, "retro_tap_settings", "menu.settings" },
+    { DEV_AUTOTEST_ACTION_WAIT_WIDGET, 200, 0, 0, 2, "retro_wait_disp_tab", "prefs.handheld_tab.2" },
+    { DEV_AUTOTEST_ACTION_MUI_TAP, 0, 0, 0, 14, "09_live_control_center_retro", "prefs.handheld_tab.2" },
+    { DEV_AUTOTEST_ACTION_WAIT_WIDGET, 120, 0, 0, 2, "retro_wait_tip_btn", "prefs.tip.1915" },
+    { DEV_AUTOTEST_ACTION_MUI_TAP, 0, 0, 0, 14, "10_live_control_center_tooltip", "prefs.tip.1915" },
+    { DEV_AUTOTEST_ACTION_HANDHELD_VERIFY, 28, 4, 0, 4, "retro_done" },
+};
+
 static const DevAutotestStep kDevAutotestHandheldV13016x9Steps[] = {
     { DEV_AUTOTEST_ACTION_NONE, 0, 0, 0, 25, "v130_00_map" },
     { DEV_AUTOTEST_ACTION_HANDHELD_VERIFY, 11, 0, 0, 5, "v130_01_setup_theme" },
@@ -5717,6 +5753,8 @@ static const DevAutotestScenario kDevAutotestScenarios[] = {
     devAutotestScenario("handheld_combat_undo_b", kDevAutotestHandheldCombatUndoBSteps),
     devAutotestScenario("handheld_p0_raw_barter_books", kDevAutotestHandheldP0RawBarterBooksSteps),
     devAutotestScenario("handheld_p0_bomb_sneak_touch_gpu", kDevAutotestHandheldP0BombSneakTouchGpuSteps),
+    devAutotestScenario("retro_ui_mainmenu", kDevAutotestRetroUiMainMenuSteps),
+    devAutotestScenario("retro_ui_three_devices", kDevAutotestRetroUiThreeDevicesSteps),
     devAutotestScenario("handheld_v130_16x9", kDevAutotestHandheldV13016x9Steps),
     devAutotestScenario("handheld_v130_4x3_inv", kDevAutotestHandheldV1304x3InvSteps),
     devAutotestScenario("handheld_v130_3x2_barter", kDevAutotestHandheldV1303x2BarterSteps),
@@ -12770,6 +12808,32 @@ void devAutotestTick()
                     settings.handheld.cheats_enabled = false;
                     settingsSave();
                     devAutotestLog("  handheld_protagonist_editor PASS (%dx%d)\n", screenGetWidth(), screenGetHeight());
+                }
+            } else if (mode == 28) {
+                if (phase == 0) {
+                    settings.handheld.handheld_theme = 1; // RetroAuthentic
+                    settings.handheld.ui_form_factor = 1; // Handheld
+                    settings.handheld.hud_menu_style = 0; // Mechanical Wheel
+                    settings.handheld.hud_minimap = false;
+                } else if (phase == 1) {
+                    touchHudOpenSystemRadial();
+                    muiRadialSetStick(0.0f, -1.0f); // Highlight top sector so capture shows both idle & active tactile buttons
+                } else if (phase == 2) {
+                    settings.handheld.ui_form_factor = 2; // Phone
+                    settings.handheld.hud_menu_style = 0; // Mechanical Wheel (default)
+                    settings.handheld.hud_minimap = true;
+                } else if (phase == 5) {
+                    settings.handheld.ui_form_factor = 2; // Phone
+                    settings.handheld.hud_menu_style = 1; // Slide-Out Drawer
+                    settings.handheld.hud_minimap = false;
+                } else if (phase == 3) {
+                    settings.handheld.ui_form_factor = 3; // Tablet
+                    settings.handheld.hud_menu_style = 0; // Mechanical Wheel on 1998 Deck
+                    settings.handheld.hud_minimap = true;
+                } else if (phase == 4) {
+                    settings.handheld.ui_form_factor = 0; // Restore Auto
+                    settings.handheld.hud_menu_style = 0; // Restore Mechanical Wheel
+                    devAutotestLog("  retro_ui_three_devices PASS (%dx%d)\n", screenGetWidth(), screenGetHeight());
                 }
             }
             break;

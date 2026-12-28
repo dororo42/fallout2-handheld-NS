@@ -433,7 +433,9 @@ struct HandheldSettings {
     bool auto_reload_prompt = true;
     bool visited_dialog_dim = true;
     bool autosave_ring = true;
-    int handheld_theme = 1; // 0 = Classic Modern, 1 = 1998 Industrial, 2 = Pip-Boy Retro Green
+    int handheld_theme = 1; // 0 = Classic Modern, 1 = 1998 Retro Authentic (heavy-rust Pip-Boy atlas)
+    int ui_form_factor = 0; // 0 = Auto (Handheld/Phone/Tablet), 1 = Handheld, 2 = Phone, 3 = Tablet
+    int hud_menu_style = 0; // 0 = Mechanical Wheel (default on all 3 devices), 1 = Slide-Out Drawer, 2 = Classic Dock
     int default_map_zoom_percent = 185;
     bool touch_walk_confirm = false;
     bool end_turn_confirm = true;

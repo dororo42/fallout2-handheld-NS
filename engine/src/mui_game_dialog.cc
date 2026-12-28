@@ -1,6 +1,7 @@
 #include "mui.h"
 #include "mui_focus.h"
 #include "mui_icons.h"
+#include "mui_retro_atlas.h"
 #include "mui_screens.h"
 #include "mui_skin.h"
 
@@ -1768,8 +1769,28 @@ bool muiTabButton(MuiContext& ui, const std::string& id, const MuiRect& rect, Mu
     bool focused = ui.isFocused(id);
     if (muiSkinIsRetroTheme()) {
         muiSkinDrawIndustrialButton(rect, ui.pixelsPerDp, U"", 0.0f, active ? MuiButtonStyle::Primary : MuiButtonStyle::Normal, pressed, focused);
-        MuiColor iconColor = active && !pressed ? pal.selectedFg : (pressed ? pal.phosphorBright : pal.phosphorPrimary);
-        muiDrawIcon(icon, rect.centerX(), rect.centerY(), rect.w * 0.46f, iconColor);
+        bool drewRetro = false;
+        RetroUiIconId retroIcon = RetroUiIconId::NavBack;
+        bool hasRetroIcon = false;
+        switch (icon) {
+        case MuiIcon::Back: retroIcon = RetroUiIconId::NavBack; hasRetroIcon = true; break;
+        case MuiIcon::Inventory: retroIcon = RetroUiIconId::NavBag; hasRetroIcon = true; break;
+        case MuiIcon::Character: retroIcon = RetroUiIconId::NavChar; hasRetroIcon = true; break;
+        case MuiIcon::Pipboy: retroIcon = RetroUiIconId::NavPipboy; hasRetroIcon = true; break;
+        case MuiIcon::Map: retroIcon = RetroUiIconId::NavMap; hasRetroIcon = true; break;
+        default: break;
+        }
+        if (hasRetroIcon) {
+            float sz = std::min(rect.w, rect.h) * 0.72f;
+            float sink = pressed ? ui.dp(1.0f) : 0.0f;
+            MuiRect iconBox = { rect.centerX() - sz * 0.5f, rect.centerY() - sz * 0.5f + sink, sz, sz };
+            MuiColor tint = active ? MuiColor { 255, 255, 240, 255 } : MuiColor { 255, 255, 255, 255 };
+            drewRetro = muiRetroDrawUiIcon(retroIcon, iconBox, tint);
+        }
+        if (!drewRetro) {
+            MuiColor iconColor = active && !pressed ? pal.selectedFg : (pressed ? pal.phosphorBright : pal.phosphorPrimary);
+            muiDrawIcon(icon, rect.centerX(), rect.centerY(), rect.w * 0.46f, iconColor);
+        }
         if (focused) {
             ui.drawFocusBrackets(rect);
         }

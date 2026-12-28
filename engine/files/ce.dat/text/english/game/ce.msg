@@ -769,7 +769,7 @@
 {1674}{}{Party (%d)}
 {1675}{}{UI Visual Theme}
 {1676}{}{Classic}
-{1677}{}{1998 Industrial}
+{1677}{}{1998 Retro}
 {1678}{}{Pip-Boy CRT}
 {1679}{}{Applies live across HUD, radial wheel, and all menus}
 {1680}{}{UI Scale Preset}
@@ -980,3 +980,38 @@
 {1892}{}{Direct Relay}
 {1893}{}{No email app needed}
 {1894}{}{Hex opcodes preserved}
+{1895}{}{Device Form Factor}
+{1896}{}{Auto}
+{1897}{}{Handheld}
+{1898}{}{Phone}
+{1899}{}{Tablet}
+{1900}{}{Adapts progressive-disclosure HUD across handheld, phone, and tablet}
+{1901}{}{More}
+{1902}{}{Log}
+{1903}{}{Aux}
+{1904}{}{Loadouts & Item Flags}
+{1905}{}{Advanced Options}
+{1906}{}{Utility Drawer}
+{1907}{}{Combat Extras}
+{1908}{}{Vitals & Status}
+{1909}{}{System & Terminal Settings}
+{1910}{}{Appearance}
+{1911}{}{Controls}
+{1912}{}{Gameplay}
+{1913}{}{Audio & Display}
+{1914}{}{Tools & Mods}
+{1915}{}{Quick Menu Style}
+{1916}{}{Radial Wheel}
+{1917}{}{Slide Drawer}
+{1918}{}{Classic Dock}
+{1919}{}{Wheel}
+{1920}{}{Swap}
+{1921}{}{Mode}
+{1922}{}{Advanced & Compatibility}
+{1923}{}{Switch freely between Mechanical Wheel, Slide Drawer, or 1998 Classic Dock on all devices.}
+{1924}{}{Switch between 1998 Heavy-Rust Retro and Modern Clean Green themes.}
+{1925}{}{Keymap}
+{1926}{}{Mods & Files}
+{1927}{}{Fallout 2 Handheld (haha2345) - Free & Open Source}
+{1928}{}{100% Free & Open-Source. Strictly Not For Sale!}
+{1929}{}{Free Official Repo: github.com/haha2345/fallout2-handheld}

@@ -10,6 +10,8 @@
 #include "item.h"
 #include "mui_icons.h"
 #include "mui_notify.h"
+#include "mui_retro_atlas.h"
+#include "mui_skin.h"
 #include "object.h"
 #include "proto_types.h"
 #include "stat.h"
@@ -83,13 +85,38 @@ void muiItemFilterRow(MuiContext& ui, const std::string& id, const MuiRect& rect
         }
 
         bool active = state->filter == filter;
-        MuiColor fill = pressed ? theme.buttonPressed : (active ? theme.buttonPrimary : theme.button);
         MuiColor color = active && !pressed ? theme.buttonPrimaryText : theme.accent;
-        muiFillRoundRect(button, ui.dp(5.0f), fill);
-        muiStrokeRoundRect(button, ui.dp(5.0f), ui.dp(1.0f), active ? theme.accent : theme.buttonBorder);
+        bool retro = muiSkinIsRetroTheme();
+        if (retro) {
+            muiSkinDrawCastShadow(button, ui.pixelsPerDp, pressed ? 0.25f : 0.65f, 3.0f);
+            muiSkinDrawSlot(button, ui.pixelsPerDp, active, pressed);
+            color = active ? kSkinFocusGold : (pressed ? kSkinAmber : kSkinBronze);
+        } else {
+            MuiColor fill = pressed ? theme.buttonPressed : (active ? theme.buttonPrimary : theme.button);
+            muiFillRoundRect(button, ui.dp(5.0f), fill);
+            muiStrokeRoundRect(button, ui.dp(5.0f), ui.dp(1.0f), active ? theme.accent : theme.buttonBorder);
+        }
 
-        float size = std::min(button.w, button.h) * 0.6f;
-        muiDrawIcon(kFilterIcons[index], button.centerX(), button.centerY(), size, color);
+        static const RetroUiIconId kRetroFilterIcons[static_cast<int>(MuiItemFilter::Count)] = {
+            RetroUiIconId::FilterAll,
+            RetroUiIconId::FilterWeapon,
+            RetroUiIconId::FilterAmmo,
+            RetroUiIconId::FilterArmor,
+            RetroUiIconId::FilterMedical,
+            RetroUiIconId::FilterAmmo,
+            RetroUiIconId::FilterMisc,
+        };
+
+        float size = std::min(button.w, button.h) * (retro ? 0.68f : 0.6f);
+        bool drewRetro = false;
+        if (retro) {
+            MuiRect iconBox = { button.centerX() - size * 0.5f, button.centerY() - size * 0.5f, size, size };
+            MuiColor tint = active ? MuiColor { 255, 248, 222, 255 } : MuiColor { 210, 204, 188, 235 };
+            drewRetro = muiRetroDrawUiIcon(kRetroFilterIcons[index], iconBox, tint);
+        }
+        if (!drewRetro) {
+            muiDrawIcon(kFilterIcons[index], button.centerX(), button.centerY(), size, color);
+        }
 
         // Firearms only: a dot in the corner.
         if (active && filter == MuiItemFilter::Weapons && state->gunsOnly) {
@@ -224,8 +251,12 @@ float muiDrawTextParts(const std::vector<InventoryTextPart>& parts, float x, flo
 void muiDrawItemImage(MuiContext& ui, const MuiRect& rect, Object* item, bool pressed)
 {
     const MuiTheme& theme = muiTheme();
-    muiFillRoundRect(rect, ui.dp(5.0f), pressed ? theme.buttonPressed : theme.button);
-    muiStrokeRoundRect(rect, ui.dp(5.0f), ui.dp(1.0f), pressed ? theme.accent : theme.buttonBorder);
+    if (muiSkinIsRetroTheme()) {
+        muiSkinDrawSlot(rect, ui.pixelsPerDp, pressed, pressed);
+    } else {
+        muiFillRoundRect(rect, ui.dp(5.0f), pressed ? theme.buttonPressed : theme.button);
+        muiStrokeRoundRect(rect, ui.dp(5.0f), ui.dp(1.0f), pressed ? theme.accent : theme.buttonBorder);
+    }
 
     int width;
     int height;

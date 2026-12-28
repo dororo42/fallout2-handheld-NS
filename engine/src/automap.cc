@@ -578,6 +578,10 @@ void automapGetView(MapElevation elevation, AutomapView* view)
     view->exits.clear();
     view->critters.clear();
 
+    // Ensure tiles currently within the player's line of sight are marked OBJECT_SEEN
+    // immediately (without waiting for the player to open the full automap window first).
+    _obj_process_seen();
+
     for (Object* object = objectFindFirstAtElevation(elevation); object != nullptr; object = objectFindNextAtElevation()) {
         if (object->tile == -1) {
             continue;

@@ -63,6 +63,10 @@ void explorationUxDrawOverlay(MuiContext& ui);
 // HudScreen::build(MuiContext& ui) where pointer input is active.
 void explorationUxDrawHudInteractive(MuiContext& ui);
 
+// Returns true and writes the live screen-space rectangle of the HUD radar minimap
+// when enabled and valid, so sibling HUD controls (e.g. Settings gear) never overlap it.
+bool explorationUxGetHudMinimapRect(MuiContext& ui, MuiRect* outBox);
+
 // Currently adsorbed exploration target for Gamepad [A] interaction.
 Object* explorationUxGetAdsorbedTarget();
 

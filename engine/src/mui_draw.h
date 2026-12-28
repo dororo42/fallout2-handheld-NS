@@ -151,6 +151,9 @@ SDL_Texture* muiIndexedTexture(const std::string& key, const unsigned char* data
 // RGBA image (bytes R, G, B, A) cached under [key], re-uploaded when
 // [version] changes; crisp pixels.
 SDL_Texture* muiRgbaTexture(const std::string& key, const unsigned char* data, int width, int height, unsigned int version);
+// Smooth-filtered RGBA texture (SDL_ScaleModeLinear), suited for high-DPI
+// pre-rendered 9-slice UI atlases and metallic chrome.
+SDL_Texture* muiRgbaTextureSmooth(const std::string& key, const unsigned char* data, int width, int height, unsigned int version);
 // Fits texture of [width] x [height] into [rect] keeping aspect ratio.
 MuiRect muiFitRect(const MuiRect& rect, float width, float height);
 

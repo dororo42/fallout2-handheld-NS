@@ -17,7 +17,10 @@
 #include "loadsave.h"
 #include "mainmenu.h"
 #include "message.h"
+#include "mui_disclosure.h"
 #include "mui_draw.h"
+#include "mui_retro_atlas.h"
+#include "mui_skin.h"
 #include "mui_update.h"
 #include "platform_compat.h"
 #include "settings.h"
@@ -59,8 +62,16 @@ namespace {
 
         bool coversScreen() override { return true; }
         void build(MuiContext& ui) override;
-        // Exit, as the game's menu does on Esc.
-        void back() override { choice = MainMenuOption::Exit; }
+        // Exit, as the game's menu does on Esc (closing the More drawer first if open).
+        void back() override
+        {
+            if (moreDrawerOpen) {
+                moreDrawerOpen = false;
+                moreDrawerToggleMs = SDL_GetTicks();
+                return;
+            }
+            choice = MainMenuOption::Exit;
+        }
 
         MainMenuOption choice = MainMenuOption::Invalid;
         // Going away in windows (`muiMainMenuLeave`): the buttons fade out
@@ -75,8 +86,12 @@ namespace {
         // Load game only when there's a save to load (as Continue).
         bool hasSaves = false;
         std::u32string continuePlace;
+        // Progressive Disclosure secondary drawer for Intro/Credits/Feedback/Switch/Exit.
+        bool moreDrawerOpen = false;
+        unsigned int moreDrawerToggleMs = 0;
 
         void buildButtons(MuiContext& ui, const MuiRect& column);
+        void buildRetroSwitchboard(MuiContext& ui, const MuiRect& safe);
         void buildLinks(MuiContext& ui, const MuiRect& safe);
         void buildGame(MuiContext& ui, const MuiRect& safe);
     };
@@ -120,9 +135,11 @@ namespace {
     {
         MuiRect safe = ui.safeRect();
         float margin = ui.dp(24.0f);
-        float width = std::min(ui.dp(300.0f), safe.w * 0.42f);
+        float width = muiSkinIsRetroTheme()
+            ? std::clamp(safe.w * 0.40f, ui.dp(236.0f), ui.dp(344.0f))
+            : std::min(ui.dp(300.0f), safe.w * 0.42f);
         MuiRect column = { safe.x + margin, safe.y + margin, width, safe.h - margin * 2.0f };
-        muiDrawTitleArt(ui, column.right() + margin);
+        muiDrawTitleArt(ui, column.right() + (muiSkinIsRetroTheme() ? ui.dp(8.0f) : margin));
 
         // The buttons fade in and out over the picture (which stays: the
         // screens opened over it in windows draw it too).
@@ -132,10 +149,332 @@ namespace {
         }
         float layer = muiLayerAlpha();
         muiSetLayerAlpha(alpha);
-        buildButtons(ui, column);
-        buildLinks(ui, safe);
-        buildGame(ui, safe);
+        if (muiSkinIsRetroTheme()) {
+            buildRetroSwitchboard(ui, safe);
+        } else {
+            buildButtons(ui, column);
+            buildLinks(ui, safe);
+            buildGame(ui, safe);
+        }
         muiSetLayerAlpha(layer);
+    }
+
+    void MainMenuScreen::buildRetroSwitchboard(MuiContext& ui, const MuiRect& safe)
+    {
+        float padOuter = ui.dp(10.0f);
+        float boardW = std::clamp(safe.w * 0.41f, ui.dp(244.0f), ui.dp(362.0f));
+        float boardH = std::min(safe.h - padOuter * 2.0f, ui.dp(474.0f));
+        MuiRect board = {
+            safe.x + padOuter,
+            safe.centerY() - boardH * 0.5f,
+            boardW,
+            boardH,
+        };
+
+        // Deep grounded drop shadow + tiled heavy-rust Pip-Boy / Vault-Tec riveted steel switchboard.
+        muiSkinDrawCastShadow(board, ui.pixelsPerDp, 1.85f, 6.0f);
+        muiSkinDrawMetalPanel(board, ui.pixelsPerDp, true, false);
+
+        MuiRect inner = board.inset(ui.dp(18.0f), ui.dp(16.0f));
+        float gap = ui.dp(9.0f);
+        float y = inner.y;
+
+        // Top riveted brass nameplate (game title / HF pack).
+        float headerH = std::clamp(inner.h * 0.10f, ui.dp(28.0f), ui.dp(36.0f));
+        MuiRect header = { inner.x, y, inner.w, headerH };
+        muiSkinDrawTooltipFrame(header, ui.pixelsPerDp);
+        std::string titleRaw = gameCardName().empty() ? "FALLOUT II · HANDHELD" : gameCardName();
+        std::u32string titleStr = muiDecodeUtf8(titleRaw.c_str());
+        float titleSz = muiFitTextSize(titleStr, std::max(header.w - ui.dp(18.0f), ui.dp(40.0f)), ui.dp(kUiFontSubBtnDp), ui.dp(10.0f));
+        muiPushClip(header.inset(ui.dp(6.0f), 0.0f));
+        muiDrawTextAligned(titleStr, { header.x + ui.dp(0.7f), header.y + ui.dp(0.9f), header.w, header.h }, titleSz, muiRgb(0x0B0804, 230), MuiAlign::Center, MuiAlign::Center);
+        muiDrawTextAligned(titleStr, header, titleSz, kSkinBronze, MuiAlign::Center, MuiAlign::Center);
+        muiPopClip();
+        y += headerH + gap;
+
+        // Reserve space for bottom hinge bar + ornament strip + version stamp.
+        bool update = appUpdateHasRelease();
+        float verH = ui.dp(13.0f);
+        float bottomBarH = std::clamp(inner.h * 0.115f, ui.dp(38.0f), ui.dp(44.0f));
+        float ornamentH = std::clamp(inner.h * 0.105f, ui.dp(24.0f), ui.dp(40.0f));
+        float footerReserve = bottomBarH + ornamentH + verH + gap * 2.0f;
+        float coreAvail = std::max(inner.bottom() - y - footerReserve, ui.dp(116.0f));
+
+        // Unified typography sizes across main actions & secondary actions.
+        const float primaryFontPx = ui.dp(kUiFontPrimaryBtnDp);
+        const float subFontPx = ui.dp(kUiFontSubBtnDp);
+
+        // L0 Core Actions (ONLY Continue / New Game / Load Game + optional Update alert).
+        float continueH = (continueSlot != -1) ? std::clamp(coreAvail * 0.36f, ui.dp(60.0f), ui.dp(82.0f)) : 0.0f;
+        int stdCount = 1 + (hasSaves ? 1 : 0) + (update ? 1 : 0);
+        float remainForStd = std::max(coreAvail - (continueSlot != -1 ? continueH + gap : 0.0f) - gap * std::max(stdCount - 1, 0), ui.dp(64.0f));
+        float btnH = std::clamp(remainForStd / static_cast<float>(std::max(stdCount, 1)), ui.dp(40.0f), ui.dp(50.0f));
+
+        // Center L0 action stack vertically within coreAvail.
+        float stackH = (continueSlot != -1 ? continueH + gap : 0.0f) + btnH * static_cast<float>(stdCount) + gap * std::max(stdCount - 1, 0);
+        y += std::max((coreAvail - stackH) * 0.45f, 0.0f);
+
+        if (continueSlot != -1) {
+            MuiRect rect = { inner.x, y, inner.w, continueH };
+            bool pressed = false;
+            bool tapped = ui.touchable("mainmenu.continue", rect, &pressed);
+            bool focused = ui.isFocused("mainmenu.continue");
+
+            // Authentic 1998 Pip-Boy recessed smoked-glass CRT showcase + glossy ruby-red Bakelite start dome.
+            // Zero modern flat gradient blocks: dark CRT phosphor glass with warm amber-gold title & green location.
+            float sink = pressed ? ui.dp(1.0f) : 0.0f;
+            MuiRect box = { rect.x, rect.y + sink, rect.w, std::max(rect.h - sink * 0.4f, 1.0f) };
+            muiSkinDrawCastShadow(box, ui.pixelsPerDp, pressed ? 0.35f : 1.15f, 4.0f);
+            muiSkinDrawMetalPanel(box, ui.pixelsPerDp, false, false);
+
+            float domeSz = std::clamp(box.h * 0.56f, ui.dp(28.0f), ui.dp(40.0f));
+            MuiRect dome = { box.x + ui.dp(11.0f), box.centerY() - domeSz * 0.5f, domeSz, domeSz };
+            muiSkinDrawRedButton(dome, ui.pixelsPerDp, U"", 0.0f, pressed || focused, false, false);
+
+            MuiRect crt = { dome.right() + ui.dp(8.0f), box.y + ui.dp(6.0f), std::max(box.right() - dome.right() - ui.dp(16.0f), ui.dp(44.0f)), box.h - ui.dp(12.0f) };
+            muiSkinDrawCrtPanel(crt, ui.pixelsPerDp, true);
+
+            // Safe inner glass text area with subtle CRT warm amber glow & green phosphor subtitle.
+            MuiRect glass = crt.inset(ui.dp(10.0f), ui.dp(8.0f));
+            muiPushClip(glass);
+            std::u32string label = muiDecodeGameText(muiText(kTextContinue, "Continue"));
+            float lblSz = muiFitTextSize(label, glass.w, primaryFontPx, ui.dp(11.5f));
+            if (!continuePlace.empty()) {
+                MuiRect titleR = { glass.x, glass.y, glass.w, glass.h * 0.56f };
+                MuiRect placeR = { glass.x, titleR.bottom(), glass.w, std::max(glass.bottom() - titleR.bottom(), ui.dp(12.0f)) };
+                // Subtle warm phosphor halo + crisp amber title
+                muiDrawTextAligned(label, { titleR.x + ui.dp(0.8f), titleR.y + ui.dp(1.0f), titleR.w, titleR.h }, lblSz, muiRgb(0x030804, 235), MuiAlign::Center, MuiAlign::Center);
+                muiDrawTextAligned(label, titleR, lblSz, pressed ? kSkinFocusGold : kSkinAmber, MuiAlign::Center, MuiAlign::Center);
+                float placeSz = muiFitTextSize(continuePlace, placeR.w, ui.dp(11.5f), ui.dp(9.0f));
+                muiDrawTextAligned(continuePlace, { placeR.x + ui.dp(0.6f), placeR.y + ui.dp(0.8f), placeR.w, placeR.h }, placeSz, muiRgb(0x020603, 220), MuiAlign::Center, MuiAlign::Center);
+                muiDrawTextAligned(continuePlace, placeR, placeSz, kSkinCrtGreenBright, MuiAlign::Center, MuiAlign::Center);
+            } else {
+                muiDrawTextAligned(label, { glass.x + ui.dp(0.8f), glass.y + ui.dp(1.0f), glass.w, glass.h }, lblSz, muiRgb(0x030804, 235), MuiAlign::Center, MuiAlign::Center);
+                muiDrawTextAligned(label, glass, lblSz, pressed ? kSkinFocusGold : kSkinAmber, MuiAlign::Center, MuiAlign::Center);
+            }
+            muiPopClip();
+
+            if (focused) {
+                muiSkinDrawFocusBrackets(rect, ui.pixelsPerDp, ui.now);
+            }
+            if (tapped) {
+                muiSkinPlayButtonSound(true);
+                choice = MainMenuOption::Continue;
+            }
+            y += continueH + gap;
+        }
+
+        // Helper for symmetrical riveted primary plates with decorative ruby-red stud and dead-center text.
+        auto drawPrimaryMenuPlate = [&](const char* id, const MuiRect& rect, const std::u32string& label) -> bool {
+            bool pressed = false;
+            bool tapped = ui.touchable(id, rect, &pressed);
+            bool focused = ui.isFocused(id);
+            muiSkinDrawIndustrialButton(rect, ui.pixelsPerDp, label, primaryFontPx, MuiButtonStyle::Normal, pressed, focused);
+            // Small recessed ruby-red Bakelite stud on the left rim (never shifts centered label!).
+            float studSz = std::clamp(rect.h * 0.42f, ui.dp(15.0f), ui.dp(20.0f));
+            MuiRect stud = { rect.x + ui.dp(11.0f), rect.centerY() - studSz * 0.5f + (pressed ? ui.dp(1.0f) : 0.0f), studSz, studSz };
+            muiRetroDrawSprite((pressed || focused) ? RetroSpriteId::RedRoundDown : RetroSpriteId::RedRoundUp, stud);
+            return tapped;
+        };
+
+        // New Game
+        if (drawPrimaryMenuPlate("mainmenu.new", { inner.x, y, inner.w, btnH }, muiDecodeGameText(muiText(kTextNewGame, "New game")))) {
+            muiSkinPlayButtonSound(false);
+            choice = MainMenuOption::NewGame;
+        }
+        y += btnH + gap;
+
+        // Load Game (when saves exist)
+        if (hasSaves) {
+            if (drawPrimaryMenuPlate("mainmenu.load", { inner.x, y, inner.w, btnH }, muiDecodeGameText(muiText(kTextLoadGame, "Load game")))) {
+                muiSkinPlayButtonSound(false);
+                choice = MainMenuOption::LoadGame;
+            }
+            y += btnH + gap;
+        }
+
+        // Optional OTA Update alert (only surfaced when a release is available)
+        if (update) {
+            AppUpdateState upState = appUpdateState();
+            std::u32string label;
+            if (appUpdateReady()) {
+                label = muiDecodeGameText(muiText(406, "Update ready"));
+            } else if (upState == AppUpdateState::Downloading) {
+                long long done = 0;
+                long long total = 0;
+                appUpdateProgress(&done, &total);
+                if (total > 0) {
+                    int pct = std::clamp(static_cast<int>((done * 100LL) / total), 0, 100);
+                    char buf[96];
+                    snprintf(buf, sizeof(buf), muiText(1870, "Downloading (%d%%)"), pct);
+                    label = muiDecodeGameText(buf);
+                } else {
+                    label = muiDecodeGameText(muiText(409, "Downloading update..."));
+                }
+            } else {
+                label = muiDecodeGameText(muiText(405, "Update available"));
+            }
+            MuiRect rect = { inner.x, y, inner.w, btnH };
+            bool p = false;
+            if (ui.touchable("mainmenu.update", rect, &p)) {
+                muiSkinPlayButtonSound(false);
+                pendingUpdate = true;
+            }
+            muiSkinDrawIndustrialButton(rect, ui.pixelsPerDp, label, subFontPx, MuiButtonStyle::AccentBorder, p, ui.isFocused("mainmenu.update"));
+            y += btnH + gap;
+        }
+
+        // Pip-Boy 2000 hardware ornament strip (winged Vault-Tec dial + rusted speaker vent)
+        float bottomY = inner.bottom() - verH - bottomBarH - ui.dp(4.0f);
+        MuiRect ornRow = { inner.x, bottomY - ornamentH - ui.dp(6.0f), inner.w, ornamentH };
+        if (ornRow.y >= y - ui.dp(2.0f) && ornamentH >= ui.dp(22.0f)) {
+            muiDrawLine(ornRow.x, ornRow.y, ornRow.right(), ornRow.y, std::max(1.0f, ui.dp(1.2f)), kSkinSteelDark.withAlpha(200));
+            MuiRect dialRect = { ornRow.x + ui.dp(12.0f), ornRow.y + ui.dp(3.0f), std::min(ornRow.w * 0.42f, ornamentH * 1.45f), ornamentH - ui.dp(5.0f) };
+            muiSkinDrawVaultDial(dialRect);
+            MuiRect ventRect = { ornRow.right() - std::min(ornRow.w * 0.34f, ornamentH * 1.2f) - ui.dp(10.0f), ornRow.y + ui.dp(3.0f), std::min(ornRow.w * 0.34f, ornamentH * 1.2f), ornamentH - ui.dp(5.0f) };
+            muiSkinDrawSpeakerVent(ventRect);
+        }
+
+        // L1 Progressive Disclosure Bottom Hinge Bar: [Settings] | [More >] (identical unified font & dead-center!)
+        float halfW = (inner.w - gap) * 0.5f;
+        MuiRect settingsRect = { inner.x, bottomY, halfW, bottomBarH };
+        {
+            bool sp = false;
+            if (ui.touchable("mainmenu.settings", settingsRect, &sp)) {
+                muiSkinPlayButtonSound(false);
+                choice = MainMenuOption::Options;
+            }
+            muiSkinDrawIndustrialButton(settingsRect, ui.pixelsPerDp, muiDecodeGameText(muiText(kTextSettings, "Settings")), subFontPx, MuiButtonStyle::Normal, sp, ui.isFocused("mainmenu.settings"));
+        }
+
+        MuiRect moreRect = { settingsRect.right() + gap, bottomY, halfW, bottomBarH };
+        {
+            std::u32string moreLbl = muiDecodeGameText(muiText(1901, "More")) + (moreDrawerOpen ? U" <" : U" >");
+            bool mp = false;
+            if (ui.touchable("mainmenu.more_drawer", moreRect, &mp)) {
+                muiSkinPlayButtonSound(false);
+                moreDrawerOpen = !moreDrawerOpen;
+                moreDrawerToggleMs = ui.now;
+            }
+            muiSkinDrawIndustrialButton(moreRect, ui.pixelsPerDp, moreLbl, subFontPx, moreDrawerOpen ? MuiButtonStyle::Primary : MuiButtonStyle::Normal, mp, ui.isFocused("mainmenu.more_drawer"));
+        }
+
+        // Prominent riveted brass anti-resale / free open-source attribution plaque in the top-right sky
+        // (clear of the Enclave Power Armor helmet eyes, immediately visible on launch).
+        {
+            float plaqueW = std::clamp(safe.right() - board.right() - ui.dp(24.0f), ui.dp(244.0f), ui.dp(376.0f));
+            float plaqueH = ui.dp(66.0f);
+            MuiRect plaque = { safe.right() - padOuter - plaqueW, board.y, plaqueW, plaqueH };
+            bool pPressed = false;
+            if (ui.touchable("mainmenu.attribution", plaque, &pPressed)) {
+                muiSkinPlayButtonSound(false);
+                SDL_OpenURL(kPortSourceUrl);
+            }
+            muiSkinDrawTooltipFrame(plaque, ui.pixelsPerDp);
+
+            MuiRect pIn = plaque.inset(ui.dp(12.0f), ui.dp(7.0f));
+            float rowH = pIn.h / 3.0f;
+            std::u32string line1 = muiDecodeGameText(muiText(1927, "Fallout 2 Handheld (haha2345) - Free & Open Source"));
+            std::u32string line2 = muiDecodeGameText(muiText(1928, "100% Free & Open-Source. Strictly Not For Sale!"));
+            std::u32string line3 = muiDecodeGameText(muiText(1929, "Free Official Repo: github.com/haha2345/fallout2-handheld"))
+                + muiDecodeUtf8((std::string(" · v") + appVersion()).c_str());
+
+            muiPushClip(pIn);
+            float sz1 = muiFitTextSize(line1, pIn.w, ui.dp(12.0f), ui.dp(9.0f));
+            float sz2 = muiFitTextSize(line2, pIn.w, ui.dp(11.5f), ui.dp(8.5f));
+            float sz3 = muiFitTextSize(line3, pIn.w, ui.dp(10.0f), ui.dp(8.0f));
+            muiDrawTextAligned(line1, { pIn.x, pIn.y, pIn.w, rowH }, sz1, kSkinFocusGold, MuiAlign::End, MuiAlign::Center);
+            muiDrawTextAligned(line2, { pIn.x, pIn.y + rowH, pIn.w, rowH }, sz2, muiRgb(0xFF7B63), MuiAlign::End, MuiAlign::Center);
+            muiDrawTextAligned(line3, { pIn.x, pIn.y + rowH * 2.0f, pIn.w, rowH }, sz3, kSkinCrtGreenBright, MuiAlign::End, MuiAlign::Center);
+            muiPopClip();
+        }
+
+        // Subtle etched ochre stencil version stamp at bottom-left corner of the metal frame.
+        std::string verStr = std::string("v") + appVersion() + " (" + appBuild() + ")";
+        MuiRect verRect = { inner.x, inner.bottom() - verH + ui.dp(2.0f), inner.w, verH };
+        muiDrawTextAligned(muiDecodeUtf8(verStr.c_str()), verRect, ui.dp(9.5f), kSkinBronze.withAlpha(175), MuiAlign::Start, MuiAlign::Center);
+
+        // L1 Slide-Out Mechanical Secondary Drawer (Intro / Credits / Switch Game / Feedback / Links / Exit)
+        float slide = muiDisclosureSlideProgress(moreDrawerOpen, moreDrawerToggleMs, ui.now, muiReduceMotion());
+        if (slide > 0.01f) {
+            float drawerW = std::clamp(safe.w * 0.28f, ui.dp(190.0f), ui.dp(244.0f));
+            bool hasGameSwitch = !gameCardName().empty();
+            float itemH = ui.dp(40.0f);
+            float dGap = ui.dp(7.0f);
+            int rowCount = 4 + (hasGameSwitch ? 1 : 0) + 1;
+            float drawerH = std::min(board.h - ui.dp(12.0f), ui.dp(28.0f) + rowCount * itemH + (rowCount - 1) * dGap);
+            float targetX = board.right() + ui.dp(8.0f);
+            float startX = board.right() - drawerW * 0.4f;
+            float drawerX = startX + (targetX - startX) * slide;
+            drawerX = std::min(drawerX, safe.right() - drawerW - ui.dp(8.0f));
+            MuiRect drawer = { drawerX, board.bottom() - drawerH, drawerW, drawerH };
+
+            float prevAlpha = muiLayerAlpha();
+            muiSetLayerAlpha(prevAlpha * slide);
+            muiSkinDrawCastShadow(drawer, ui.pixelsPerDp, 1.6f, 5.0f);
+            muiSkinDrawMetalPanel(drawer, ui.pixelsPerDp, true, false);
+
+            MuiRect dIn = drawer.inset(ui.dp(14.0f), ui.dp(14.0f));
+            float dy = dIn.y;
+            float avail = dIn.h;
+            float effBtnH = std::min(itemH, (avail - dGap * std::max(rowCount - 1, 0)) / static_cast<float>(rowCount));
+
+            auto drawDrawerBtn = [&](const char* id, const std::u32string& lbl, MuiButtonStyle style) -> bool {
+                MuiRect r = { dIn.x, dy, dIn.w, effBtnH };
+                dy += effBtnH + dGap;
+                bool p = false;
+                bool hit = ui.touchable(id, r, &p);
+                muiSkinDrawIndustrialButton(r, ui.pixelsPerDp, lbl, subFontPx, style, p, ui.isFocused(id));
+                if (hit) {
+                    muiSkinPlayButtonSound(style == MuiButtonStyle::Danger);
+                }
+                return hit;
+            };
+
+            if (drawDrawerBtn("mainmenu.intro", muiDecodeGameText(muiText(kTextIntro, "Intro")), MuiButtonStyle::Normal)) {
+                choice = MainMenuOption::Intro;
+            }
+            if (drawDrawerBtn("mainmenu.credits", muiDecodeGameText(muiText(kTextCredits, "Credits")), MuiButtonStyle::Normal)) {
+                choice = MainMenuOption::Credits;
+            }
+            if (hasGameSwitch) {
+                if (drawDrawerBtn("mainmenu.games", muiDecodeGameText(muiText(kTextChangeGame, "Change game")), MuiButtonStyle::Normal)) {
+                    gameCardOpenGames();
+                }
+            }
+            if (drawDrawerBtn("mainmenu.feedback", muiDecodeGameText(muiText(1871, "Feedback")), MuiButtonStyle::AccentBorder)) {
+                pendingFeedback = true;
+            }
+
+            // Compact external link icons row (Email + GitHub)
+            float halfLinkW = (dIn.w - dGap) * 0.5f;
+            {
+                MuiRect mailR = { dIn.x, dy, halfLinkW, effBtnH };
+                bool p = false;
+                if (ui.touchable("mainmenu.email", mailR, &p)) {
+                    muiSkinPlayButtonSound(false);
+                    SDL_OpenURL(kPortEmailUrl);
+                }
+                muiSkinDrawIndustrialButton(mailR, ui.pixelsPerDp, U"", 0.0f, MuiButtonStyle::Normal, p, ui.isFocused("mainmenu.email"));
+                muiDrawIcon(MuiIcon::Email, mailR.centerX(), mailR.centerY(), effBtnH * 0.46f, kSkinBronze);
+
+                MuiRect ghR = { mailR.right() + dGap, dy, halfLinkW, effBtnH };
+                bool p2 = false;
+                if (ui.touchable("mainmenu.github", ghR, &p2)) {
+                    muiSkinPlayButtonSound(false);
+                    SDL_OpenURL(kPortSourceUrl);
+                }
+                muiSkinDrawIndustrialButton(ghR, ui.pixelsPerDp, U"", 0.0f, MuiButtonStyle::Normal, p2, ui.isFocused("mainmenu.github"));
+                muiDrawIcon(MuiIcon::GitHub, ghR.centerX(), ghR.centerY(), effBtnH * 0.46f, kSkinBronze);
+            }
+            dy += effBtnH + dGap;
+
+            if (drawDrawerBtn("mainmenu.exit", muiDecodeGameText(muiText(kTextExit, "Exit")), MuiButtonStyle::Danger)) {
+                choice = MainMenuOption::Exit;
+            }
+
+            muiSetLayerAlpha(prevAlpha);
+        }
     }
 
     void MainMenuScreen::buildButtons(MuiContext& ui, const MuiRect& column)

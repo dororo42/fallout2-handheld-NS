@@ -664,7 +664,7 @@ namespace {
         bool pressed;
         bool tapped = ui.touchable(id, rect, &pressed);
         if (pressed || selected) {
-            MuiColor selCol = muiCurrentTheme() == HandheldTheme::PipBoyRetroGreen ? pal.phosphorDim.withAlpha(110) : kSelected;
+            MuiColor selCol = muiSkinIsRetroTheme() ? pal.selectedFill.withAlpha(185) : kSelected;
             muiFillRoundRect(rect, ui.dp(5.0f), pressed ? muiTheme().buttonPressed : selCol);
         }
         return tapped;

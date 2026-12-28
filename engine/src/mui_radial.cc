@@ -6,7 +6,9 @@
 
 #include <SDL.h>
 
+#include "mui_disclosure.h"
 #include "mui_draw.h"
+#include "mui_retro_atlas.h"
 #include "mui_skin.h"
 
 namespace fallout {
@@ -88,6 +90,27 @@ namespace {
             rel -= kTwoPi;
         }
         return std::clamp(static_cast<int>(rel / sectorSpan), 0, count - 1);
+    }
+
+    bool mapRadialIconToPipboy(MuiIcon icon, PipboyIconId* outId)
+    {
+        switch (icon) {
+        case MuiIcon::Inventory: *outId = PipboyIconId::Inventory; return true;
+        case MuiIcon::Character: *outId = PipboyIconId::Character; return true;
+        case MuiIcon::Review: *outId = PipboyIconId::Quests; return true;
+        case MuiIcon::Pipboy: *outId = PipboyIconId::PipBoy; return true;
+        case MuiIcon::Map: *outId = PipboyIconId::Map; return true;
+        case MuiIcon::Skills: *outId = PipboyIconId::Skills; return true;
+        case MuiIcon::QuickSave: *outId = PipboyIconId::QuickSave; return true;
+        case MuiIcon::Menu: *outId = PipboyIconId::Settings; return true;
+        case MuiIcon::Burst:
+        case MuiIcon::FilterWeapons: *outId = PipboyIconId::AutoCombat; return true;
+        case MuiIcon::Stimpak:
+        case MuiIcon::Doctor: *outId = PipboyIconId::QuickMeds; return true;
+        case MuiIcon::Highlight: *outId = PipboyIconId::Search; return true;
+        case MuiIcon::FilterArmor: *outId = PipboyIconId::Loadout; return true;
+        default: return false;
+        }
     }
 
     void drawWedgeHighlight(float cx, float cy, float innerR, float outerR, float startAngle, float endAngle, MuiColor fillColor, MuiColor arcColor, float arcThickness)
@@ -235,9 +258,9 @@ void muiRadialRender(MuiContext& ui)
     float dpScale = std::max(ui.pixelsPerDp, 0.5f);
     int count = static_cast<int>(gRadial.items.size());
 
-    float maxRadius = std::max(ui.dp(32.0f), std::min(safe.w, safe.h) * 0.43f);
-    float minOuter = std::min(ui.dp(96.0f), maxRadius);
-    float outerRadius = std::clamp(ui.dp(144.0f), minOuter, maxRadius);
+    float maxRadius = std::max(ui.dp(32.0f), std::min(safe.w, safe.h) * 0.45f);
+    float minOuter = std::min(ui.dp(102.0f), maxRadius);
+    float outerRadius = std::clamp(ui.dp(158.0f), minOuter, maxRadius);
     float maxHub = std::max(ui.dp(16.0f), std::min(ui.dp(50.0f), outerRadius * 0.45f));
     float minHub = std::min(ui.dp(36.0f), maxHub);
     float hubRadius = std::clamp(outerRadius * 0.35f, minHub, maxHub);
@@ -307,42 +330,21 @@ void muiRadialRender(MuiContext& ui)
         gRadial.wasPointerDown = down;
     }
 
-    const HandheldTheme themeKind = muiCurrentTheme();
     const MuiThemePalette& pal = muiSkinPalette();
-    const bool pipBoy = (themeKind == HandheldTheme::PipBoyRetroGreen);
-    const bool industrial = (themeKind == HandheldTheme::IndustrialWasteland);
+    const bool retro = muiSkinIsRetroTheme();
+    bool drewAtlasWheel = false;
 
-    if (pipBoy) {
-        // Pip-Boy 2000 P1 phosphor sonar / oscilloscope CRT wheel.
-        const MuiColor sonarBg = muiRgb(0x041006, 244);
-        const MuiColor sonarGrid = muiRgb(0x185926, 200);
-        muiFillCircle(cx, cy, outerRadius + ui.dp(3.0f), pal.crtShadow);
-        muiFillCircle(cx, cy, outerRadius, sonarBg);
-        muiStrokeCircle(cx, cy, outerRadius, ui.dp(2.0f), pal.phosphorPrimary);
-        muiStrokeCircle(cx, cy, outerRadius - ui.dp(4.0f), ui.dp(1.0f), sonarGrid);
-        muiStrokeCircle(cx, cy, (ringRadius + outerRadius) * 0.5f, ui.dp(0.9f), sonarGrid.withAlpha(130));
-        muiStrokeCircle(cx, cy, ringRadius, ui.dp(1.1f), sonarGrid);
-        muiStrokeCircle(cx, cy, (hubRadius + ringRadius) * 0.5f, ui.dp(0.9f), sonarGrid.withAlpha(140));
-    } else if (industrial) {
-        // Outer heavy cold-rolled steel bearing housing.
-        muiFillCircle(cx, cy, outerRadius + ui.dp(3.5f), pal.crtShadow);
-        muiFillCircle(cx, cy, outerRadius, pal.panelBg.withAlpha(242));
-        muiStrokeCircle(cx, cy, outerRadius, ui.dp(2.0f), pal.bezelOuter);
-        muiStrokeCircle(cx, cy, outerRadius - ui.dp(4.5f), ui.dp(1.2f), pal.bezelInner);
-
-        // Inner bearing raceway ring.
-        muiStrokeCircle(cx, cy, ringRadius, ui.dp(1.2f), pal.divider.withAlpha(150));
-
-        // Outer housing rivets (8 around perimeter).
-        float rivetOrbit = outerRadius - ui.dp(7.5f);
-        float rivetR = std::max(1.5f, ui.dp(2.0f));
-        for (int i = 0; i < 8; i++) {
-            float a = kTwoPi * static_cast<float>(i) / 8.0f + kPi / 8.0f;
-            float rx = cx + std::cos(a) * rivetOrbit;
-            float ry = cy + std::sin(a) * rivetOrbit;
-            muiFillCircle(rx, ry, rivetR * 1.1f, pal.crtShadow);
-            muiFillCircle(rx, ry, rivetR, muiRgb(0x5E6359));
-            muiFillCircle(rx - rivetR * 0.25f, ry - rivetR * 0.25f, rivetR * 0.35f, muiRgb(0x8E9488));
+    if (retro) {
+        MuiRect wheelRect = { cx - outerRadius, cy - outerRadius, outerRadius * 2.0f, outerRadius * 2.0f };
+        // Deep 3D cast shadow beneath the heavy-rust physical radial housing.
+        muiSkinDrawRoundCastShadow(cx, cy, outerRadius, dpScale, 1.65f);
+        drewAtlasWheel = muiRetroDrawSprite(RetroSpriteId::RadialWheel, wheelRect);
+        if (!drewAtlasWheel) {
+            muiFillCircle(cx, cy, outerRadius + ui.dp(3.5f), pal.crtShadow);
+            muiFillCircle(cx, cy, outerRadius, pal.panelBg.withAlpha(242));
+            muiStrokeCircle(cx, cy, outerRadius, ui.dp(2.0f), pal.bezelOuter);
+            muiStrokeCircle(cx, cy, outerRadius - ui.dp(4.5f), ui.dp(1.2f), pal.bezelInner);
+            muiStrokeCircle(cx, cy, ringRadius, ui.dp(1.2f), pal.divider.withAlpha(150));
         }
     } else {
         // Classic Modern sleek glass-matte wheel.
@@ -353,9 +355,9 @@ void muiRadialRender(MuiContext& ui)
     }
 
     float sectorSpan = kTwoPi / static_cast<float>(count);
-    // Sector radial divider lines.
-    if (count > 1) {
-        MuiColor spokeCol = pipBoy ? muiRgb(0x185926, 210) : pal.divider.withAlpha(190);
+    // Sector radial divider lines (skip when physical 8-spoke atlas wheel matches count == 8).
+    if (count > 1 && !(drewAtlasWheel && count == 8)) {
+        MuiColor spokeCol = pal.divider.withAlpha(190);
         for (int i = 0; i < count; i++) {
             float divAngle = -kPi * 0.5f + (static_cast<float>(i) - 0.5f) * sectorSpan;
             float ca = std::cos(divAngle);
@@ -366,88 +368,218 @@ void muiRadialRender(MuiContext& ui)
         }
     }
 
-    // Highlighted wedge glow.
+    // When rendering on the 8-pocket physical cast-iron atlas wheel, align sector centroids
+    // to the exact measured pocket midpoint (0.45..0.76 R => center 0.606 R) so every
+    // raised Pip-Boy CRT keycap button sits strictly inside its recessed dark iron cell!
+    const bool exactAtlasPockets = (drewAtlasWheel && count == 8);
+    const float effectiveRingR = exactAtlasPockets ? (outerRadius * 0.606f) : ringRadius;
+    const float effectiveNodeR = exactAtlasPockets ? (outerRadius * 0.144f) : nodeRadius;
+    const bool animate = !muiReduceMotion();
+    const float animSec = static_cast<float>(ui.now) * 0.001f;
+    const float sinceOpenSec = static_cast<float>(ui.now >= gRadial.openTime ? (ui.now - gRadial.openTime) : 0u) * 0.001f;
+
+    // Highlighted wedge glow inside the selected trough.
     if (gRadial.selectedIndex >= 0 && gRadial.selectedIndex < count) {
         float centerAngle = -kPi * 0.5f + static_cast<float>(gRadial.selectedIndex) * sectorSpan;
         bool enabled = gRadial.items[gRadial.selectedIndex].enabled;
-        MuiColor wedgeFill = enabled ? pal.focusBracket.withAlpha(pipBoy ? 54 : 46) : pal.dangerBorder.withAlpha(34);
+        float glowPulse = animate ? (0.85f + 0.15f * std::sin(animSec * 6.0f)) : 1.0f;
+        MuiColor wedgeFill = enabled
+            ? pal.focusBracket.withAlpha(static_cast<unsigned char>(std::round(64.0f * glowPulse)))
+            : pal.dangerBorder.withAlpha(38);
         MuiColor arcCol = enabled ? pal.focusBracket : pal.dangerBorder;
-        drawWedgeHighlight(cx, cy, hubRadius + ui.dp(2.5f), outerRadius - ui.dp(5.0f),
-            centerAngle - sectorSpan * 0.48f, centerAngle + sectorSpan * 0.48f,
-            wedgeFill, arcCol, ui.dp(2.4f));
+        float wInner = exactAtlasPockets ? (outerRadius * 0.44f) : (hubRadius + ui.dp(3.0f));
+        float wOuter = exactAtlasPockets ? (outerRadius * 0.77f) : (outerRadius - ui.dp(10.0f));
+        drawWedgeHighlight(cx, cy, wInner, wOuter,
+            centerAngle - sectorSpan * 0.42f, centerAngle + sectorSpan * 0.42f,
+            wedgeFill, arcCol, ui.dp(2.6f));
     }
 
-    // Draw each sector pod.
-    float minLabelSize = ui.dp(10.0f);
-    float labelSize = std::max(minLabelSize, std::clamp(nodeRadius * 0.42f, minLabelSize, ui.dp(11.5f)));
-    float detailSize = std::clamp(nodeRadius * 0.33f, ui.dp(7.5f), ui.dp(9.5f));
+    // Draw each sector as a tactile raised Pip-Boy CRT push-button keycap with live Vault Boy animation!
+    float minLabelSize = ui.dp(9.5f);
+    float labelSize = std::max(minLabelSize, std::clamp(effectiveNodeR * 0.46f, minLabelSize, ui.dp(11.5f)));
+    float detailSize = std::clamp(effectiveNodeR * 0.34f, ui.dp(7.5f), ui.dp(9.5f));
     for (int i = 0; i < count; i++) {
         const MuiRadialItem& item = gRadial.items[i];
         float angle = -kPi * 0.5f + static_cast<float>(i) * sectorSpan;
-        float nx = cx + std::cos(angle) * ringRadius;
-        float ny = cy + std::sin(angle) * ringRadius;
+        float nx = cx + std::cos(angle) * effectiveRingR;
+        float ny = cy + std::sin(angle) * effectiveRingR;
         bool selected = (i == gRadial.selectedIndex);
 
-        MuiRect podBounds = { nx - nodeRadius, ny - nodeRadius, nodeRadius * 2.0f, nodeRadius * 2.0f };
+        // Staggered mechanical spring pop-in when wheel opens (clockwise wave).
+        float popScale = 1.0f;
+        if (animate) {
+            float localT = std::clamp((sinceOpenSec - static_cast<float>(i) * 0.018f) / 0.18f, 0.0f, 1.0f);
+            float ease = 1.0f - (1.0f - localT) * (1.0f - localT);
+            float overshoot = std::sin(localT * kPi) * 0.07f;
+            popScale = 0.78f + 0.22f * ease + overshoot;
+        }
+
+        float phase = static_cast<float>(i) * 0.82f;
+        float breathWave = animate ? std::sin(animSec * 3.6f + phase) : 0.0f;
+        float btnR = effectiveNodeR * popScale * (selected ? 1.07f : 1.0f);
+
+        MuiRect podBounds = { nx - effectiveNodeR, ny - effectiveNodeR, effectiveNodeR * 2.0f, effectiveNodeR * 2.0f };
         ui.mark("radial.item." + std::to_string(item.id), podBounds);
 
-        MuiColor podFill = pipBoy ? muiRgb(0x071C0B, 242) : (industrial ? muiRgb(0x282B25, 240) : pal.panelBg.withAlpha(240));
-        MuiColor podBorder = pipBoy ? pal.phosphorDim : pal.bezelOuter;
-        MuiColor iconColor = pipBoy ? pal.phosphorPrimary : pal.textPrimary;
-        MuiColor textColor = pipBoy ? pal.phosphorPrimary : pal.textPrimary;
-        float borderThick = ui.dp(1.3f);
+        MuiColor podFill = retro ? muiRgb(0x09160B, 248) : pal.panelBg.withAlpha(240);
+        MuiColor podBorder = pal.bezelOuter;
+        MuiColor iconColor = pal.textPrimary;
+        MuiColor textColor = pal.textPrimary;
+        float borderThick = ui.dp(1.4f);
 
         if (!item.enabled) {
-            podFill = pal.crtShadow.withAlpha(215);
+            podFill = pal.crtShadow.withAlpha(195);
             podBorder = pal.divider;
             iconColor = pal.textMuted;
             textColor = pal.textMuted;
         } else if (selected) {
-            podFill = pipBoy ? muiRgb(0x261B07, 248) : (industrial ? muiRgb(0x403515, 248) : pal.selectedFill);
+            podFill = retro ? muiRgb(0x132B16, 252) : pal.selectedFill;
             podBorder = pal.focusBracket;
             iconColor = pal.focusBracket;
             textColor = pal.warningAccent;
-            borderThick = ui.dp(2.3f);
+            borderThick = ui.dp(2.4f);
         } else if (item.active) {
-            podFill = pipBoy ? muiRgb(0x0D3816, 246) : pal.selectedFill;
+            podFill = pal.selectedFill;
             podBorder = pal.phosphorPrimary;
             iconColor = pal.phosphorBright;
             textColor = pal.phosphorBright;
             borderThick = ui.dp(1.8f);
         }
 
-        muiFillCircle(nx, ny, nodeRadius + ui.dp(1.5f), pal.crtShadow);
-        muiFillCircle(nx, ny, nodeRadius, podFill);
-        muiStrokeCircle(nx, ny, nodeRadius, borderThick, podBorder);
+        if (retro) {
+            // 1) Raised 3D cast shadow so each sector keycap physically protrudes from the iron pocket.
+            muiSkinDrawRoundCastShadow(nx, ny, btnR * 1.03f, dpScale, selected ? 1.30f : 0.85f);
 
-        float iconSize = std::clamp(nodeRadius * 0.78f, ui.dp(14.0f), ui.dp(21.0f));
-        float iconY = item.label.empty() ? ny : ny - nodeRadius * 0.18f;
-        muiDrawIcon(item.icon, nx, iconY, iconSize, iconColor);
+            // 2) Machined weathered-brass / cast-iron circular button housing + top-left metallic catchlight.
+            MuiColor skirtCol = muiRgb(0x14110C, 245);
+            MuiColor bezelCol = !item.enabled
+                ? muiRgb(0x34312A, 230)
+                : (selected ? muiRgb(0x9E7B2E, 252) : (item.active ? muiRgb(0x3C6440, 248) : muiRgb(0x5A503E, 245)));
+            MuiColor rimHi = selected ? muiRgb(0xFFE07A, 235) : muiRgb(0x9E8E6E, 175);
+            muiFillCircle(nx, ny + ui.dp(1.4f), btnR, skirtCol);
+            muiFillCircle(nx, ny, btnR, bezelCol);
+            muiStrokeCircle(nx, ny, btnR, selected ? ui.dp(2.0f) : ui.dp(1.3f), rimHi);
 
-        if (!item.label.empty()) {
-            MuiRect lblRect = { nx - nodeRadius * 0.96f, ny + nodeRadius * 0.16f, nodeRadius * 1.92f, nodeRadius * 0.62f };
-            std::u32string sectorLabel = item.label;
-            if (muiTextWidth(sectorLabel, minLabelSize) > lblRect.w && sectorLabel.size() > 4) {
-                sectorLabel = sectorLabel.substr(0, 4);
+            // 3) Recessed dark smoked-green curved Pip-Boy CRT screen well inside the keycap.
+            float crtWellR = btnR * 0.86f;
+            muiFillCircle(nx, ny, crtWellR + ui.dp(1.0f), muiRgb(0x0B0906, 245));
+            muiFillCircle(nx, ny, crtWellR, podFill);
+
+            // Live pulsing CRT phosphor backlight halo + animated sweeping horizontal scanline!
+            if (item.enabled) {
+                float pulseAlpha = selected
+                    ? (62.0f + 22.0f * (0.5f + 0.5f * std::sin(animSec * 6.5f)))
+                    : (22.0f + 14.0f * (0.5f + 0.5f * breathWave));
+                MuiColor glowCol = selected
+                    ? muiRgb(0xD8FF6B, static_cast<unsigned char>(std::round(pulseAlpha)))
+                    : muiRgb(0x3CFF68, static_cast<unsigned char>(std::round(pulseAlpha)));
+                muiFillCircle(nx, ny - btnR * 0.10f, crtWellR * 0.72f, glowCol);
+
+                if (animate) {
+                    float scanCycle = std::fmod(animSec * 0.44f + static_cast<float>(i) * 0.13f, 1.0f);
+                    float scanY = (ny - crtWellR * 0.82f) + scanCycle * (crtWellR * 1.64f);
+                    float halfChord = std::sqrt(std::max(0.0f, crtWellR * crtWellR - (scanY - ny) * (scanY - ny))) * 0.92f;
+                    if (halfChord > 2.0f) {
+                        MuiColor scanCol = selected ? muiRgb(0xE8FF8A, 52) : muiRgb(0x4CFF78, 34);
+                        muiFillRect({ nx - halfChord, scanY, halfChord * 2.0f, ui.dp(2.6f) }, scanCol);
+                    }
+                }
             }
-            float fit = muiFitTextSize(sectorLabel, lblRect.w, labelSize, minLabelSize);
-            muiDrawTextAligned(sectorLabel, lblRect, fit, textColor, MuiAlign::Center, MuiAlign::Center);
+
+            // Subtle curved-glass top-left specular highlight so the keycap feels glossy & pressable.
+            muiFillCircle(nx - crtWellR * 0.28f, ny - crtWellR * 0.34f, crtWellR * 0.36f, muiRgb(0xD8F2D8, selected ? 28 : 18));
+            muiStrokeCircle(nx, ny, crtWellR, ui.dp(1.0f), selected ? muiRgb(0xF5D26B, 210) : muiRgb(0x2B4A2E, 170));
+        } else {
+            muiFillCircle(nx, ny, btnR + ui.dp(1.2f), pal.crtShadow.withAlpha(150));
+            muiFillCircle(nx, ny, btnR, podFill);
+            muiStrokeCircle(nx, ny, btnR, borderThick, podBorder);
         }
 
-        // Active status LED indicator dot on top-right rim of the pod.
-        if (item.active) {
-            float dotX = nx + nodeRadius * 0.68f;
-            float dotY = ny - nodeRadius * 0.68f;
+        // Enlarged & Animated Vault Boy mascot icon!
+        float iconSize = std::clamp(btnR * 0.88f, ui.dp(16.0f), ui.dp(24.0f));
+        float iconY = item.label.empty() ? ny : ny - btnR * 0.18f;
+        PipboyIconId pbIcon = PipboyIconId::Inventory;
+        bool drewPipboy = false;
+        if (retro && mapRadialIconToPipboy(item.icon, &pbIcon)) {
+            // Noticeably enlarged Vault Boy (~+40% larger than v3) with continuous Pip-Boy bob + squash-stretch!
+            float baseVb = exactAtlasPockets
+                ? std::clamp(outerRadius * (selected ? 0.218f : 0.198f), ui.dp(24.0f), ui.dp(36.0f))
+                : std::clamp(btnR * 1.18f, ui.dp(24.0f), ui.dp(36.0f));
+            float bobY = 0.0f;
+            float stretchX = 1.0f;
+            float stretchY = 1.0f;
+            if (animate && item.enabled) {
+                if (selected) {
+                    // Energetic celebratory Vault Boy hop on focused button!
+                    float hop = std::fabs(std::sin(animSec * 6.8f));
+                    bobY = -hop * ui.dp(3.2f);
+                    stretchX = 1.0f + (0.5f - hop) * 0.07f;
+                    stretchY = 1.0f + (hop - 0.5f) * 0.07f;
+                } else {
+                    // Lively staggered Pip-Boy breathing bob so every keycap feels alive!
+                    bobY = breathWave * ui.dp(1.9f);
+                    float sq = std::sin(animSec * 3.6f + phase - 0.55f);
+                    stretchX = 1.0f + sq * 0.038f;
+                    stretchY = 1.0f - sq * 0.028f;
+                }
+            }
+            float vbW = baseVb * popScale * stretchX;
+            float vbH = baseVb * popScale * stretchY;
+            float vbY = (item.label.empty() ? ny : (ny - btnR * 0.16f)) + bobY;
+            MuiColor vbTint = !item.enabled
+                ? MuiColor { 115, 130, 115, 165 }
+                : (selected ? MuiColor { 255, 250, 192, 255 } : MuiColor { 235, 255, 232, 255 });
+            MuiRect vbBox = { nx - vbW * 0.5f, vbY - vbH * 0.5f, vbW, vbH };
+            drewPipboy = muiRetroDrawPipboyIcon(pbIcon, vbBox, vbTint);
+        }
+        if (!drewPipboy) {
+            muiDrawIcon(item.icon, nx, iconY, iconSize, iconColor);
+        }
+
+        // Embossed dark-metal nameplate pill at the lower chord of the push-button keycap.
+        if (!item.label.empty()) {
+            float lblW = std::min(btnR * 1.72f, outerRadius * 0.285f);
+            float lblH = ui.dp(14.0f);
+            float lblTop = ny + btnR * 0.44f;
+            MuiRect lblRect = { nx - lblW * 0.5f, lblTop, lblW, lblH };
+            if (retro) {
+                muiFillRoundRect(lblRect, ui.dp(3.0f), selected ? muiRgb(0x2F240D, 242) : muiRgb(0x16140F, 236));
+                muiStrokeRoundRect(lblRect, ui.dp(3.0f), ui.dp(1.0f), selected ? kSkinFocusGold : muiRgb(0x75674D, 195));
+            }
+            std::u32string sectorLabel = item.label;
+            if (muiTextWidth(sectorLabel, minLabelSize) > lblRect.w - ui.dp(4.0f) && sectorLabel.size() > 4) {
+                sectorLabel = sectorLabel.substr(0, 4);
+            }
+            float fit = muiFitTextSize(sectorLabel, lblRect.w - ui.dp(4.0f), labelSize, minLabelSize);
+            muiDrawTextShadowed(sectorLabel, lblRect.x + std::max((lblRect.w - muiTextWidth(sectorLabel, fit)) * 0.5f, 0.0f), lblRect.centerY() - muiLineHeight(fit) * 0.5f, fit, textColor, muiRgb(0x0B0906, 235));
+        }
+
+        // Mini jewel pilot-lamp mounted on the upper-right rim of each retro button keycap.
+        if (retro) {
+            float lampSz = ui.dp(selected ? 10.5f : 8.5f);
+            float lx = nx + btnR * 0.68f - lampSz * 0.5f;
+            float ly = ny - btnR * 0.68f - lampSz * 0.5f;
+            if (selected) {
+                muiRetroDrawUiIcon(RetroUiIconId::LedRedOn, { lx, ly, lampSz, lampSz });
+            } else if (item.active) {
+                float dotR = lampSz * 0.42f;
+                muiFillCircle(lx + lampSz * 0.5f, ly + lampSz * 0.5f, dotR * 1.3f, pal.crtShadow);
+                muiFillCircle(lx + lampSz * 0.5f, ly + lampSz * 0.5f, dotR, pal.phosphorBright);
+            } else {
+                muiRetroDrawUiIcon(RetroUiIconId::LedOff, { lx, ly, lampSz, lampSz });
+            }
+        } else if (item.active) {
+            float dotX = nx + effectiveNodeR * 0.68f;
+            float dotY = ny - effectiveNodeR * 0.68f;
             float dotR = std::max(2.0f, ui.dp(3.0f));
             muiFillCircle(dotX, dotY, dotR * 1.3f, pal.crtShadow);
             muiFillCircle(dotX, dotY, dotR, pal.phosphorPrimary);
         }
 
-        // Compact detail pill at top rim (e.g. "2x", "ON", "5AP") when present.
         if (!item.detail.empty()) {
-            float dw = std::min(muiTextWidth(item.detail, detailSize) + ui.dp(6.0f), nodeRadius * 1.6f);
+            float dw = std::min(muiTextWidth(item.detail, detailSize) + ui.dp(6.0f), effectiveNodeR * 1.6f);
             float dh = muiLineHeight(detailSize) + ui.dp(1.5f);
-            MuiRect badge = { nx - dw * 0.5f, ny - nodeRadius - dh * 0.35f, dw, dh };
+            MuiRect badge = { nx - dw * 0.5f, ny - effectiveNodeR - dh * 0.35f, dw, dh };
             muiFillRoundRect(badge, ui.dp(3.0f), pal.crtBg);
             muiStrokeRoundRect(badge, ui.dp(3.0f), ui.dp(1.0f), selected ? pal.focusBracket : (item.active ? pal.phosphorPrimary : pal.divider));
             float fitD = muiFitTextSize(item.detail, dw - ui.dp(3.0f), detailSize, ui.dp(6.5f));
@@ -455,22 +587,23 @@ void muiRadialRender(MuiContext& ui)
         }
     }
 
-    // Center hub: themed collar + recessed CRT display.
-    muiFillCircle(cx, cy, hubRadius + ui.dp(3.0f), pal.crtShadow);
-    muiFillCircle(cx, cy, hubRadius, pipBoy ? muiRgb(0x0A2410) : pal.panelBg);
-    muiStrokeCircle(cx, cy, hubRadius, ui.dp(1.8f), pipBoy ? pal.phosphorPrimary : pal.bezelOuter);
-
+    // Center hub: reuse the physical smoked-glass CRT hub from RadialWheel when atlas is active,
+    // plus a subtle rotating Pip-Boy radar sweep line so the central console feels alive!
     float crtR = std::max(hubRadius - ui.dp(4.5f), ui.dp(14.0f));
-    muiFillCircle(cx, cy, crtR, pipBoy ? muiRgb(0x041006) : pal.crtBg);
-    muiStrokeCircle(cx, cy, crtR, ui.dp(1.5f), pipBoy ? muiRgb(0x185926) : pal.crtShadow);
-
-    if (pipBoy) {
-        MuiColor reticleCol = (gRadial.selectedIndex >= 0 && gRadial.selectedIndex < count) ? pal.focusBracket : muiRgb(0x185926, 200);
-        float tickLen = ui.dp(4.5f);
-        muiDrawLine(cx - crtR + ui.dp(2.0f), cy, cx - crtR + ui.dp(2.0f) + tickLen, cy, ui.dp(1.2f), reticleCol);
-        muiDrawLine(cx + crtR - ui.dp(2.0f) - tickLen, cy, cx + crtR - ui.dp(2.0f), cy, ui.dp(1.2f), reticleCol);
-        muiDrawLine(cx, cy - crtR + ui.dp(2.0f), cx, cy - crtR + ui.dp(2.0f) + tickLen, ui.dp(1.2f), reticleCol);
-        muiDrawLine(cx, cy + crtR - ui.dp(2.0f) - tickLen, cx, cy + crtR - ui.dp(2.0f), ui.dp(1.2f), reticleCol);
+    if (!drewAtlasWheel) {
+        muiFillCircle(cx, cy, hubRadius + ui.dp(3.0f), pal.crtShadow);
+        muiFillCircle(cx, cy, hubRadius, pal.panelBg);
+        muiStrokeCircle(cx, cy, hubRadius, ui.dp(1.8f), pal.bezelOuter);
+        muiFillCircle(cx, cy, crtR, pal.crtBg);
+        muiStrokeCircle(cx, cy, crtR, ui.dp(1.5f), pal.crtShadow);
+    }
+    if (retro && animate) {
+        float sweepAngle = std::fmod(animSec * 1.65f, kTwoPi);
+        float sweepR = crtR * 0.68f;
+        muiDrawLine(cx, cy, cx + std::cos(sweepAngle) * sweepR, cy + std::sin(sweepAngle) * sweepR,
+            ui.dp(1.4f), muiRgb(0x4CFF78, 72));
+        muiStrokeCircle(cx, cy, crtR * (0.42f + 0.06f * std::sin(animSec * 3.0f)),
+            ui.dp(1.0f), pal.phosphorDim.withAlpha(96));
     }
 
     float innerW = crtR * 1.68f;
