@@ -3341,6 +3341,8 @@ static const DevAutotestStep kDevAutotestHandheldFeedbackCenterSteps[] = {
 
 static const DevAutotestStep kDevAutotestHandheldFeedbackMainMenuSteps[] = {
     { DEV_AUTOTEST_ACTION_NONE, 0, 0, 0, 30, "fbm00_title" },
+    { DEV_AUTOTEST_ACTION_WAIT_WIDGET, 120, 0, 0, 2, "fbm00b_wait_more", "mainmenu.more_drawer" },
+    { DEV_AUTOTEST_ACTION_MUI_TAP, 0, 0, 0, 15, "fbm00c_open_more", "mainmenu.more_drawer" },
     { DEV_AUTOTEST_ACTION_CHECK_WIDGET, 1, 0, 0, 1, "fbm01_btn_visible", "mainmenu.feedback" },
     { DEV_AUTOTEST_ACTION_MUI_TAP, 0, 0, 0, 20, "fbm02_open_from_title", "mainmenu.feedback" },
     { DEV_AUTOTEST_ACTION_CHECK_WIDGET, 1, 0, 0, 1, "fbm02b_send_visible", "report.send" },
@@ -5253,6 +5255,8 @@ static const DevAutotestStep kDevAutotestHandheldV132E2eSteps[] = {
 static const DevAutotestStep kDevAutotestHandheldV132CombatHudSteps[] = {
     { DEV_AUTOTEST_ACTION_NONE, 0, 0, 0, 25, "v132c_00_map" },
     { DEV_AUTOTEST_ACTION_START_COMBAT, 0, 0, 0, 35, "v132c_01_start_combat" },
+    { DEV_AUTOTEST_ACTION_WAIT_WIDGET, 180, 0, 0, 4, "v132c_01b_wait_overflow", "hud.combat_overflow" },
+    { DEV_AUTOTEST_ACTION_MUI_TAP, 0, 0, 0, 16, "v132c_01c_open_overflow", "hud.combat_overflow" },
     { DEV_AUTOTEST_ACTION_WAIT_WIDGET, 180, 0, 0, 4, "v132c_02_wait_auto_pill", "hud.20" },
     { DEV_AUTOTEST_ACTION_HANDHELD_VERIFY, 26, 0, 0, 6, "v132c_03_verify_geom_and_tap_on" },
     { DEV_AUTOTEST_ACTION_HANDHELD_VERIFY, 26, 1, 0, 6, "v132c_04_verify_on_and_tap_off" },
@@ -5266,8 +5270,8 @@ static const DevAutotestStep kDevAutotestHandheldProtagonistEditorSteps[] = {
     { DEV_AUTOTEST_ACTION_WAIT_WIDGET, 120, 0, 0, 4, "pe_03_wait_settings_off", "menu.settings" },
     { DEV_AUTOTEST_ACTION_HANDHELD_VERIFY, 27, 1, 0, 4, "pe_04_check_menu_hidden" },
     { DEV_AUTOTEST_ACTION_MUI_TAP, 0, 0, 0, 12, "pe_05_tap_settings", "menu.settings" },
-    { DEV_AUTOTEST_ACTION_WAIT_WIDGET, 180, 0, 0, 4, "pe_06_wait_mode_handheld", "prefs.mode.handheld" },
-    { DEV_AUTOTEST_ACTION_MUI_TAP, 0, 0, 0, 12, "pe_07_tap_mode_handheld", "prefs.mode.handheld" },
+    { DEV_AUTOTEST_ACTION_WAIT_WIDGET, 180, 0, 0, 4, "pe_06_wait_controls_tab", "prefs.handheld_tab.0" },
+    { DEV_AUTOTEST_ACTION_MUI_TAP, 0, 0, 0, 12, "pe_07_tap_controls_tab", "prefs.handheld_tab.0" },
     { DEV_AUTOTEST_ACTION_WAIT_WIDGET, 120, 0, 0, 4, "pe_08_wait_row1_toggle", "prefs.rows.1710" },
     { DEV_AUTOTEST_ACTION_MUI_TAP, 0, 0, 0, 10, "pe_09_enable_editor", "prefs.rows.1710" },
     { DEV_AUTOTEST_ACTION_WAIT_WIDGET, 120, 0, 0, 4, "pe_10_wait_header_pill", "prefs.header.cheats" },
@@ -12608,7 +12612,7 @@ void devAutotestTick()
                     }
                     gDude->data.critter.hp = critterGetStat(gDude, STAT_MAXIMUM_HIT_POINTS);
                     gDude->data.critter.combat.ap = 10;
-                    settings.handheld.handheld_theme = 2;
+                    settings.handheld.handheld_theme = 1; // RetroAuthentic
                     settings.handheld.combat_auto = false;
                     const char* kCombatIds[] = { "hud.19", "hud.20", "hud.11", "hud.12" };
                     std::vector<std::pair<const char*, MuiRect>> present;
@@ -12685,7 +12689,7 @@ void devAutotestTick()
                         devAutotestLog("FAIL: pe gDude/gGameGlobalVars null\n");
                         exit(EXIT_FAILURE);
                     }
-                    settings.handheld.handheld_theme = 2;
+                    settings.handheld.handheld_theme = 1; // RetroAuthentic
                     settings.handheld.cheats_enabled = false;
                     cheatResetAllSustainToggles();
                     settingsSave();

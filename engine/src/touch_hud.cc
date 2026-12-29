@@ -2130,6 +2130,63 @@ namespace {
         muiDisclosureDrawTooltip(ui, anchor, title, lines);
     }
 
+    // Popover tray above a `[⋮]` combat overflow latch (shared across Handheld, Phone, and Tablet Retro HUDs).
+    void drawRetroCombatOverflowTray(MuiContext& ui, float anchorRight, float anchorBottom, HudElementId primaryId, bool endCombat, bool tacticalView)
+    {
+        float ovSlide = muiDisclosureSlideProgress(gCombatOverflowOpen, gCombatOverflowToggleMs, ui.now, muiReduceMotion());
+        if (ovSlide <= 0.01f) {
+            return;
+        }
+
+        std::vector<HudElementId> extras;
+        extras.push_back(HudElementId::AutoCombat);
+        if (tacticalView && !gamepadIsActive()) {
+            extras.push_back(HudElementId::TacticalView);
+        }
+        if (endCombat && primaryId != HudElementId::EndCombat) {
+            extras.push_back(HudElementId::EndCombat);
+        }
+
+        float trayW = ui.dp(122.0f);
+        float itemH = ui.dp(36.0f);
+        float itemGap = ui.dp(5.0f);
+        float pad = ui.dp(10.0f);
+        float trayH = pad * 2.0f + extras.size() * itemH + (extras.size() > 1 ? (extras.size() - 1) * itemGap : 0.0f);
+        float targetY = anchorBottom - ui.dp(6.0f) - trayH;
+        float startY = anchorBottom - trayH * 0.45f;
+        MuiRect tray = {
+            std::max(ui.safeRect().x + ui.dp(6.0f), anchorRight - trayW),
+            startY + (targetY - startY) * ovSlide,
+            trayW,
+            trayH,
+        };
+        gExtraHudAvoidRects.push_back(tray);
+
+        float prevA = muiLayerAlpha();
+        muiSetLayerAlpha(prevA * ovSlide);
+        muiFillRoundRect({ tray.x + ui.dp(2.0f), tray.y + ui.dp(3.0f), tray.w, tray.h }, ui.dp(4.0f), muiRgb(0x000000, 175));
+        muiSkinDrawMetalPanel(tray, ui.pixelsPerDp, false, false);
+
+        float iy = tray.y + pad;
+        for (HudElementId eid : extras) {
+            MuiRect er = { tray.x + pad, iy, tray.w - pad * 2.0f, itemH };
+            gElementRects[static_cast<int>(eid)] = er;
+            if (eid == HudElementId::TacticalView) {
+                bool tp = false;
+                if (ui.touchable(elementWidgetId(eid), er, &tp)) {
+                    muiSkinPlayButtonSound(false);
+                    sendCommand({ GameCommandType::Hud, kEventTacticalView });
+                    gCombatOverflowOpen = false;
+                }
+                muiSkinDrawIndustrialButton(er, ui.pixelsPerDp, muiDecodeGameText(text({ 373, "Tactical" })), ui.dp(11.5f), MuiButtonStyle::Normal, tp, false);
+            } else {
+                buildButton(ui, eid, er, false);
+            }
+            iy += itemH + itemGap;
+        }
+        muiSetLayerAlpha(prevA);
+    }
+
     // Compact riveted combat overflow popover (`[⋮]` latch) hiding Auto-Combat,
     // Tactical View, and End Combat until needed.
     void drawRetroCombatBar(MuiContext& ui, float anchorRight, float anchorBottom, bool endTurn, bool endCombat, bool tacticalView)
@@ -2183,56 +2240,7 @@ namespace {
             gCombatOverflowToggleMs = ui.now;
         }
 
-        // Popover tray above the `[⋮]` latch when expanded.
-        float ovSlide = muiDisclosureSlideProgress(gCombatOverflowOpen, gCombatOverflowToggleMs, ui.now, muiReduceMotion());
-        if (ovSlide > 0.01f) {
-            std::vector<HudElementId> extras;
-            extras.push_back(HudElementId::AutoCombat);
-            if (tacticalView && !gamepadIsActive()) {
-                extras.push_back(HudElementId::TacticalView);
-            }
-            if (endCombat && primaryId != HudElementId::EndCombat) {
-                extras.push_back(HudElementId::EndCombat);
-            }
-
-            float trayW = ui.dp(122.0f);
-            float itemH = ui.dp(36.0f);
-            float itemGap = ui.dp(5.0f);
-            float pad = ui.dp(10.0f);
-            float trayH = pad * 2.0f + extras.size() * itemH + (extras.size() > 1 ? (extras.size() - 1) * itemGap : 0.0f);
-            float targetY = overflowRect.y - ui.dp(6.0f) - trayH;
-            float startY = overflowRect.y - trayH * 0.45f;
-            MuiRect tray = {
-                std::max(ui.safeRect().x + ui.dp(6.0f), anchorRight - trayW),
-                startY + (targetY - startY) * ovSlide,
-                trayW,
-                trayH,
-            };
-
-            float prevA = muiLayerAlpha();
-            muiSetLayerAlpha(prevA * ovSlide);
-            muiFillRoundRect({ tray.x + ui.dp(2.0f), tray.y + ui.dp(3.0f), tray.w, tray.h }, ui.dp(4.0f), muiRgb(0x000000, 175));
-            muiSkinDrawMetalPanel(tray, ui.pixelsPerDp, false, false);
-
-            float iy = tray.y + pad;
-            for (HudElementId eid : extras) {
-                MuiRect er = { tray.x + pad, iy, tray.w - pad * 2.0f, itemH };
-                gElementRects[static_cast<int>(eid)] = er;
-                if (eid == HudElementId::TacticalView) {
-                    bool tp = false;
-                    if (ui.touchable(elementWidgetId(eid), er, &tp)) {
-                        muiSkinPlayButtonSound(false);
-                        sendCommand({ GameCommandType::Hud, kEventTacticalView });
-                        gCombatOverflowOpen = false;
-                    }
-                    muiSkinDrawIndustrialButton(er, ui.pixelsPerDp, muiDecodeGameText(text({ 373, "Tactical" })), ui.dp(11.5f), MuiButtonStyle::Normal, tp, false);
-                } else {
-                    buildButton(ui, eid, er, false);
-                }
-                iy += itemH + itemGap;
-            }
-            muiSetLayerAlpha(prevA);
-        }
+        drawRetroCombatOverflowTray(ui, anchorRight, overflowRect.y, primaryId, endCombat, tacticalView);
     }
 
     // Draws top-right folded Radar Latch (when minimap collapsed) and optional quick Settings Gear.
@@ -2466,9 +2474,12 @@ namespace {
                 }
             }
 
-            if (gCombatOverflowOpen) {
-                drawRetroCombatBar(ui, pod.right(), modesRect.y - ui.dp(4.0f), endTurn, endCombat, tacticalView);
-            } else if (settings.handheld.combat_auto) {
+            if (settings.handheld.combat_auto) {
+                muiFillCircle(ovRect.right() - ui.dp(4.0f), ovRect.y + ui.dp(4.0f), ui.dp(2.5f), muiSkinPalette().phosphorBright);
+            }
+
+            drawRetroCombatOverflowTray(ui, pod.right(), modesRect.y, primaryId, endCombat, tacticalView);
+            if (!gCombatOverflowOpen && settings.handheld.combat_auto) {
                 float autoW = ui.dp(74.0f);
                 MuiRect autoRect = { pod.right() - autoW, modesRect.y - ui.dp(38.0f), autoW, ui.dp(34.0f) };
                 gElementRects[static_cast<int>(HudElementId::AutoCombat)] = autoRect;
@@ -2737,7 +2748,7 @@ namespace {
             drawRetroTopRightLatches(ui, safe, false);
 
             float consoleW = std::clamp(safe.w * 0.84f, ui.dp(560.0f), ui.dp(784.0f));
-            float consoleH = ui.dp(108.0f);
+            float consoleH = ui.dp(116.0f);
             MuiRect console = {
                 safe.centerX() - consoleW * 0.5f,
                 safe.bottom() - hintReserve - margin - consoleH,
@@ -2893,10 +2904,43 @@ namespace {
 
                 MuiRect actBar = { btnCol.x, wheelBar.bottom() + barGap, btnCol.w, barH };
                 if (gCombatButtonsVisible) {
+                    float ovW = ui.dp(26.0f);
+                    MuiRect ovRect = { actBar.right() - ovW, actBar.y, ovW, actBar.h };
+                    MuiRect redRect = { actBar.x, actBar.y, std::max(ovRect.x - ui.dp(4.0f) - actBar.x, ui.dp(44.0f)), actBar.h };
                     HudElementId primaryId = (endTurn || !endCombat) ? HudElementId::EndTurn : HudElementId::EndCombat;
-                    gElementRects[static_cast<int>(primaryId)] = actBar;
-                    buildButton(ui, primaryId, actBar, false);
+                    gElementRects[static_cast<int>(primaryId)] = redRect;
+                    buildButton(ui, primaryId, redRect, false);
+
+                    bool ovP = false;
+                    if (ui.touchable("hud.combat_overflow", ovRect, &ovP)) {
+                        muiSkinPlayButtonSound(false);
+                        gCombatOverflowOpen = !gCombatOverflowOpen;
+                        gCombatOverflowToggleMs = ui.now;
+                    }
+                    muiSkinDrawIndustrialButton(ovRect, ui.pixelsPerDp, U"", 0.0f,
+                        gCombatOverflowOpen ? MuiButtonStyle::Primary : MuiButtonStyle::Normal, ovP, false);
+                    {
+                        MuiColor dotCol = gCombatOverflowOpen ? kSkinFocusGold : kSkinBronze;
+                        float dotR = ui.dp(2.0f);
+                        float dotGap = ui.dp(5.5f);
+                        for (int d = -1; d <= 1; d++) {
+                            muiFillCircle(ovRect.centerX(), ovRect.centerY() + d * dotGap, dotR, dotCol);
+                        }
+                    }
+                    if (settings.handheld.combat_auto) {
+                        muiFillCircle(ovRect.right() - ui.dp(4.0f), ovRect.y + ui.dp(4.0f), ui.dp(2.5f), muiSkinPalette().phosphorBright);
+                    }
+
+                    float combatRight = gUtilityDrawerOpen ? (console.right() - ui.dp(146.0f)) : actBar.right();
+                    drawRetroCombatOverflowTray(ui, combatRight, console.y, primaryId, endCombat, tacticalView);
+                    if (!gCombatOverflowOpen && settings.handheld.combat_auto) {
+                        float autoW = ui.dp(74.0f);
+                        MuiRect autoRect = { combatRight - autoW, console.y - ui.dp(40.0f), autoW, ui.dp(34.0f) };
+                        gElementRects[static_cast<int>(HudElementId::AutoCombat)] = autoRect;
+                        buildButton(ui, HudElementId::AutoCombat, autoRect, false);
+                    }
                 } else {
+                    gCombatOverflowOpen = false;
                     bool cp = false;
                     if (ui.touchable("hud.tablet_start_combat", actBar, &cp) && gEnabled) {
                         muiSkinPlayButtonSound(true);
