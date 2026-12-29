@@ -1824,6 +1824,73 @@ bool questGuidanceResetHintTier(int questIndex)
     return changed;
 }
 
+int questGuidanceEvalCompletionOverride(
+    int locationMsgId,
+    int gvar,
+    int displayVal,
+    int completedVal)
+{
+    if (!gGameLoaded || gGameGlobalVars == nullptr) {
+        return 0;
+    }
+    if (!gProfileChecked) {
+        detectGameProfile();
+    }
+    if (gActiveProfile == QuestGuidanceProfile::Unsupported) {
+        return 0;
+    }
+    if (!gAssetsLoaded) {
+        ensureAssetsLoaded();
+    }
+    if (!gAssetsLoaded) {
+        return 0;
+    }
+
+    const int qi = gQuestDb.findQuestIndexByTrackerFields(locationMsgId, gvar, displayVal, completedVal);
+    if (qi < 0 || static_cast<size_t>(qi) >= gQuestDb.quests().size()) {
+        return 0;
+    }
+    const QuestDef& q = gQuestDb.quests()[static_cast<size_t>(qi)];
+    if (gActiveProfile == QuestGuidanceProfile::Fo2Vanilla && q.rpuOnly) {
+        return 0;
+    }
+    if (q.completedCond.isEmpty()) {
+        return 0;
+    }
+
+    QuestEvalCallbacks callbacks {};
+    callbacks.userData = nullptr;
+    callbacks.getGvar = cbGetGvar;
+    callbacks.getMvar = cbGetMvar;
+    callbacks.getStat = cbGetStat;
+    callbacks.getSkill = cbGetSkill;
+    callbacks.getItemCount = cbGetItemCount;
+    callbacks.getPartyItemCount = cbGetPartyItemCount;
+    callbacks.getPerkRank = cbGetPerkRank;
+    callbacks.getLevel = cbGetLevel;
+    callbacks.getKarma = cbGetKarma;
+    callbacks.getTimeHour = cbGetTimeHour;
+    callbacks.isAreaKnown = cbIsAreaKnown;
+
+    QuestEvalContext ctx {};
+    ctx.callbacks = &callbacks;
+    ctx.currentMap = static_cast<int>(mapGetCurrentMap());
+    ctx.currentElev = gElevation;
+    ctx.currentTile = (gDude != nullptr) ? gDude->tile : -1;
+    ctx.inCombat = isInCombat();
+
+    const auto& pool = gQuestDb.exprPool();
+    if (evalExprFromPool(pool, q.completedCond, ctx, false)) {
+        return 1;
+    }
+    const int gvarVal = (gvar >= 0 && gvar < gGameGlobalVarsLength) ? gGameGlobalVars[gvar] : 0;
+    if (!q.failedCond.isEmpty() && gvarVal >= completedVal && evalExprFromPool(pool, q.failedCond, ctx, false)) {
+        // Keep failed quests whose failure value is >= vanilla completedVal closed so they don't clog Active.
+        return 1;
+    }
+    return -1;
+}
+
 void questGuidanceUpdateFrame(bool forceImmediate)
 {
     if (!gGameLoaded || gDude == nullptr || mapIsLoading()) {

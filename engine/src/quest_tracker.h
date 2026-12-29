@@ -74,6 +74,11 @@ struct QuestDefInput {
     int displayThreshold = 0;
     int completedThreshold = 0;
     int gvarValue = 0;
+    // Optional authoritative completion override from quest_guidance.ini completed_cond:
+    //  0 = default (gvarValue >= completedThreshold)
+    // -1 = force still active (e.g. kill/fetch reached vanilla threshold before NPC reward turn-in)
+    // +1 = force completed (or terminally closed)
+    int completionOverride = 0;
     std::string locationName;
     std::string description;
     bool isCurrentCity = false;

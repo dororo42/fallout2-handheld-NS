@@ -111,6 +111,16 @@ QuestPipboyCardGuidance questGuidanceGetPipboyCardInfo(
 int questGuidanceStepHintTier(int questIndex);
 bool questGuidanceResetHintTier(int questIndex);
 
+// Authoritative completion override for QuestTracker (works even when visual guidance is Off).
+// Returns:  0 = no completed_cond override (use quests.txt completedThreshold),
+//          -1 = still active (objective reached vanilla threshold before NPC turn-in!),
+//          +1 = completed (or terminally failed past vanilla threshold).
+int questGuidanceEvalCompletionOverride(
+    int locationMsgId,
+    int gvar,
+    int displayVal,
+    int completedVal);
+
 // Read-only state queries (safe during MUI build() render pass).
 QuestGuidanceProfile questGuidanceGetActiveProfile();
 bool questGuidanceIsEnabled();

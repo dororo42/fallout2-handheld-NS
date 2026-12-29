@@ -222,6 +222,17 @@ namespace {
         });
     }
 
+    bool evaluateDefCompleted(const QuestDefInput& def)
+    {
+        if (def.completionOverride > 0) {
+            return true;
+        }
+        if (def.completionOverride < 0) {
+            return false;
+        }
+        return def.gvarValue >= def.completedThreshold;
+    }
+
     QuestItemView makeItemView(const QuestDefInput& def, int key, bool completed, uint32_t acceptedSeq, uint32_t completedSeq, bool pinned)
     {
         QuestItemView view;
@@ -341,7 +352,7 @@ void QuestTrackerState::syncBaseline(const std::vector<QuestDefInput>& defs)
             continue;
         }
         int key = resolveQuestKey(def);
-        bool completed = def.gvarValue >= def.completedThreshold;
+        bool completed = evaluateDefCompleted(def);
 
         uint32_t accSeq = 0;
         uint32_t compSeq = 0;
@@ -445,7 +456,7 @@ QuestPollResult QuestTrackerState::pollTransitions(const std::vector<QuestDefInp
             continue;
         }
         int key = resolveQuestKey(def);
-        bool currCompleted = def.gvarValue >= def.completedThreshold;
+        bool currCompleted = evaluateDefCompleted(def);
         KnownQuestRecord& rec = knownRecords_[key];
 
         uint32_t accSeq = rec.acceptedSeq;
@@ -988,6 +999,7 @@ namespace {
     unsigned int gLastQuestPollMs = 0;
     uint32_t gCachedDefsGen = 0;
     std::vector<int> gCachedGvarValues;
+    std::vector<int> gCachedCompletionOverrides;
 
     std::string resolveSlotDirFromIndex(int slotIndex)
     {
@@ -1053,6 +1065,11 @@ namespace {
             in.displayThreshold = raw.displayThreshold;
             in.completedThreshold = raw.completedThreshold;
             in.gvarValue = gGameGlobalVars[raw.gvar];
+            in.completionOverride = questGuidanceEvalCompletionOverride(
+                raw.location,
+                raw.gvar,
+                raw.displayThreshold,
+                raw.completedThreshold);
 
             const char* locText = getmsg(&gMapMessageList, &mapMsgItem, raw.location);
             if (locText != nullptr) {
@@ -1073,12 +1090,18 @@ namespace {
     {
         gCachedDefsGen = gen;
         gCachedGvarValues.resize(static_cast<size_t>(rawCount > 0 ? rawCount : 0));
+        gCachedCompletionOverrides.resize(static_cast<size_t>(rawCount > 0 ? rawCount : 0));
         if (rawDefs == nullptr || gGameGlobalVars == nullptr) {
             return;
         }
         for (int i = 0; i < rawCount; i++) {
             int gvar = rawDefs[i].gvar;
             gCachedGvarValues[static_cast<size_t>(i)] = (gvar >= 0 && gvar < gGameGlobalVarsLength) ? gGameGlobalVars[gvar] : 0;
+            gCachedCompletionOverrides[static_cast<size_t>(i)] = questGuidanceEvalCompletionOverride(
+                rawDefs[i].location,
+                rawDefs[i].gvar,
+                rawDefs[i].displayThreshold,
+                rawDefs[i].completedThreshold);
         }
     }
 
@@ -1104,6 +1127,7 @@ void questTrackerInit()
     gLastQuestPollMs = 0;
     gCachedDefsGen = 0;
     gCachedGvarValues.clear();
+    gCachedCompletionOverrides.clear();
 }
 
 void questTrackerReset()
@@ -1112,6 +1136,7 @@ void questTrackerReset()
     gLastQuestPollMs = 0;
     gCachedDefsGen = 0;
     gCachedGvarValues.clear();
+    gCachedCompletionOverrides.clear();
     explorationUxClearQuestToast();
 }
 
@@ -1164,13 +1189,21 @@ void questTrackerPollTransitions(bool forceImmediate)
         return;
     }
 
-    // Zero-allocation fast path: skip string/map construction when no quest GVAR changed.
-    if (gen == gCachedDefsGen && static_cast<int>(gCachedGvarValues.size()) == rawCount) {
+    // Zero-allocation fast path: skip string/map construction when neither quest GVARs nor
+    // guidance completion overrides (e.g. secondary reward GVARs like GVAR 8 for Hakunin) changed.
+    if (gen == gCachedDefsGen
+        && static_cast<int>(gCachedGvarValues.size()) == rawCount
+        && static_cast<int>(gCachedCompletionOverrides.size()) == rawCount) {
         bool anyChanged = false;
         for (int i = 0; i < rawCount; i++) {
             int gvar = rawDefs[i].gvar;
             int val = (gvar >= 0 && gvar < gGameGlobalVarsLength) ? gGameGlobalVars[gvar] : 0;
-            if (val != gCachedGvarValues[static_cast<size_t>(i)]) {
+            int ov = questGuidanceEvalCompletionOverride(
+                rawDefs[i].location,
+                rawDefs[i].gvar,
+                rawDefs[i].displayThreshold,
+                rawDefs[i].completedThreshold);
+            if (val != gCachedGvarValues[static_cast<size_t>(i)] || ov != gCachedCompletionOverrides[static_cast<size_t>(i)]) {
                 anyChanged = true;
                 break;
             }

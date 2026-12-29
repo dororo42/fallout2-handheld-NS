@@ -288,6 +288,44 @@ int main()
         CHECK(!state.cityNameHasPinnedQuest("克拉马斯 sector-a"));
     }
 
+    // 6. Premature completion guard via completionOverride (e.g. Hakunin's Evil Plants:
+    //    killing spore plants sets gvar(9)=7 >= vanilla comp(6), while reward turn-in sets gvar(8)=2).
+    {
+        QuestTrackerState state;
+        std::vector<QuestDefInput> defs = {
+            makeDef(0, 1500, 100, 9, 2, 6, 4, "Arroyo", "Kill the evil plants", true),
+        };
+        defs[0].completionOverride = -1; // gvar(9)>=7 & gvar(8)>=2 is false
+        state.syncBaseline(defs);
+
+        auto active = state.getItems(QuestFilterTab::Active);
+        CHECK(active.size() == 1);
+        const int key = active[0].questKey;
+        CHECK(state.togglePin(key) == QuestPinToggleResult::Pinned);
+
+        // Killing the plants pushes gvar(9) to 7 (>= vanilla threshold 6), but reward is uncollected!
+        defs[0].gvarValue = 7;
+        defs[0].completionOverride = -1;
+        QuestPollResult midRes = state.pollTransitions(defs);
+        CHECK(!midRes.anyCompleted);
+        CHECK(state.isPinned(key));
+        CHECK(state.getItems(QuestFilterTab::Active).size() == 1);
+        CHECK(state.getItems(QuestFilterTab::Completed).empty());
+        QuestTransitionToast t;
+        CHECK(!state.popToast(&t));
+
+        // Returning to Hakunin collects Healing Powder -> gvar(8)=2 -> completionOverride becomes +1 while gvar(9) stays 7.
+        defs[0].completionOverride = 1;
+        QuestPollResult doneRes = state.pollTransitions(defs);
+        CHECK(doneRes.anyCompleted);
+        CHECK(!state.isPinned(key));
+        CHECK(state.getItems(QuestFilterTab::Active).empty());
+        CHECK(state.getItems(QuestFilterTab::Completed).size() == 1);
+        CHECK(state.popToast(&t));
+        CHECK(t.isCompleted);
+        CHECK(t.locationName == "Arroyo");
+    }
+
     std::printf("quest_tracker_test: ok\n");
     return EXIT_SUCCESS;
 }
