@@ -1986,30 +1986,38 @@
         notify(`已导入 ${added} 张本地截图`, 'ok', 2200);
       }
 
-      // ---------- Export Flow ----------
+      // ---------- Export Flow (chunked per-shot upload so 3K/4K tablet sessions never hit body limits) ----------
       async function exportAllForAi() {
         if (state.shots.length === 0) {
           notify('还没有截图可导出，请先抓屏或拖入截图', 'err');
           return;
         }
-        $('btnExport').disabled = true;
+        const btn = $('btnExport');
+        const origLabel = btn.textContent;
+        btn.disabled = true;
         try {
-          // Ensure every shot's image is loaded before rendering annotated PNGs
-          const items = [];
-          for (const shot of state.shots) {
+          const beginRes = await api('/api/export/begin', {
+            method: 'POST',
+            body: JSON.stringify({ sessionNote: sessionNoteInput.value.trim() }),
+          });
+          const exportId = beginRes.exportId;
+          for (let i = 0; i < state.shots.length; i++) {
+            const shot = state.shots[i];
+            btn.textContent = `⏳ 导出 ${i + 1}/${state.shots.length}...`;
             await ensureImageLoaded(shot);
             const annotatedDataUrl = renderAnnotatedPngDataUrl(shot);
-            items.push({
-              ...shot,
-              annotatedDataUrl,
+            await api('/api/export/shot', {
+              method: 'POST',
+              body: JSON.stringify({
+                exportId,
+                index: i + 1,
+                item: { ...shot, annotatedDataUrl },
+              }),
             });
           }
-          const res = await api('/api/export', {
+          const res = await api('/api/export/finish', {
             method: 'POST',
-            body: JSON.stringify({
-              sessionNote: sessionNoteInput.value.trim(),
-              items,
-            }),
+            body: JSON.stringify({ exportId }),
           });
           state.lastExport = res;
           $('exportDirPill').textContent = res.exportDir;
@@ -2019,7 +2027,8 @@
         } catch (err) {
           notify(`导出失败: ${err.message}`, 'err', 4500);
         } finally {
-          $('btnExport').disabled = false;
+          btn.textContent = origLabel;
+          btn.disabled = false;
         }
       }
 

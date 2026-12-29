@@ -715,6 +715,112 @@ class AnnotatorHandler(BaseHTTPRequestHandler):
             self._send_json({"ok": True})
             return
 
+        if path == "/api/export/begin":
+            ts_dir = EXPORTS_DIR / dt.datetime.now().strftime("feedback_%Y%m%d_%H%M%S")
+            ts_dir.mkdir(parents=True, exist_ok=True)
+            export_id = ts_dir.name
+            meta = {
+                "exportId": export_id,
+                "exportDir": ts_dir.resolve().as_posix(),
+                "sessionNote": str(body.get("sessionNote") or "").strip(),
+                "items": [],
+            }
+            (ts_dir / ".export_state.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+            self._send_json({"ok": True, "exportId": export_id, "exportDir": meta["exportDir"]})
+            return
+
+        if path == "/api/export/shot":
+            export_id = str(body.get("exportId") or "")
+            if not re.match(r"^feedback_[0-9_]+$", export_id):
+                self._send_json({"error": "Invalid exportId"}, HTTPStatus.BAD_REQUEST)
+                return
+            ts_dir = EXPORTS_DIR / export_id
+            state_path = ts_dir / ".export_state.json"
+            if not state_path.is_file():
+                self._send_json({"error": "Export session not found"}, HTTPStatus.NOT_FOUND)
+                return
+            item = body.get("item") or {}
+            idx = int(body.get("index") or 1)
+            fname = str(item.get("filename") or f"shot_{idx}.png")
+            raw_src = SHOTS_DIR / fname
+            slug = sanitize_filename(item.get("screenTag") or item.get("title") or Path(fname).stem, f"shot_{idx}")
+            raw_dst = ts_dir / f"{idx:02d}_{slug}_raw{raw_src.suffix if raw_src.is_file() else '.png'}"
+            ann_dst = ts_dir / f"{idx:02d}_{slug}_annotated.png"
+            if raw_src.is_file():
+                shutil.copy2(raw_src, raw_dst)
+            ann_data_url = str(item.get("annotatedDataUrl") or "")
+            m = re.match(r"^data:image/png;base64,(.+)$", ann_data_url, flags=re.DOTALL)
+            if m:
+                ann_dst.write_bytes(base64.b64decode(m.group(1)))
+            elif raw_src.is_file():
+                shutil.copy2(raw_src, ann_dst)
+            saved_rec = {
+                "id": item.get("id", ""),
+                "title": item.get("title", ""),
+                "screenTag": item.get("screenTag", ""),
+                "filename": fname,
+                "source": item.get("source", ""),
+                "deviceModel": item.get("deviceModel", ""),
+                "width": item.get("width", 0),
+                "height": item.get("height", 0),
+                "rawPath": raw_dst.resolve().as_posix(),
+                "annotatedPath": ann_dst.resolve().as_posix(),
+                "annotations": item.get("annotations", []),
+            }
+            with STATE_LOCK:
+                meta = json.loads(state_path.read_text(encoding="utf-8"))
+                meta["items"].append(saved_rec)
+                state_path.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+            self._send_json({"ok": True, "index": idx, "annotatedPath": saved_rec["annotatedPath"]})
+            return
+
+        if path == "/api/export/finish":
+            export_id = str(body.get("exportId") or "")
+            if not re.match(r"^feedback_[0-9_]+$", export_id):
+                self._send_json({"error": "Invalid exportId"}, HTTPStatus.BAD_REQUEST)
+                return
+            ts_dir = EXPORTS_DIR / export_id
+            state_path = ts_dir / ".export_state.json"
+            if not state_path.is_file():
+                self._send_json({"error": "Export session not found"}, HTTPStatus.NOT_FOUND)
+                return
+            with STATE_LOCK:
+                meta = json.loads(state_path.read_text(encoding="utf-8"))
+                try:
+                    state_path.unlink()
+                except OSError:
+                    pass
+            saved_files = meta["items"]
+            session_note = meta.get("sessionNote", "")
+            md_text = build_export_markdown(ts_dir.resolve(), {"sessionNote": session_note}, saved_files)
+            md_path = ts_dir / "feedback_request.md"
+            md_path.write_text(md_text, encoding="utf-8")
+            json_path = ts_dir / "feedback_request.json"
+            json_path.write_text(
+                json.dumps(
+                    {
+                        "exportedAt": dt.datetime.now().isoformat(timespec="seconds"),
+                        "exportDir": ts_dir.resolve().as_posix(),
+                        "sessionNote": session_note,
+                        "items": saved_files,
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                ),
+                encoding="utf-8",
+            )
+            ai_prompt = build_ai_prompt(ts_dir.resolve(), md_path.resolve(), saved_files, session_note)
+            self._send_json({
+                "ok": True,
+                "exportDir": ts_dir.resolve().as_posix(),
+                "markdownPath": md_path.resolve().as_posix(),
+                "jsonPath": json_path.resolve().as_posix(),
+                "markdown": md_text,
+                "aiPrompt": ai_prompt,
+                "count": len(saved_files),
+            })
+            return
+
         if path == "/api/export":
             items = body.get("items")
             if not isinstance(items, list) or not items:
