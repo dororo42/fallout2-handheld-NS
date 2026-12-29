@@ -1,6 +1,7 @@
 # Local audit scratch & game data packages
 audit_work/
 game_packages/
+device_feedback/
 /dist/
 /out/
 
