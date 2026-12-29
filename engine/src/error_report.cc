@@ -1586,25 +1586,30 @@ namespace {
         }
 
         ui.dim();
+        const bool retro = muiSkinIsRetroTheme();
         MuiScreenFrame frame = muiScreenFrameLayout(ui);
         const MuiRect& safe = frame.content;
-        float width = std::min(safe.w, ui.dp(environment ? 560.0f : 680.0f));
-        float height = std::min(safe.h, ui.dp(environment ? 200.0f : 460.0f));
+        float width = std::min(safe.w, ui.dp(environment ? 560.0f : (retro ? 700.0f : 680.0f)));
+        float height = std::min(safe.h, ui.dp(environment ? 220.0f : (retro ? 496.0f : 460.0f)));
         MuiRect card = { safe.centerX() - width / 2.0f, safe.centerY() - height / 2.0f, width, height };
         MuiRect rail = frame.windowed ? muiTabsBeside(ui, card) : frame.tabs;
         if (!editingNote && (muiGameScreenTabs(ui, rail, "report", MuiGameScreenTab::None, false) == MuiGameScreenTab::Back || ui.tappedOutside(card))) {
             back();
         }
         ui.panel(card);
-        MuiRect inner = card.inset(ui.dp(environment ? 16.0f : 10.0f));
-        float gap = ui.dp(4.0f);
+        // Riveted ChassisPanel metal border is ~18dp thick in Retro mode; generous inset keeps
+        // the title, top-right email address, tabs, log well, and chips strictly inside the steel cavity.
+        MuiRect inner = retro
+            ? card.inset(ui.dp(21.0f), ui.dp(20.0f))
+            : card.inset(ui.dp(environment ? 16.0f : 10.0f));
+        float gap = ui.dp(retro ? 6.0f : 4.0f);
         float cjkMin = muiMinCjkTextPx(ui, 9.5f);
 
         // Heading row + live recipient / status badge on right.
-        float headingH = ui.dp(environment ? 30.0f : 24.0f);
-        float badgeW = environment ? 0.0f : std::min(inner.w * 0.48f, ui.dp(230.0f));
+        float headingH = ui.dp(environment ? 30.0f : 26.0f);
+        float badgeW = environment ? 0.0f : std::min(inner.w * 0.46f, ui.dp(226.0f));
         MuiRect heading = { inner.x, inner.y, inner.w - (badgeW > 0.0f ? badgeW + gap : 0.0f), headingH };
-        muiDrawTextAligned(report.title, heading, muiFitTextSize(report.title, heading.w, ui.dp(environment ? 18.0f : 15.0f), cjkMin), theme.accent, MuiAlign::Start, MuiAlign::Center);
+        muiDrawTextAligned(report.title, heading, muiFitTextSize(report.title, heading.w, ui.dp(environment ? 18.0f : 15.5f), cjkMin), theme.accent, MuiAlign::Start, MuiAlign::Center);
         ui.mark("report.title", heading);
 
         if (!environment) {
@@ -1624,10 +1629,12 @@ namespace {
                 badgeColor = pal.dangerFg;
             } else {
                 badgeText = muiDecodeUtf8(kPortContactEmail);
-                badgeColor = theme.accent.withAlpha(220);
+                badgeColor = retro ? kSkinAmber : theme.accent.withAlpha(220);
             }
-            MuiRect badgeRect = { heading.right() + gap, inner.y, badgeW, headingH };
-            muiDrawTextAligned(badgeText, badgeRect, muiFitTextSize(badgeText, badgeRect.w, ui.dp(10.5f), ui.dp(8.5f)), badgeColor, MuiAlign::End, MuiAlign::Center);
+            MuiRect badgeRect = { heading.right() + gap, inner.y, std::max(inner.right() - (heading.right() + gap), ui.dp(40.0f)), headingH };
+            muiPushClip(badgeRect);
+            muiDrawTextAligned(badgeText, badgeRect.inset(ui.dp(2.0f), 0.0f), muiFitTextSize(badgeText, std::max(badgeRect.w - ui.dp(6.0f), ui.dp(24.0f)), ui.dp(11.0f), ui.dp(8.5f)), badgeColor, MuiAlign::End, MuiAlign::Center);
+            muiPopClip();
         }
 
         rebuildWrapped(ui, inner.w);
@@ -1647,7 +1654,7 @@ namespace {
         }
 
         // 3 Inspector Tabs: Summary / Full Script & Session Log / Crash & Hang Stack
-        float tabH = std::max(ui.dp(28.0f), muiMinTouchPx(ui, 28.0f));
+        float tabH = std::max(ui.dp(retro ? 32.0f : 28.0f), muiMinTouchPx(ui, 28.0f));
         MuiRect tabRow = { inner.x, y + gap, inner.w, tabH };
         const int tabMsgIds[3] = { 1872, 1873, 1874 };
         const char* tabFallbacks[3] = { "Summary", "Full Scripts & Log", "Crash / Hang Stack" };
@@ -1659,21 +1666,31 @@ namespace {
             bool active = (activeTab == t);
             bool pressed = false;
             if (ui.touchable(tabId, tr, &pressed) && !active) {
+                if (retro) {
+                    muiSkinPlayButtonSound(false);
+                }
                 activeTab = t;
                 resetScroll = true;
                 wrapWidth = -1.0f;
                 rebuildWrapped(ui, inner.w);
             }
-            muiFillRoundRect(tr, ui.dp(5.0f), pressed ? theme.buttonPressed : (active ? theme.buttonPrimary : theme.button));
-            muiStrokeRoundRect(tr, ui.dp(5.0f), ui.dp(1.0f), active ? theme.accent : theme.buttonBorder);
-            float sz = muiFitTextSize(label, tr.w - ui.dp(8.0f), ui.dp(11.0f), ui.dp(8.5f));
-            muiDrawTextAligned(label, tr, sz, active && !pressed ? theme.buttonPrimaryText : theme.buttonText, MuiAlign::Center, MuiAlign::Center);
+            float sz = muiFitTextSize(label, tr.w - ui.dp(10.0f), ui.dp(retro ? 12.0f : 11.0f), ui.dp(8.5f));
+            if (retro) {
+                muiSkinDrawIndustrialButton(tr, ui.pixelsPerDp, label, sz, active ? MuiButtonStyle::AccentBorder : MuiButtonStyle::Normal, pressed, ui.isFocused(tabId));
+                if (active) {
+                    muiFillRect({ tr.x + ui.dp(8.0f), tr.bottom() - ui.dp(3.0f), std::max(tr.w - ui.dp(16.0f), ui.dp(8.0f)), ui.dp(2.0f) }, kSkinAmber);
+                }
+            } else {
+                muiFillRoundRect(tr, ui.dp(5.0f), pressed ? theme.buttonPressed : (active ? theme.buttonPrimary : theme.button));
+                muiStrokeRoundRect(tr, ui.dp(5.0f), ui.dp(1.0f), active ? theme.accent : theme.buttonBorder);
+                muiDrawTextAligned(label, tr, sz, active && !pressed ? theme.buttonPrimaryText : theme.buttonText, MuiAlign::Center, MuiAlign::Center);
+            }
         }
 
         // Bottom fixed action controls.
-        float secH = ui.dp(32.0f);
-        float sendH = ui.dp(34.0f);
-        float catH = ui.dp(26.0f);
+        float secH = ui.dp(retro ? 34.0f : 32.0f);
+        float sendH = ui.dp(retro ? 36.0f : 34.0f);
+        float catH = ui.dp(retro ? 30.0f : 26.0f);
         MuiRect bottomRow = { inner.x, inner.bottom() - secH, inner.w, secH };
         MuiRect sendRow = { inner.x, bottomRow.y - gap - sendH, inner.w, sendH };
         MuiRect catRow = { inner.x, sendRow.y - gap - catH, inner.w, catH };
@@ -1691,11 +1708,22 @@ namespace {
             bool sel = (categoryIndex == c);
             bool pressed = false;
             if (ui.touchable(cid, cr, &pressed)) {
+                if (retro) {
+                    muiSkinPlayButtonSound(false);
+                }
                 categoryIndex = c;
             }
-            muiFillRoundRect(cr, ui.dp(4.0f), pressed ? theme.buttonPressed : (sel ? theme.accent.withAlpha(55) : theme.button));
-            muiStrokeRoundRect(cr, ui.dp(4.0f), ui.dp(1.0f), sel ? theme.accent : theme.buttonBorder);
-            muiDrawTextAligned(clabel, cr, muiFitTextSize(clabel, cr.w - ui.dp(4.0f), ui.dp(10.0f), ui.dp(8.0f)), sel ? theme.accent : theme.textDim, MuiAlign::Center, MuiAlign::Center);
+            float cSz = muiFitTextSize(clabel, cr.w - ui.dp(8.0f), ui.dp(retro ? 11.0f : 10.0f), ui.dp(8.0f));
+            if (retro) {
+                muiSkinDrawIndustrialButton(cr, ui.pixelsPerDp, clabel, cSz, sel ? MuiButtonStyle::AccentBorder : MuiButtonStyle::Normal, pressed, ui.isFocused(cid));
+                if (sel) {
+                    muiFillCircle(cr.right() - ui.dp(5.5f), cr.y + ui.dp(5.5f), ui.dp(2.2f), kSkinAmber);
+                }
+            } else {
+                muiFillRoundRect(cr, ui.dp(4.0f), pressed ? theme.buttonPressed : (sel ? theme.accent.withAlpha(55) : theme.button));
+                muiStrokeRoundRect(cr, ui.dp(4.0f), ui.dp(1.0f), sel ? theme.accent : theme.buttonBorder);
+                muiDrawTextAligned(clabel, cr, cSz, sel ? theme.accent : theme.textDim, MuiAlign::Center, MuiAlign::Center);
+            }
         }
         MuiRect noteRect = { catRow.right() - noteBtnW, catRow.y, noteBtnW, catH };
         std::u32string noteLabel = noteText.empty() ? (U"+ " + text(1880, "Add note")) : noteText;
@@ -1770,11 +1798,15 @@ namespace {
 
         // Scrollable full diagnostic log viewer between tab row and category row.
         MuiRect box = { inner.x, tabRow.bottom() + gap, inner.w, std::max(0.0f, catRow.y - tabRow.bottom() - gap * 2.0f) };
-        muiFillRoundRect(box, ui.dp(4.0f), pal.crtBg);
-        muiStrokeRoundRect(box, ui.dp(4.0f), ui.dp(1.0f), theme.panelBorder);
-        float logSize = std::max(muiMinCjkTextPx(ui, 10.0f), ui.dp(10.5f));
+        if (retro) {
+            muiSkinDrawCrtPanel(box, ui.pixelsPerDp, false);
+        } else {
+            muiFillRoundRect(box, ui.dp(4.0f), pal.crtBg);
+            muiStrokeRoundRect(box, ui.dp(4.0f), ui.dp(1.0f), theme.panelBorder);
+        }
+        float logSize = std::max(muiMinCjkTextPx(ui, 10.0f), ui.dp(retro ? 11.0f : 10.5f));
         float row = muiLineHeight(logSize);
-        MuiRect content = box.inset(ui.dp(6.0f));
+        MuiRect content = retro ? box.inset(ui.dp(14.0f), ui.dp(12.0f)) : box.inset(ui.dp(6.0f));
         if (resetScroll) {
             ui.setScroll("report.text", 0.0f);
             resetScroll = false;

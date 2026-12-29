@@ -2540,10 +2540,11 @@ namespace {
     void PreferencesScreen::buildHandheldMods(MuiContext& ui, const MuiRect& rect)
     {
         const MuiThemePalette& pal = muiSkinPalette();
+        const bool retro = muiSkinIsRetroTheme();
         const float touchMin = ui.dp(tall ? 42.0f : 36.0f);
         const float cjkMin = ui.dp(10.5f);
         muiSkinDrawSurfacePanel(rect, ui.pixelsPerDp, MuiSurfaceVariant::RecessedCrt);
-        MuiRect inner = rect.inset(ui.dp(10.0f));
+        MuiRect inner = rect.inset(ui.dp(retro ? 12.0f : 10.0f));
 
         if (!modsCacheValid) {
             modsCacheValid = true;
@@ -2622,28 +2623,43 @@ namespace {
             MuiRect chip = { inner.x + f * (chipW + chipGap), yCursor, chipW, filterH };
             bool active = (modFilterMode == kFilters[f].mode);
             std::u32string label = muiDecodeGameText(muiText(kFilters[f].msgId, kFilters[f].fallback));
-            if (ui.button("prefs.mods.filter." + std::to_string(f), chip, label, active ? MuiButtonStyle::Primary : MuiButtonStyle::Normal)) {
-                if (!active) {
-                    _gsound_red_butt_press(-1, 0);
-                    modFilterMode = kFilters[f].mode;
-                    resetScroll = true;
+            bool clicked = false;
+            if (retro) {
+                std::string fid = "prefs.mods.filter." + std::to_string(f);
+                bool fp = false;
+                clicked = ui.touchable(fid, chip, &fp);
+                float fSz = std::max(cjkMin, muiFitTextSize(label, chip.w - ui.dp(10.0f), ui.dp(tall ? 14.0f : 12.5f), cjkMin));
+                muiSkinDrawIndustrialButton(chip, ui.pixelsPerDp, label, fSz, active ? MuiButtonStyle::AccentBorder : MuiButtonStyle::Normal, fp, ui.isFocused(fid));
+                if (active) {
+                    muiFillRect({ chip.x + ui.dp(8.0f), chip.bottom() - ui.dp(3.0f), std::max(chip.w - ui.dp(16.0f), ui.dp(8.0f)), ui.dp(2.0f) }, kSkinAmber);
                 }
+            } else {
+                clicked = ui.button("prefs.mods.filter." + std::to_string(f), chip, label, active ? MuiButtonStyle::Primary : MuiButtonStyle::Normal);
+            }
+            if (clicked && !active) {
+                _gsound_red_butt_press(-1, 0);
+                modFilterMode = kFilters[f].mode;
+                resetScroll = true;
             }
         }
         std::string countStr = std::to_string(enabledMods) + " / " + std::to_string(totalMods);
         MuiRect countRect = { inner.right() - countW, yCursor, countW, filterH };
-        muiDrawTextAligned(muiDecodeUtf8(countStr.c_str()), countRect, std::max(cjkMin, ui.dp(12.0f)), pal.warningAccent, MuiAlign::End, MuiAlign::Center);
+        muiDrawTextAligned(muiDecodeUtf8(countStr.c_str()), countRect, std::max(cjkMin, ui.dp(tall ? 14.0f : 12.5f)), pal.warningAccent, MuiAlign::End, MuiAlign::Center);
         yCursor += filterH + gap;
 
         // Prominent restart-to-apply banner whenever any mod toggle was modified.
         if (modsRestartPending) {
-            float bannerH = ui.dp(tall ? 34.0f : 30.0f);
+            float bannerH = ui.dp(tall ? 36.0f : 32.0f);
             MuiRect banner = { inner.x, yCursor, inner.w, bannerH };
-            muiFillRoundRect(banner, ui.dp(4.0f), pal.selectedFill);
-            muiStrokeRoundRect(banner, ui.dp(4.0f), ui.dp(1.2f), pal.warningAccent);
+            if (retro) {
+                muiSkinDrawTooltipFrame(banner, ui.pixelsPerDp);
+            } else {
+                muiFillRoundRect(banner, ui.dp(4.0f), pal.selectedFill);
+                muiStrokeRoundRect(banner, ui.dp(4.0f), ui.dp(1.2f), pal.warningAccent);
+            }
             std::u32string bannerText = muiDecodeGameText(muiText(1762, "Mod changes saved. Restart game to apply."));
-            float bSz = std::max(cjkMin, muiFitTextSize(bannerText, banner.w - ui.dp(14.0f), ui.dp(11.5f), cjkMin));
-            muiDrawTextAligned(bannerText, banner.inset(ui.dp(6.0f), 0.0f), bSz, pal.warningAccent, MuiAlign::Center, MuiAlign::Center);
+            float bSz = std::max(cjkMin, muiFitTextSize(bannerText, banner.w - ui.dp(18.0f), ui.dp(tall ? 13.0f : 11.5f), cjkMin));
+            muiDrawTextAligned(bannerText, banner.inset(ui.dp(8.0f), 0.0f), bSz, pal.warningAccent, MuiAlign::Center, MuiAlign::Center);
             yCursor += bannerH + gap;
         }
 
@@ -2674,9 +2690,9 @@ namespace {
         diagLines.push_back({ muiDecodeUtf8("Language: ") + muiDecodeUtf8(settings.system.language.c_str()) + U"  |  Mounted Archives: " + muiDecodeUtf8(std::to_string(cachedMountedArchives.size()).c_str()), pal.phosphorPrimary });
 
         MuiRect listRect = { inner.x, yCursor, inner.w, std::max(ui.dp(60.0f), inner.bottom() - yCursor) };
-        float rowH = std::max(ui.dp(tall ? 46.0f : 42.0f), touchMin);
-        float rowGap = ui.dp(5.0f);
-        float headerH = ui.dp(22.0f);
+        float rowH = std::max(ui.dp(tall ? 52.0f : 44.0f), touchMin);
+        float rowGap = ui.dp(retro ? 6.0f : 5.0f);
+        float headerH = ui.dp(tall ? 26.0f : 22.0f);
         float modListH = headerH + (visibleIndices.empty() ? rowH : static_cast<float>(visibleIndices.size()) * (rowH + rowGap));
         float diagH = static_cast<float>(diagLines.size()) * (lineH + ui.dp(3.0f)) + ui.dp(10.0f);
         float totalH = modListH + diagH;
@@ -2691,7 +2707,7 @@ namespace {
 
         std::u32string sectionTitle = muiDecodeGameText(muiText(1761, "Visual Mod Manager (mods_order.txt)"));
         if (y + headerH >= listRect.y && y <= listRect.bottom()) {
-            muiDrawTextShadowed(sectionTitle, listRect.x, y, std::max(cjkMin, ui.dp(12.0f)), pal.warningAccent);
+            muiDrawTextShadowed(sectionTitle, listRect.x, y, std::max(cjkMin, ui.dp(tall ? 14.0f : 12.5f)), pal.warningAccent);
         }
         y += headerH;
 
@@ -2711,31 +2727,53 @@ namespace {
                     bool focused = ui.isFocused(rowId);
 
                     bool locked = (entry.policy == SfallModPolicyKind::CoreRequired || entry.policy == SfallModPolicyKind::BlockedX86);
-                    MuiColor bg = pressed ? pal.selectedFill : (entry.enabled ? pal.panelBg : pal.crtBg.withAlpha(220));
-                    MuiColor border = focused ? pal.focusBracket
-                        : (entry.policy == SfallModPolicyKind::BlockedX86 ? pal.dangerBorder.withAlpha(190)
-                            : (entry.enabled ? pal.phosphorPrimary.withAlpha(180) : pal.divider));
-                    muiFillRoundRect(rowRect, ui.dp(4.0f), bg);
-                    muiStrokeRoundRect(rowRect, ui.dp(4.0f), ui.dp(focused ? 1.8f : 1.0f), border);
-
-                    float pillW = std::min(ui.dp(82.0f), rowRect.w * 0.24f);
-                    MuiRect pillRect = { rowRect.right() - pillW - ui.dp(8.0f), rowRect.y + (rowRect.h - ui.dp(26.0f)) * 0.5f, pillW, ui.dp(26.0f) };
-                    MuiColor pillBg = entry.policy == SfallModPolicyKind::BlockedX86 ? pal.dangerPressedFill
-                        : (entry.enabled ? pal.selectedFill : pal.crtBg);
-                    MuiColor pillFg = entry.policy == SfallModPolicyKind::BlockedX86 ? pal.dangerBorder
-                        : (entry.enabled ? pal.phosphorBright : pal.textMuted);
-                    muiFillRoundRect(pillRect, ui.dp(13.0f), pillBg);
-                    muiStrokeRoundRect(pillRect, ui.dp(13.0f), ui.dp(1.0f), pillFg.withAlpha(200));
+                    float pillW = std::min(ui.dp(tall ? 96.0f : 86.0f), rowRect.w * 0.25f);
+                    float pillH = ui.dp(tall ? 30.0f : 26.0f);
+                    MuiRect pillRect = { rowRect.right() - pillW - ui.dp(8.0f), rowRect.y + (rowRect.h - pillH) * 0.5f, pillW, pillH };
                     std::u32string pillLabel = muiDecodeGameText(muiText(
                         entry.policy == SfallModPolicyKind::BlockedX86 ? 1764 : (entry.enabled ? 1766 : 1767),
                         entry.policy == SfallModPolicyKind::BlockedX86 ? "x86 Blocked" : (entry.enabled ? "ON" : "OFF")));
-                    float pillSz = std::max(cjkMin, muiFitTextSize(pillLabel, pillRect.w - ui.dp(8.0f), ui.dp(10.5f), cjkMin));
-                    muiDrawTextAligned(pillLabel, pillRect, pillSz, pillFg, MuiAlign::Center, MuiAlign::Center);
 
-                    MuiRect textArea = { rowRect.x + ui.dp(8.0f), rowRect.y + ui.dp(3.0f), pillRect.x - rowRect.x - ui.dp(14.0f), rowRect.h - ui.dp(6.0f) };
+                    if (retro) {
+                        muiSkinDrawCastShadow(rowRect, ui.pixelsPerDp, 0.7f, 3.0f);
+                        muiSkinDrawSlot(rowRect, ui.pixelsPerDp, entry.enabled || pressed, pressed);
+                        MuiColor stripCol = entry.policy == SfallModPolicyKind::BlockedX86 ? kSkinDangerRed
+                            : (entry.policy == SfallModPolicyKind::CoreRequired ? kSkinAmber
+                                : (entry.enabled ? kSkinCrtGreen : kSkinSteelLight.withAlpha(140)));
+                        muiFillRect({ rowRect.x + ui.dp(3.0f), rowRect.y + ui.dp(4.0f), ui.dp(3.0f), std::max(rowRect.h - ui.dp(8.0f), ui.dp(6.0f)) }, stripCol);
+                        if (focused) {
+                            muiSkinDrawFocusBrackets(rowRect, ui.pixelsPerDp, ui.now);
+                        }
+
+                        MuiButtonStyle pillStyle = entry.policy == SfallModPolicyKind::BlockedX86 ? MuiButtonStyle::Danger
+                            : (entry.enabled ? MuiButtonStyle::AccentBorder : MuiButtonStyle::Normal);
+                        float pillSz = std::max(cjkMin, muiFitTextSize(pillLabel, pillRect.w - ui.dp(20.0f), ui.dp(tall ? 12.0f : 11.0f), cjkMin));
+                        muiSkinDrawIndustrialButton(pillRect, ui.pixelsPerDp, pillLabel, pillSz, pillStyle, pressed, false);
+                        MuiColor ledCol = entry.policy == SfallModPolicyKind::BlockedX86 ? kSkinLedRed
+                            : (entry.enabled ? pal.phosphorBright : pal.ledOff);
+                        muiFillCircle(pillRect.right() - ui.dp(7.0f), pillRect.centerY(), ui.dp(2.6f), ledCol);
+                    } else {
+                        MuiColor bg = pressed ? pal.selectedFill : (entry.enabled ? pal.panelBg : pal.crtBg.withAlpha(220));
+                        MuiColor border = focused ? pal.focusBracket
+                            : (entry.policy == SfallModPolicyKind::BlockedX86 ? pal.dangerBorder.withAlpha(190)
+                                : (entry.enabled ? pal.phosphorPrimary.withAlpha(180) : pal.divider));
+                        muiFillRoundRect(rowRect, ui.dp(4.0f), bg);
+                        muiStrokeRoundRect(rowRect, ui.dp(4.0f), ui.dp(focused ? 1.8f : 1.0f), border);
+
+                        MuiColor pillBg = entry.policy == SfallModPolicyKind::BlockedX86 ? pal.dangerPressedFill
+                            : (entry.enabled ? pal.selectedFill : pal.crtBg);
+                        MuiColor pillFg = entry.policy == SfallModPolicyKind::BlockedX86 ? pal.dangerBorder
+                            : (entry.enabled ? pal.phosphorBright : pal.textMuted);
+                        muiFillRoundRect(pillRect, ui.dp(13.0f), pillBg);
+                        muiStrokeRoundRect(pillRect, ui.dp(13.0f), ui.dp(1.0f), pillFg.withAlpha(200));
+                        float pillSz = std::max(cjkMin, muiFitTextSize(pillLabel, pillRect.w - ui.dp(8.0f), ui.dp(10.5f), cjkMin));
+                        muiDrawTextAligned(pillLabel, pillRect, pillSz, pillFg, MuiAlign::Center, MuiAlign::Center);
+                    }
+
+                    MuiRect textArea = { rowRect.x + ui.dp(retro ? 12.0f : 8.0f), rowRect.y + ui.dp(3.0f), pillRect.x - rowRect.x - ui.dp(retro ? 18.0f : 14.0f), rowRect.h - ui.dp(6.0f) };
                     std::string titleStr = "#" + std::to_string(idx + 1) + "  " + entry.modPath;
                     std::u32string titleU32 = muiDecodeUtf8(titleStr.c_str());
-                    float titleSz = std::max(cjkMin, muiFitTextSize(titleU32, textArea.w, ui.dp(tall ? 13.0f : 11.5f), cjkMin));
+                    float titleSz = std::max(cjkMin, muiFitTextSize(titleU32, textArea.w, ui.dp(tall ? 15.0f : 13.0f), cjkMin));
                     MuiColor titleColor = entry.policy == SfallModPolicyKind::BlockedX86 ? pal.dangerBorder
                         : (entry.enabled ? pal.phosphorBright : pal.textMuted);
                     muiDrawTextAligned(titleU32, { textArea.x, textArea.y, textArea.w, textArea.h * 0.56f }, titleSz, titleColor, MuiAlign::Start, MuiAlign::Center);
@@ -2755,7 +2793,7 @@ namespace {
                         subU32 = muiDecodeUtf8(entry.inlineComment.c_str());
                     }
                     if (!subU32.empty()) {
-                        float subSz = std::max(cjkMin, muiFitTextSize(subU32, textArea.w, ui.dp(10.5f), cjkMin));
+                        float subSz = std::max(cjkMin, muiFitTextSize(subU32, textArea.w, ui.dp(tall ? 12.5f : 11.0f), cjkMin));
                         muiDrawTextAligned(subU32, { textArea.x, textArea.y + textArea.h * 0.52f, textArea.w, textArea.h * 0.48f }, subSz, subCol, MuiAlign::Start, MuiAlign::Center);
                     }
 
@@ -2970,14 +3008,21 @@ namespace {
     bool PreferencesScreen::isRetroAdvancedRow(const Row& row) const
     {
         if (row.section == Section::HandheldDisplay) {
-            // Core Appearance & Quest Guidance rows stay front-and-center; power-user tuning folds under Advanced.
+            // Core Appearance, Typography, Zoom, Minimap & Quest Guidance stay directly visible;
+            // only deep power-user overrides fold into the numbered Advanced accordion.
             switch (row.textId) {
             case 1675: // UI Visual Theme
             case 1950: // Device UI Form Factor
             case 1970: // Quick Menu Style
             case 1680: // UI Scale Preset
             case 1657: // HUD Complexity Preset
+            case 1465: // Touch HUD Opacity (%)
+            case 1449: // Default Map Zoom (%)
+            case kTextGameTextSize: // Game text size
+            case kTextFont: // Font
+            case 1530: // Dialog Font Tier
             case 1536: // On-Screen HUD Minimap
+            case 1537: // Minimap Size
             case 1916: // Guidance Style (Progressive Explorer / Modern CRPG / Classic Guided / Off)
             case 1900: // Quest Overhead Markers (shown in Classic Guided)
             case 1904: // Quest Waypoint & Compass (shown in Classic Guided)
@@ -2997,6 +3042,7 @@ namespace {
             case 1447:
             case 1464:
             case 1754:
+            case 1604: // LAN QR Save Transfer
                 return false;
             default:
                 return true;
@@ -3122,15 +3168,33 @@ namespace {
         }
         rightEdge = fbRect.x - btnGap;
 
-        if (edited.cheatsEnabled && inGame && gDude != nullptr) {
-            float edW = std::clamp(hIn.w * 0.13f, ui.dp(68.0f), ui.dp(96.0f));
+        if (inGame && gDude != nullptr) {
+            // Always surface the Protagonist Editor button in the Control Center header while in-game so
+            // players can find it immediately; tapping when disabled enables cheats_enabled and opens it.
+            float edW = std::clamp(hIn.w * 0.135f, ui.dp(72.0f), ui.dp(102.0f));
             MuiRect edRect = { rightEdge - edW, hIn.y, edW, hIn.h };
             bool ep = false;
             if (ui.touchable("prefs.header.cheats", edRect, &ep)) {
                 muiSkinPlayButtonSound(false);
+                if (!edited.cheatsEnabled) {
+                    edited.cheatsEnabled = true;
+                    applied.cheatsEnabled = true;
+                    settings.handheld.cheats_enabled = true;
+                    settingsSave();
+                }
                 pendingFiles = FilesAction::OpenCheats;
             }
-            muiSkinDrawIndustrialButton(edRect, ui.pixelsPerDp, muiDecodeGameText(muiText(1774, "Editor")), ui.dp(kUiFontBodyDp - 0.5f), MuiButtonStyle::AccentBorder, ep, ui.isFocused("prefs.header.cheats"));
+            muiSkinDrawIndustrialButton(
+                edRect,
+                ui.pixelsPerDp,
+                muiDecodeGameText(muiText(1774, "Editor")),
+                ui.dp(tall ? 14.0f : 12.5f),
+                edited.cheatsEnabled ? MuiButtonStyle::AccentBorder : MuiButtonStyle::Normal,
+                ep,
+                ui.isFocused("prefs.header.cheats"));
+            if (edited.cheatsEnabled) {
+                muiFillCircle(edRect.right() - ui.dp(7.0f), edRect.y + ui.dp(7.0f), ui.dp(2.5f), kSkinAmber);
+            }
             rightEdge = edRect.x - btnGap;
         }
 
@@ -3180,7 +3244,7 @@ namespace {
             bool pressed = false;
             bool tapped = ui.touchable(kSidebarTabs[i].id, tabR, &pressed);
             std::u32string tabLbl = muiDecodeGameText(muiText(kSidebarTabs[i].textId, kSidebarTabs[i].fallback));
-            muiSkinDrawIndustrialButton(tabR, ui.pixelsPerDp, tabLbl, ui.dp(kUiFontSubBtnDp),
+            muiSkinDrawIndustrialButton(tabR, ui.pixelsPerDp, tabLbl, ui.dp(tall ? 15.0f : 13.5f),
                 active ? MuiButtonStyle::Primary : MuiButtonStyle::Normal, pressed, ui.isFocused(kSidebarTabs[i].id));
 
             // Dedicated photorealistic 1998 industrial faceted jewel pilot-lamp icon (lit red / unlit dark glass).
@@ -3240,7 +3304,7 @@ namespace {
         }
 
         if (subTabs.size() > 1) {
-            float subH = ui.dp(34.0f);
+            float subH = ui.dp(tall ? 40.0f : 36.0f);
             MuiRect subBar = { rIn.x, ry, rIn.w, subH };
             std::vector<std::u32string> subLabels;
             int subIdx = 0;
@@ -3328,7 +3392,7 @@ namespace {
 
         // Render active `[?]` help Tooltip floating cleanly on top of everything.
         if (openTooltipRowId != -1 && !openTooltipBody.empty()) {
-            std::vector<std::u32string> lines = muiWrapText(openTooltipBody, ui.dp(248.0f), ui.dp(12.0f));
+            std::vector<std::u32string> lines = muiWrapText(openTooltipBody, ui.dp(268.0f), ui.dp(tall ? 13.5f : 12.5f));
             muiDisclosureDrawTooltip(ui, openTooltipAnchor, openTooltipTitle, lines);
             if (ui.tappedOutside(openTooltipAnchor)) {
                 openTooltipRowId = -1;
@@ -3346,6 +3410,7 @@ namespace {
 
         std::vector<size_t> primaryIndices;
         std::vector<size_t> advancedIndices;
+        int advancedOptionCount = 0;
         for (size_t i = 0; i < rows.size(); i++) {
             const Row& row = rows[i];
             if (row.section != section || (row.shown && !row.shown(edited))) {
@@ -3353,14 +3418,17 @@ namespace {
             }
             if (isRetroAdvancedRow(row)) {
                 advancedIndices.push_back(i);
+                if (row.kind != RowKind::Header) {
+                    ++advancedOptionCount;
+                }
             } else {
                 primaryIndices.push_back(i);
             }
         }
 
-        const float stdRowH = ui.dp(tall ? 50.0f : 46.0f);
-        const float hdrRowH = ui.dp(32.0f);
-        const float accH = advancedIndices.empty() ? 0.0f : ui.dp(34.0f);
+        const float stdRowH = ui.dp(tall ? 54.0f : 48.0f);
+        const float hdrRowH = ui.dp(tall ? 36.0f : 32.0f);
+        const float accH = advancedIndices.empty() ? 0.0f : ui.dp(tall ? 38.0f : 34.0f);
         const float accGap = advancedIndices.empty() ? 0.0f : ui.dp(8.0f);
 
         auto calcRowH = [&](size_t idx) -> float {
@@ -3413,6 +3481,10 @@ namespace {
             MuiRect accRect = { inner.x, y, inner.w, accH };
             if (accRect.bottom() >= inner.y && accRect.y <= inner.bottom()) {
                 std::u32string accLbl = muiDecodeGameText(muiText(1977, "Advanced & Compatibility"));
+                if (advancedOptionCount > 0) {
+                    std::string cnt = " (" + std::to_string(advancedOptionCount) + ")";
+                    accLbl += muiDecodeUtf8(cnt.c_str());
+                }
                 if (muiDisclosureAccordionBar(ui, "prefs.advanced_toggle", accRect, accLbl, advancedExpanded)) {
                     advancedExpanded = !advancedExpanded;
                     openTooltipRowId = -1;
@@ -3443,7 +3515,7 @@ namespace {
 
         if (row.kind == RowKind::Header) {
             MuiRect hdr = { rect.x + ui.dp(4.0f), rect.y + ui.dp(6.0f), rect.w - ui.dp(8.0f), rect.h - ui.dp(8.0f) };
-            muiDrawTextAligned(label, hdr, ui.dp(12.5f), kSkinAmber, MuiAlign::Start, MuiAlign::Center);
+            muiDrawTextAligned(label, hdr, ui.dp(tall ? 15.0f : 13.5f), kSkinAmber, MuiAlign::Start, MuiAlign::Center);
             muiFillRect({ rect.x, rect.bottom() - ui.dp(1.0f), rect.w, ui.dp(1.0f) }, kSkinBronze.withAlpha(90));
             return;
         }
@@ -3487,10 +3559,11 @@ namespace {
             x += dot * 2.0f + ui.dp(6.0f);
         }
 
-        float tipBtnSz = hasHelp ? ui.dp(24.0f) : 0.0f;
-        float tipGap = hasHelp ? ui.dp(7.0f) : 0.0f;
+        float labelTargetPx = ui.dp(tall ? 16.0f : 14.5f);
+        float tipBtnSz = hasHelp ? ui.dp(tall ? 17.5f : 16.0f) : 0.0f;
+        float tipGap = hasHelp ? ui.dp(6.0f) : 0.0f;
         float maxLabelW = std::max(control.x - x - ui.dp(10.0f) - tipBtnSz - tipGap, ui.dp(40.0f));
-        float labelSz = muiFitTextSize(label, maxLabelW, ui.dp(kUiFontBodyDp), ui.dp(10.5f));
+        float labelSz = muiFitTextSize(label, maxLabelW, labelTargetPx, ui.dp(11.5f));
         float textW = std::min(muiTextWidth(label, labelSz), maxLabelW);
 
         MuiRect labelRect = { x, rect.y, maxLabelW, rect.h };
@@ -3502,7 +3575,7 @@ namespace {
             MuiRect tipR = { x + textW + tipGap, rect.centerY() - tipBtnSz * 0.5f, tipBtnSz, tipBtnSz };
             bool tipActive = (openTooltipRowId == row.textId);
             bool tipPressed = false;
-            if (ui.touchable("prefs.tip." + std::to_string(row.textId), tipR.inset(-ui.dp(4.0f)), &tipPressed)) {
+            if (ui.touchable("prefs.tip." + std::to_string(row.textId), tipR.inset(-ui.dp(7.0f)), &tipPressed)) {
                 muiSkinPlayButtonSound(false);
                 if (tipActive) {
                     openTooltipRowId = -1;
@@ -3516,11 +3589,11 @@ namespace {
             if (tipActive) {
                 openTooltipAnchor = tipR;
             }
-            muiSkinDrawRoundCastShadow(tipR.centerX(), tipR.centerY(), tipBtnSz * 0.44f, ui.pixelsPerDp, tipPressed ? 0.25f : 0.7f);
+            muiSkinDrawRoundCastShadow(tipR.centerX(), tipR.centerY(), tipBtnSz * 0.44f, ui.pixelsPerDp, tipPressed ? 0.25f : 0.65f);
             if (!muiRetroDrawUiIcon((tipActive || tipPressed) ? RetroUiIconId::HelpQuestionActive : RetroUiIconId::HelpQuestionIdle, tipR)) {
                 muiFillCircle(tipR.centerX(), tipR.centerY(), tipBtnSz * 0.5f, tipActive ? kSkinAmber : kSkinSteelBg);
                 muiStrokeCircle(tipR.centerX(), tipR.centerY(), tipBtnSz * 0.5f, ui.dp(1.1f), tipActive ? kSkinFocusGold : kSkinBronze);
-                muiDrawTextAligned(U"?", tipR, ui.dp(11.0f), tipActive ? muiRgb(0x16120B) : kSkinAmber, MuiAlign::Center, MuiAlign::Center);
+                muiDrawTextAligned(U"?", tipR, ui.dp(tall ? 10.5f : 9.5f), tipActive ? muiRgb(0x16120B) : kSkinAmber, MuiAlign::Center, MuiAlign::Center);
             }
         }
 
@@ -3587,7 +3660,7 @@ namespace {
             }
 
             std::u32string valText = muiDecodeGameText(row.format(row.get(edited)).c_str());
-            muiDrawTextAligned(valText, { control.right() - valueW, control.y, valueW, control.h }, ui.dp(12.5f), kSkinCrtGreenBright, MuiAlign::End, MuiAlign::Center);
+            muiDrawTextAligned(valText, { control.right() - valueW, control.y, valueW, control.h }, ui.dp(tall ? 14.5f : 13.0f), kSkinCrtGreenBright, MuiAlign::End, MuiAlign::Center);
 
             if (dragging) {
                 heldSlider = static_cast<int>(index);
@@ -3614,7 +3687,7 @@ namespace {
                     muiSkinPlayButtonSound(true);
                     pendingFiles = row.filesAction;
                 }
-                muiSkinDrawIndustrialButton(control, ui.pixelsPerDp, btnLabel, ui.dp(kUiFontBodyDp - 0.5f), MuiButtonStyle::Primary, ap, ui.isFocused(id));
+                muiSkinDrawIndustrialButton(control, ui.pixelsPerDp, btnLabel, ui.dp(tall ? 14.5f : 13.0f), MuiButtonStyle::Primary, ap, ui.isFocused(id));
             }
             break;
         }

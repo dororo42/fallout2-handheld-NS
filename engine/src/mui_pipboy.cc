@@ -438,19 +438,21 @@ namespace {
             // left red dome-button rail, and wide green phosphor CRT display.
             ui.region(content);
             muiSkinDrawMetalPanel(content, ui.pixelsPerDp, true, false);
-            MuiRect inner = content.inset(ui.dp(8.0f));
+            // Riveted ChassisPanel border is ~18dp thick; generous inset guarantees the 6 left
+            // nav plates + ruby domes and 3D drop shadows stay 100% strictly inside the steel cavity.
+            MuiRect inner = content.inset(ui.dp(19.0f), ui.dp(18.0f));
             buildHeader(ui, { inner.x, inner.y, inner.w, headerHeight });
 
             float bodyY = inner.y + headerHeight + gap;
             float bodyH = std::max(ui.dp(40.0f), inner.bottom() - bodyY);
-            float railWidth = std::clamp(inner.w * (tall ? 0.19f : 0.21f), ui.dp(106.0f), ui.dp(156.0f));
+            float railWidth = std::clamp(inner.w * (tall ? 0.19f : 0.21f), ui.dp(112.0f), ui.dp(162.0f));
             MuiRect railRect = { inner.x, bodyY, railWidth, bodyH };
             MuiRect crtRect = { railRect.right() + gap, bodyY, inner.right() - railRect.right() - gap, bodyH };
 
             buildSectionsColumn(ui, railRect);
 
             muiSkinDrawCrtPanel(crtRect, ui.pixelsPerDp, true);
-            MuiRect crtInner = crtRect.inset(ui.dp(6.0f));
+            MuiRect crtInner = crtRect.inset(ui.dp(10.0f));
             float listWidth = std::round(crtInner.w * (tall ? 0.34f : 0.36f));
             float listGap = ui.dp(tall ? 10.0f : 8.0f);
             MuiRect list = { crtInner.x, crtInner.y, listWidth, crtInner.h };
@@ -973,15 +975,28 @@ namespace {
             ui.touchable(cardId, cardRect, &cardPressed);
             bool cardFocused = ui.isFocused(cardId);
             bool showCardPressed = cardPressed && !pinPressed && !stepPressed && !hidePressed;
+            const bool retroSkin = muiSkinIsRetroTheme();
 
-            MuiColor bgCol = item.completed
-                ? muiRgb(0x09120B, 225)
-                : (item.pinned ? muiRgb(0x1E1A07, 230) : (showCardPressed ? kSelected : kListBackground));
-            MuiColor borderCol = item.completed
-                ? kCompletedCheck.withAlpha(170)
-                : (item.pinned ? pal.warningAccent : (item.isCurrentCity ? pal.phosphorPrimary.withAlpha(165) : theme.panelBorder));
-            muiFillRoundRect(cardRect, ui.dp(5.0f), bgCol);
-            muiStrokeRoundRect(cardRect, ui.dp(5.0f), ui.dp(item.pinned ? 1.4f : 1.0f), borderCol);
+            if (retroSkin) {
+                muiSkinDrawCastShadow(cardRect, ui.pixelsPerDp, 0.75f, 3.0f);
+                muiSkinDrawSlot(cardRect, ui.pixelsPerDp, item.pinned || showCardPressed, showCardPressed);
+                MuiColor stripCol = item.completed
+                    ? kCompletedCheck
+                    : (item.pinned ? kSkinAmber : (item.isCurrentCity ? kSkinCrtGreen : kSkinBronze));
+                muiFillRect({ cardRect.x + ui.dp(3.0f), cardRect.y + ui.dp(4.0f), ui.dp(3.0f), std::max(cardRect.h - ui.dp(8.0f), ui.dp(6.0f)) }, stripCol);
+                if (item.pinned && !item.completed) {
+                    muiStrokeRoundRect(cardRect.inset(ui.dp(1.0f)), ui.dp(2.5f), ui.dp(1.2f), kSkinAmber.withAlpha(205));
+                }
+            } else {
+                MuiColor bgCol = item.completed
+                    ? muiRgb(0x09120B, 225)
+                    : (item.pinned ? muiRgb(0x1E1A07, 230) : (showCardPressed ? kSelected : kListBackground));
+                MuiColor borderCol = item.completed
+                    ? kCompletedCheck.withAlpha(170)
+                    : (item.pinned ? pal.warningAccent : (item.isCurrentCity ? pal.phosphorPrimary.withAlpha(165) : theme.panelBorder));
+                muiFillRoundRect(cardRect, ui.dp(5.0f), bgCol);
+                muiStrokeRoundRect(cardRect, ui.dp(5.0f), ui.dp(item.pinned ? 1.4f : 1.0f), borderCol);
+            }
             if (cardFocused) {
                 ui.drawFocusBrackets(cardRect);
             }
@@ -1007,23 +1022,43 @@ namespace {
             float headerRightLimit = canTrack ? (cardRect.right() - padX - trackBtnW - ui.dp(8.0f)) : (cardRect.right() - padX);
 
             if (canTrack) {
-                MuiColor btnBg = pinPressed ? theme.buttonPressed : (item.pinned ? pal.selectedFill : theme.button);
-                MuiColor btnBorder = item.pinned ? pal.warningAccent : theme.buttonBorder;
-                MuiColor btnText = item.pinned ? pal.warningAccent : theme.buttonText;
-                muiFillRoundRect(pinBtnRect, ui.dp(4.0f), btnBg);
-                muiStrokeRoundRect(pinBtnRect, ui.dp(4.0f), ui.dp(1.1f), btnBorder);
-                if (pinFocused) {
-                    ui.drawFocusBrackets(pinBtnRect);
+                if (retroSkin) {
+                    muiSkinDrawIndustrialButton(
+                        pinBtnRect,
+                        ui.pixelsPerDp,
+                        U"",
+                        0.0f,
+                        item.pinned ? MuiButtonStyle::AccentBorder : MuiButtonStyle::Normal,
+                        pinPressed,
+                        pinFocused);
+                    float sink = pinPressed ? ui.dp(1.0f) : 0.0f;
+                    float starR = ui.dp(5.0f);
+                    float starX = pinBtnRect.x + ui.dp(13.0f);
+                    float starY = pinBtnRect.centerY() + sink;
+                    drawStarIcon(starX, starY, starR, item.pinned, item.pinned ? kSkinFocusGold : kSkinBronze, ui.dp(1.2f));
+
+                    std::u32string trackLabel = ceText(item.pinned ? 1641 : 1640, item.pinned ? "Tracked" : "Track");
+                    MuiRect labelRect = { starX + starR + ui.dp(4.0f), pinBtnRect.y + sink, pinBtnRect.right() - (starX + starR + ui.dp(9.0f)), pinBtnRect.h };
+                    muiDrawTextAligned(trackLabel, labelRect, muiFitTextSize(trackLabel, labelRect.w, ui.dp(12.0f), ui.dp(9.5f)), item.pinned ? kSkinFocusGold : muiRgb(0xE8DEC0), MuiAlign::Center, MuiAlign::Center);
+                } else {
+                    MuiColor btnBg = pinPressed ? theme.buttonPressed : (item.pinned ? pal.selectedFill : theme.button);
+                    MuiColor btnBorder = item.pinned ? pal.warningAccent : theme.buttonBorder;
+                    MuiColor btnText = item.pinned ? pal.warningAccent : theme.buttonText;
+                    muiFillRoundRect(pinBtnRect, ui.dp(4.0f), btnBg);
+                    muiStrokeRoundRect(pinBtnRect, ui.dp(4.0f), ui.dp(1.1f), btnBorder);
+                    if (pinFocused) {
+                        ui.drawFocusBrackets(pinBtnRect);
+                    }
+
+                    float starR = ui.dp(5.0f);
+                    float starX = pinBtnRect.x + ui.dp(12.0f);
+                    float starY = pinBtnRect.centerY();
+                    drawStarIcon(starX, starY, starR, item.pinned, item.pinned ? pal.warningAccent : theme.textDim, ui.dp(1.2f));
+
+                    std::u32string trackLabel = ceText(item.pinned ? 1641 : 1640, item.pinned ? "Tracked" : "Track");
+                    MuiRect labelRect = { starX + starR + ui.dp(4.0f), pinBtnRect.y, pinBtnRect.right() - (starX + starR + ui.dp(8.0f)), pinBtnRect.h };
+                    muiDrawTextAligned(trackLabel, labelRect, muiFitTextSize(trackLabel, labelRect.w, ui.dp(12.0f), ui.dp(9.5f)), btnText, MuiAlign::Center, MuiAlign::Center);
                 }
-
-                float starR = ui.dp(5.0f);
-                float starX = pinBtnRect.x + ui.dp(12.0f);
-                float starY = pinBtnRect.centerY();
-                drawStarIcon(starX, starY, starR, item.pinned, item.pinned ? pal.warningAccent : theme.textDim, ui.dp(1.2f));
-
-                std::u32string trackLabel = ceText(item.pinned ? 1641 : 1640, item.pinned ? "Tracked" : "Track");
-                MuiRect labelRect = { starX + starR + ui.dp(4.0f), pinBtnRect.y, pinBtnRect.right() - (starX + starR + ui.dp(8.0f)), pinBtnRect.h };
-                muiDrawTextAligned(trackLabel, labelRect, muiFitTextSize(trackLabel, labelRect.w, ui.dp(12.0f), ui.dp(9.5f)), btnText, MuiAlign::Center, MuiAlign::Center);
 
                 if ((pinTapped && !scrolling)
                     || (ui.interactive() && (cardFocused || pinFocused) && muiFocusPollUiButton(MuiFocusAction::X))) {
@@ -1215,23 +1250,38 @@ namespace {
             ceText(1639, "By Area"),
         };
         const MuiThemePalette& pal = muiSkinPalette();
-        MuiTabRow tabRow = muiLayoutTabRow(filterRect, tabLabels, ui.dp(4.0f), ui.dp(8.0f), ui.dp(tall ? 14.0f : 12.5f), ui.dp(9.5f));
+        const bool retro = muiSkinIsRetroTheme();
+        MuiTabRow tabRow = muiLayoutTabRow(filterRect, tabLabels, ui.dp(retro ? 6.0f : 4.0f), ui.dp(8.0f), ui.dp(tall ? 14.0f : 12.5f), ui.dp(9.5f));
         for (int idx = 0; idx < 4; idx++) {
             const MuiRect& cell = tabRow.cells[idx];
             bool activeTab = static_cast<int>(questFilter) == idx;
             bool pressed = false;
             std::string tabId = "pipboy.quests.filter." + std::to_string(idx);
             bool tapped = ui.touchable(tabId, cell, &pressed);
-            MuiColor fill = pressed ? theme.buttonPressed : (activeTab ? pal.selectedFill : theme.button);
-            MuiColor border = activeTab ? pal.warningAccent : theme.buttonBorder;
-            MuiColor fg = activeTab ? pal.warningAccent : theme.buttonText;
-            muiFillRoundRect(cell, ui.dp(5.0f), fill);
-            muiStrokeRoundRect(cell, ui.dp(5.0f), ui.dp(activeTab ? 1.4f : 1.0f), border);
-            if (ui.isFocused(tabId)) {
-                ui.drawFocusBrackets(cell);
+            float sz = muiFitTextSize(tabLabels[idx], cell.w - ui.dp(10.0f), tabRow.textSize, ui.dp(9.5f));
+            if (retro) {
+                muiSkinDrawIndustrialButton(
+                    cell,
+                    ui.pixelsPerDp,
+                    tabLabels[idx],
+                    sz,
+                    activeTab ? MuiButtonStyle::AccentBorder : MuiButtonStyle::Normal,
+                    pressed,
+                    ui.isFocused(tabId));
+                if (activeTab) {
+                    muiFillRect({ cell.x + ui.dp(8.0f), cell.bottom() - ui.dp(3.0f), std::max(cell.w - ui.dp(16.0f), ui.dp(10.0f)), ui.dp(2.0f) }, kSkinAmber);
+                }
+            } else {
+                MuiColor fill = pressed ? theme.buttonPressed : (activeTab ? pal.selectedFill : theme.button);
+                MuiColor border = activeTab ? pal.warningAccent : theme.buttonBorder;
+                MuiColor fg = activeTab ? pal.warningAccent : theme.buttonText;
+                muiFillRoundRect(cell, ui.dp(5.0f), fill);
+                muiStrokeRoundRect(cell, ui.dp(5.0f), ui.dp(activeTab ? 1.4f : 1.0f), border);
+                if (ui.isFocused(tabId)) {
+                    ui.drawFocusBrackets(cell);
+                }
+                muiDrawTextAligned(tabLabels[idx], cell, sz, fg, MuiAlign::Center, MuiAlign::Center);
             }
-            float sz = muiFitTextSize(tabLabels[idx], cell.w - ui.dp(8.0f), tabRow.textSize, ui.dp(9.5f));
-            muiDrawTextAligned(tabLabels[idx], cell, sz, fg, MuiAlign::Center, MuiAlign::Center);
             if (tapped && !activeTab) {
                 _gsound_red_butt_press(-1, 0);
                 questFilter = static_cast<QuestFilterTab>(idx);

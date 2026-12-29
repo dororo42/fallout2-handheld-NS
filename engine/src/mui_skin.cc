@@ -459,17 +459,23 @@ void muiSkinDrawRedButton(const MuiRect& rect, float dpScale, const std::u32stri
             muiPopClip();
         }
     } else if (rect.w > rect.h * 1.45f && !label.empty()) {
-        // Classic Fallout 2 rusted iron nameplate with glossy round ruby-red Bakelite dome on the left.
+        // Classic Fallout 2 rusted iron nameplate with raised 3D cast shadow and glossy round ruby-red Bakelite dome cleanly inset inside the plate.
+        muiSkinDrawCastShadow(box, s, pressed ? 0.35f : 1.45f, 3.5f);
         muiSkinDrawMetalPanel(box, s, false, false);
-        float domeSize = std::clamp(box.h * 0.68f, 14.0f * s, 28.0f * s);
-        MuiRect domeRect = { box.x + 6.0f * s, box.centerY() - domeSize * 0.5f, domeSize, domeSize };
-        muiSkinDrawRoundCastShadow(domeRect.centerX(), domeRect.centerY(), domeSize * 0.46f, s, pressed ? 0.25f : 0.75f);
+        // Subtle top-left metallic rim highlight + bottom-right bevel crease for crisp 3D relief.
+        muiDrawLine(box.x + 2.0f * s, box.y + 1.5f * s, box.right() - 2.0f * s, box.y + 1.5f * s, std::max(1.0f, 1.0f * s), kSkinSteelLight.withAlpha(pressed ? 85 : 155));
+        muiDrawLine(box.x + 2.0f * s, box.bottom() - 1.5f * s, box.right() - 2.0f * s, box.bottom() - 1.5f * s, std::max(1.0f, 1.3f * s), kSkinSteelDark.withAlpha(220));
+        muiDrawLine(box.right() - 1.5f * s, box.y + 2.0f * s, box.right() - 1.5f * s, box.bottom() - 2.0f * s, std::max(1.0f, 1.3f * s), kSkinSteelDark.withAlpha(210));
+
+        float domeSize = std::clamp(box.h * 0.54f, 13.0f * s, 24.0f * s);
+        MuiRect domeRect = { box.x + 11.0f * s, box.centerY() - domeSize * 0.5f, domeSize, domeSize };
+        muiSkinDrawRoundCastShadow(domeRect.centerX(), domeRect.centerY(), domeSize * 0.46f, s, pressed ? 0.25f : 0.85f);
         RetroSpriteId domeId = (pressed || focused) ? RetroSpriteId::RedRoundDown : RetroSpriteId::RedRoundUp;
         if (!muiRetroDrawSprite(domeId, domeRect)) {
             drawLedBead(domeRect.centerX(), domeRect.centerY(), domeSize * 0.36f, true, true);
         }
 
-        MuiRect textRect = { domeRect.right() + 4.0f * s, box.y, std::max(box.right() - (domeRect.right() + 9.0f * s), 8.0f), box.h };
+        MuiRect textRect = { domeRect.right() + 5.0f * s, box.y, std::max(box.right() - (domeRect.right() + 14.0f * s), 8.0f), box.h };
         float fit = muiFitTextSize(label, textRect.w, textSize > 0.0f ? textSize : kUiFontSubBtnDp * s, 8.5f * s);
         MuiColor textColor = pressed ? kSkinAmber : muiRgb(0xE8DEC0);
         muiPushClip(textRect);

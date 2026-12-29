@@ -168,7 +168,7 @@ bool muiDisclosureAccordionBar(
 
     std::u32string full = label + (expanded ? U" \u25B2" : U" \u25BC");
     if (muiSkinIsRetroTheme()) {
-        muiSkinDrawIndustrialButton(rect, ui.pixelsPerDp, full, ui.dp(12.5f),
+        muiSkinDrawIndustrialButton(rect, ui.pixelsPerDp, full, ui.dp(13.5f),
             expanded ? MuiButtonStyle::Primary : MuiButtonStyle::Normal, pressed, focused);
     } else {
         const MuiTheme& theme = muiTheme();

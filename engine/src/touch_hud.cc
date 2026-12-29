@@ -2210,9 +2210,9 @@ namespace {
         gElementRects[static_cast<int>(primaryId)] = primaryRect;
         buildButton(ui, primaryId, primaryRect, false);
 
-        // If Auto-Combat is active, surface a glowing 1-tap stop badge so players can always abort immediately.
-        if (settings.handheld.combat_auto) {
-            float autoW = ui.dp(74.0f);
+        // Always surface a direct 1-tap Auto-Combat toggle next to End Turn during combat.
+        {
+            float autoW = ui.dp(82.0f);
             MuiRect autoRect = { primaryRect.x - gap - autoW, anchorBottom - btnH, autoW, btnH };
             gElementRects[static_cast<int>(HudElementId::AutoCombat)] = autoRect;
             buildButton(ui, HudElementId::AutoCombat, autoRect, false);
@@ -2287,11 +2287,21 @@ namespace {
         bool tapped = ui.touchable(widget, rect, &pressed, &longPressed);
         gElementRects[static_cast<int>(id)] = rect;
 
-        std::u32string label = muiDecodeGameText(text(info.name));
+        bool isAutoCombat = (id == HudElementId::AutoCombat);
+        bool autoOn = isAutoCombat && settings.handheld.combat_auto;
+        std::u32string label = isAutoCombat
+            ? (muiDecodeGameText(text({ 1345, "Auto Combat" })) + (autoOn ? U" ON" : U" OFF"))
+            : muiDecodeGameText(text(info.name));
         updateTooltip(ui, widget, rect, pressed, longPressed, label);
 
-        MuiButtonStyle style = (look == ButtonLook::Active) ? MuiButtonStyle::Primary : MuiButtonStyle::Normal;
-        muiSkinDrawIndustrialButton(rect, ui.pixelsPerDp, label, ui.dp(12.0f), style, pressed && look != ButtonLook::Disabled, false);
+        MuiButtonStyle style = (autoOn || look == ButtonLook::Active) ? MuiButtonStyle::AccentBorder : MuiButtonStyle::Normal;
+        float textSz = muiFitTextSize(label, rect.w - ui.dp(18.0f), ui.dp(12.0f), ui.dp(9.5f));
+        muiSkinDrawIndustrialButton(rect, ui.pixelsPerDp, label, textSz, style, pressed && look != ButtonLook::Disabled, false);
+        if (autoOn || look == ButtonLook::Active) {
+            muiFillCircle(rect.right() - ui.dp(7.0f), rect.centerY(), ui.dp(2.8f), muiSkinPalette().phosphorBright);
+        } else if (isAutoCombat) {
+            muiFillCircle(rect.right() - ui.dp(7.0f), rect.centerY(), ui.dp(2.6f), muiSkinPalette().ledOff);
+        }
         if (look == ButtonLook::Disabled) {
             muiFillRect(rect, muiRgb(0x000000, 120));
         }
@@ -2300,6 +2310,12 @@ namespace {
             return;
         }
         muiSkinPlayButtonSound(false);
+        if (isAutoCombat) {
+            settings.handheld.combat_auto = !settings.handheld.combat_auto;
+            std::u32string notice = muiDecodeGameText(text({ 1345, "Auto Combat" })) + (settings.handheld.combat_auto ? U": ON" : U": OFF");
+            muiNotify(muiEncodeGameText(notice).c_str(), MuiNoticeKind::Log);
+            return;
+        }
         if (id == HudElementId::Log) {
             gLogOpen = !gLogOpen;
             gLogScrollToEnd = true;
@@ -2479,9 +2495,9 @@ namespace {
             }
 
             drawRetroCombatOverflowTray(ui, pod.right(), modesRect.y, primaryId, endCombat, tacticalView);
-            if (!gCombatOverflowOpen && settings.handheld.combat_auto) {
-                float autoW = ui.dp(74.0f);
-                MuiRect autoRect = { pod.right() - autoW, modesRect.y - ui.dp(38.0f), autoW, ui.dp(34.0f) };
+            if (!gCombatOverflowOpen) {
+                float autoW = ui.dp(82.0f);
+                MuiRect autoRect = { pod.right() - autoW, modesRect.y - ui.dp(40.0f), autoW, ui.dp(36.0f) };
                 gElementRects[static_cast<int>(HudElementId::AutoCombat)] = autoRect;
                 buildButton(ui, HudElementId::AutoCombat, autoRect, false);
             }
@@ -2680,6 +2696,7 @@ namespace {
                         HudElementId::Character,
                         HudElementId::Pipboy,
                         HudElementId::Map,
+                        HudElementId::AutoCombat,
                         HudElementId::Sneak,
                         HudElementId::Highlight,
                         HudElementId::Skills,
@@ -2931,11 +2948,11 @@ namespace {
                         muiFillCircle(ovRect.right() - ui.dp(4.0f), ovRect.y + ui.dp(4.0f), ui.dp(2.5f), muiSkinPalette().phosphorBright);
                     }
 
-                    float combatRight = gUtilityDrawerOpen ? (console.right() - ui.dp(146.0f)) : actBar.right();
+                    float combatRight = gUtilityDrawerOpen ? (console.right() - ui.dp(152.0f)) : actBar.right();
                     drawRetroCombatOverflowTray(ui, combatRight, console.y, primaryId, endCombat, tacticalView);
-                    if (!gCombatOverflowOpen && settings.handheld.combat_auto) {
-                        float autoW = ui.dp(74.0f);
-                        MuiRect autoRect = { combatRight - autoW, console.y - ui.dp(40.0f), autoW, ui.dp(34.0f) };
+                    if (!gCombatOverflowOpen) {
+                        float autoW = ui.dp(82.0f);
+                        MuiRect autoRect = { combatRight - autoW, console.y - ui.dp(42.0f), autoW, ui.dp(36.0f) };
                         gElementRects[static_cast<int>(HudElementId::AutoCombat)] = autoRect;
                         buildButton(ui, HudElementId::AutoCombat, autoRect, false);
                     }
@@ -2965,27 +2982,37 @@ namespace {
             muiDrawTextAligned(auxLbl, { auxRect.x, auxRect.centerY() - ui.dp(2.0f), auxRect.w, ui.dp(28.0f) }, muiFitTextSize(auxLbl, auxRect.w - ui.dp(4.0f), ui.dp(11.5f), ui.dp(8.5f)), kSkinBronze, MuiAlign::Center, MuiAlign::Center);
 
             // Auxiliary Sidecar Drawer sliding upward from Bay 5 on demand.
+            // In Wheel mode (menuStyle != 2), the Mechanical Wheel already exposes INV/CHA/PIP/MAP/Skills/QuickSave/Settings,
+            // so keep Aux strictly deduplicated to quick tactical switches (Auto-Combat, Sneak, Highlight, QuickLoad, Party Orders).
             float auxSlide = muiDisclosureSlideProgress(gUtilityDrawerOpen, gUtilityDrawerToggleMs, ui.now, muiReduceMotion());
             if (auxSlide > 0.01f) {
-                std::vector<HudElementId> auxItems = {
-                    HudElementId::QuickSave,
-                    HudElementId::QuickLoad,
-                    HudElementId::Sneak,
-                    HudElementId::Highlight,
-                    HudElementId::Skills,
-                    HudElementId::Menu,
-                };
-                if (menuStyle != 2) {
-                    auxItems.insert(auxItems.begin(), { HudElementId::Inventory, HudElementId::Character, HudElementId::Pipboy, HudElementId::Map });
+                std::vector<HudElementId> auxItems;
+                if (menuStyle == 2) {
+                    auxItems = {
+                        HudElementId::AutoCombat,
+                        HudElementId::QuickSave,
+                        HudElementId::QuickLoad,
+                        HudElementId::Sneak,
+                        HudElementId::Highlight,
+                        HudElementId::Skills,
+                        HudElementId::Menu,
+                    };
+                } else {
+                    auxItems = {
+                        HudElementId::AutoCombat,
+                        HudElementId::Sneak,
+                        HudElementId::Highlight,
+                        HudElementId::QuickLoad,
+                    };
                 }
                 if (partyOrders) {
                     auxItems.push_back(HudElementId::PartyOrders);
                 }
                 bool twoCol = auxItems.size() > 6;
-                float trayW = ui.dp(twoCol ? 204.0f : 136.0f);
+                float trayW = ui.dp(twoCol ? 220.0f : 148.0f);
                 float itemH = ui.dp(36.0f);
                 float itemGap = ui.dp(5.0f);
-                float pad = ui.dp(10.0f);
+                float pad = ui.dp(16.0f);
                 int rows = twoCol ? ((static_cast<int>(auxItems.size()) + 1) / 2) : static_cast<int>(auxItems.size());
                 float trayH = pad * 2.0f + rows * itemH + std::max(rows - 1, 0) * itemGap;
                 float targetY = console.y - ui.dp(6.0f) - trayH;

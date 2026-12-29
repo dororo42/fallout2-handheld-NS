@@ -161,9 +161,11 @@ namespace {
 
     void MainMenuScreen::buildRetroSwitchboard(MuiContext& ui, const MuiRect& safe)
     {
+        const bool emptySavesMode = (continueSlot == -1 && !hasSaves);
         float padOuter = ui.dp(10.0f);
         float boardW = std::clamp(safe.w * 0.41f, ui.dp(244.0f), ui.dp(362.0f));
-        float boardH = std::min(safe.h - padOuter * 2.0f, ui.dp(474.0f));
+        float targetBoardH = emptySavesMode ? ui.dp(412.0f) : ui.dp(474.0f);
+        float boardH = std::min(safe.h - padOuter * 2.0f, targetBoardH);
         MuiRect board = {
             safe.x + padOuter,
             safe.centerY() - boardH * 0.5f,
@@ -204,24 +206,26 @@ namespace {
         const float primaryFontPx = ui.dp(kUiFontPrimaryBtnDp);
         const float subFontPx = ui.dp(kUiFontSubBtnDp);
 
-        // L0 Core Actions (ONLY Continue / New Game / Load Game + optional Update alert).
-        float continueH = (continueSlot != -1) ? std::clamp(coreAvail * 0.36f, ui.dp(60.0f), ui.dp(82.0f)) : 0.0f;
-        int stdCount = 1 + (hasSaves ? 1 : 0) + (update ? 1 : 0);
-        float remainForStd = std::max(coreAvail - (continueSlot != -1 ? continueH + gap : 0.0f) - gap * std::max(stdCount - 1, 0), ui.dp(64.0f));
+        // L0 Core Actions:
+        // - With saves: Continue hero CRT card + New Game + Load Game (+ Update).
+        // - Without saves: Heroic New Game CRT card + Intro + Credits (+ Update) so the chassis
+        //   always looks full, grounded, and authentic instead of a lone button floating in empty steel.
+        const bool hasHeroCard = (continueSlot != -1) || emptySavesMode;
+        float heroH = hasHeroCard ? std::clamp(coreAvail * 0.36f, ui.dp(60.0f), ui.dp(82.0f)) : 0.0f;
+        int stdCount = emptySavesMode ? (2 + (update ? 1 : 0)) : (1 + (hasSaves ? 1 : 0) + (update ? 1 : 0));
+        float remainForStd = std::max(coreAvail - (hasHeroCard ? heroH + gap : 0.0f) - gap * std::max(stdCount - 1, 0), ui.dp(64.0f));
         float btnH = std::clamp(remainForStd / static_cast<float>(std::max(stdCount, 1)), ui.dp(40.0f), ui.dp(50.0f));
 
         // Center L0 action stack vertically within coreAvail.
-        float stackH = (continueSlot != -1 ? continueH + gap : 0.0f) + btnH * static_cast<float>(stdCount) + gap * std::max(stdCount - 1, 0);
+        float stackH = (hasHeroCard ? heroH + gap : 0.0f) + btnH * static_cast<float>(stdCount) + gap * std::max(stdCount - 1, 0);
         y += std::max((coreAvail - stackH) * 0.45f, 0.0f);
 
-        if (continueSlot != -1) {
-            MuiRect rect = { inner.x, y, inner.w, continueH };
+        // Reusable authentic 1998 Pip-Boy recessed smoked-glass CRT showcase + glossy ruby-red Bakelite start dome.
+        auto drawHeroStartCard = [&](const char* id, const MuiRect& rect, const std::u32string& label, const std::u32string& subtitle) -> bool {
             bool pressed = false;
-            bool tapped = ui.touchable("mainmenu.continue", rect, &pressed);
-            bool focused = ui.isFocused("mainmenu.continue");
+            bool tapped = ui.touchable(id, rect, &pressed);
+            bool focused = ui.isFocused(id);
 
-            // Authentic 1998 Pip-Boy recessed smoked-glass CRT showcase + glossy ruby-red Bakelite start dome.
-            // Zero modern flat gradient blocks: dark CRT phosphor glass with warm amber-gold title & green location.
             float sink = pressed ? ui.dp(1.0f) : 0.0f;
             MuiRect box = { rect.x, rect.y + sink, rect.w, std::max(rect.h - sink * 0.4f, 1.0f) };
             muiSkinDrawCastShadow(box, ui.pixelsPerDp, pressed ? 0.35f : 1.15f, 4.0f);
@@ -234,20 +238,17 @@ namespace {
             MuiRect crt = { dome.right() + ui.dp(8.0f), box.y + ui.dp(6.0f), std::max(box.right() - dome.right() - ui.dp(16.0f), ui.dp(44.0f)), box.h - ui.dp(12.0f) };
             muiSkinDrawCrtPanel(crt, ui.pixelsPerDp, true);
 
-            // Safe inner glass text area with subtle CRT warm amber glow & green phosphor subtitle.
             MuiRect glass = crt.inset(ui.dp(10.0f), ui.dp(8.0f));
             muiPushClip(glass);
-            std::u32string label = muiDecodeGameText(muiText(kTextContinue, "Continue"));
             float lblSz = muiFitTextSize(label, glass.w, primaryFontPx, ui.dp(11.5f));
-            if (!continuePlace.empty()) {
+            if (!subtitle.empty()) {
                 MuiRect titleR = { glass.x, glass.y, glass.w, glass.h * 0.56f };
                 MuiRect placeR = { glass.x, titleR.bottom(), glass.w, std::max(glass.bottom() - titleR.bottom(), ui.dp(12.0f)) };
-                // Subtle warm phosphor halo + crisp amber title
                 muiDrawTextAligned(label, { titleR.x + ui.dp(0.8f), titleR.y + ui.dp(1.0f), titleR.w, titleR.h }, lblSz, muiRgb(0x030804, 235), MuiAlign::Center, MuiAlign::Center);
                 muiDrawTextAligned(label, titleR, lblSz, pressed ? kSkinFocusGold : kSkinAmber, MuiAlign::Center, MuiAlign::Center);
-                float placeSz = muiFitTextSize(continuePlace, placeR.w, ui.dp(11.5f), ui.dp(9.0f));
-                muiDrawTextAligned(continuePlace, { placeR.x + ui.dp(0.6f), placeR.y + ui.dp(0.8f), placeR.w, placeR.h }, placeSz, muiRgb(0x020603, 220), MuiAlign::Center, MuiAlign::Center);
-                muiDrawTextAligned(continuePlace, placeR, placeSz, kSkinCrtGreenBright, MuiAlign::Center, MuiAlign::Center);
+                float placeSz = muiFitTextSize(subtitle, placeR.w, ui.dp(11.5f), ui.dp(9.0f));
+                muiDrawTextAligned(subtitle, { placeR.x + ui.dp(0.6f), placeR.y + ui.dp(0.8f), placeR.w, placeR.h }, placeSz, muiRgb(0x020603, 220), MuiAlign::Center, MuiAlign::Center);
+                muiDrawTextAligned(subtitle, placeR, placeSz, kSkinCrtGreenBright, MuiAlign::Center, MuiAlign::Center);
             } else {
                 muiDrawTextAligned(label, { glass.x + ui.dp(0.8f), glass.y + ui.dp(1.0f), glass.w, glass.h }, lblSz, muiRgb(0x030804, 235), MuiAlign::Center, MuiAlign::Center);
                 muiDrawTextAligned(label, glass, lblSz, pressed ? kSkinFocusGold : kSkinAmber, MuiAlign::Center, MuiAlign::Center);
@@ -257,12 +258,8 @@ namespace {
             if (focused) {
                 muiSkinDrawFocusBrackets(rect, ui.pixelsPerDp, ui.now);
             }
-            if (tapped) {
-                muiSkinPlayButtonSound(true);
-                choice = MainMenuOption::Continue;
-            }
-            y += continueH + gap;
-        }
+            return tapped;
+        };
 
         // Helper for symmetrical riveted primary plates with decorative ruby-red stud and dead-center text.
         auto drawPrimaryMenuPlate = [&](const char* id, const MuiRect& rect, const std::u32string& label) -> bool {
@@ -277,20 +274,50 @@ namespace {
             return tapped;
         };
 
-        // New Game
-        if (drawPrimaryMenuPlate("mainmenu.new", { inner.x, y, inner.w, btnH }, muiDecodeGameText(muiText(kTextNewGame, "New game")))) {
-            muiSkinPlayButtonSound(false);
-            choice = MainMenuOption::NewGame;
+        if (continueSlot != -1) {
+            if (drawHeroStartCard("mainmenu.continue", { inner.x, y, inner.w, heroH }, muiDecodeGameText(muiText(kTextContinue, "Continue")), continuePlace)) {
+                muiSkinPlayButtonSound(true);
+                choice = MainMenuOption::Continue;
+            }
+            y += heroH + gap;
         }
-        y += btnH + gap;
 
-        // Load Game (when saves exist)
-        if (hasSaves) {
-            if (drawPrimaryMenuPlate("mainmenu.load", { inner.x, y, inner.w, btnH }, muiDecodeGameText(muiText(kTextLoadGame, "Load game")))) {
+        if (emptySavesMode) {
+            // No saves yet: elevate New Game into the iconic Ruby-Dome + CRT Start Card,
+            // followed by classic Intro & Credits riveted plates for a full, authentic switchboard.
+            if (drawHeroStartCard("mainmenu.new", { inner.x, y, inner.w, heroH }, muiDecodeGameText(muiText(kTextNewGame, "New game")), U"ARROYO · 2241 // VAULT 13")) {
+                muiSkinPlayButtonSound(true);
+                choice = MainMenuOption::NewGame;
+            }
+            y += heroH + gap;
+
+            if (drawPrimaryMenuPlate("mainmenu.intro", { inner.x, y, inner.w, btnH }, muiDecodeGameText(muiText(kTextIntro, "Intro")))) {
                 muiSkinPlayButtonSound(false);
-                choice = MainMenuOption::LoadGame;
+                choice = MainMenuOption::Intro;
             }
             y += btnH + gap;
+
+            if (drawPrimaryMenuPlate("mainmenu.credits", { inner.x, y, inner.w, btnH }, muiDecodeGameText(muiText(kTextCredits, "Credits")))) {
+                muiSkinPlayButtonSound(false);
+                choice = MainMenuOption::Credits;
+            }
+            y += btnH + gap;
+        } else {
+            // New Game
+            if (drawPrimaryMenuPlate("mainmenu.new", { inner.x, y, inner.w, btnH }, muiDecodeGameText(muiText(kTextNewGame, "New game")))) {
+                muiSkinPlayButtonSound(false);
+                choice = MainMenuOption::NewGame;
+            }
+            y += btnH + gap;
+
+            // Load Game (when saves exist)
+            if (hasSaves) {
+                if (drawPrimaryMenuPlate("mainmenu.load", { inner.x, y, inner.w, btnH }, muiDecodeGameText(muiText(kTextLoadGame, "Load game")))) {
+                    muiSkinPlayButtonSound(false);
+                    choice = MainMenuOption::LoadGame;
+                }
+                y += btnH + gap;
+            }
         }
 
         // Optional OTA Update alert (only surfaced when a release is available)
@@ -401,7 +428,7 @@ namespace {
             bool hasGameSwitch = !gameCardName().empty();
             float itemH = ui.dp(40.0f);
             float dGap = ui.dp(7.0f);
-            int rowCount = 4 + (hasGameSwitch ? 1 : 0) + 1;
+            int rowCount = (emptySavesMode ? 2 : 4) + (hasGameSwitch ? 1 : 0) + 1;
             float drawerH = std::min(board.h - ui.dp(12.0f), ui.dp(28.0f) + rowCount * itemH + (rowCount - 1) * dGap);
             float targetX = board.right() + ui.dp(8.0f);
             float startX = board.right() - drawerW * 0.4f;
@@ -431,11 +458,13 @@ namespace {
                 return hit;
             };
 
-            if (drawDrawerBtn("mainmenu.intro", muiDecodeGameText(muiText(kTextIntro, "Intro")), MuiButtonStyle::Normal)) {
-                choice = MainMenuOption::Intro;
-            }
-            if (drawDrawerBtn("mainmenu.credits", muiDecodeGameText(muiText(kTextCredits, "Credits")), MuiButtonStyle::Normal)) {
-                choice = MainMenuOption::Credits;
+            if (!emptySavesMode) {
+                if (drawDrawerBtn("mainmenu.intro", muiDecodeGameText(muiText(kTextIntro, "Intro")), MuiButtonStyle::Normal)) {
+                    choice = MainMenuOption::Intro;
+                }
+                if (drawDrawerBtn("mainmenu.credits", muiDecodeGameText(muiText(kTextCredits, "Credits")), MuiButtonStyle::Normal)) {
+                    choice = MainMenuOption::Credits;
+                }
             }
             if (hasGameSwitch) {
                 if (drawDrawerBtn("mainmenu.games", muiDecodeGameText(muiText(kTextChangeGame, "Change game")), MuiButtonStyle::Normal)) {

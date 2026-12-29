@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "hud_layout.h"
+#include "mui_skin.h"
 #include "object.h"
 #include "svga.h"
 #include "touch_hud.h"
@@ -73,12 +74,15 @@ namespace {
     void ActionListScreen::build(MuiContext& ui)
     {
         const MuiTheme& theme = muiTheme();
+        const bool retro = muiSkinIsRetroTheme();
 
         float rowHeight = ui.dp(44.0f);
         float iconSize = ui.dp(20.0f);
         float padding = ui.dp(12.0f);
-        float textSize = ui.dp(15.0f);
-        float inset = ui.dp(6.0f);
+        float textSize = ui.dp(retro ? 15.5f : 15.0f);
+        float insetX = ui.dp(retro ? 15.0f : 6.0f);
+        float insetY = ui.dp(retro ? 15.0f : 6.0f);
+        float rowGap = retro ? ui.dp(4.0f) : 0.0f;
 
         float labelWidth = 0.0f;
         float detailWidth = 0.0f;
@@ -87,36 +91,46 @@ namespace {
             detailWidth = std::max(detailWidth, muiTextWidth(item.detail, textSize));
         }
         if (detailWidth > 0.0f) {
-            labelWidth += padding + detailWidth;
+            labelWidth += padding + detailWidth + (retro ? ui.dp(14.0f) : 0.0f);
         }
 
         MuiRect safe = ui.safeRect();
-        float width = std::clamp(inset * 2.0f + padding + iconSize + padding + labelWidth + padding, ui.dp(180.0f), safe.w * 0.6f);
+        float width = std::clamp(insetX * 2.0f + padding + iconSize + padding + labelWidth + padding, ui.dp(retro ? 210.0f : 180.0f), safe.w * 0.6f);
 
         // Rows get a bit lower to fit all of them (skills), then it scrolls.
         float maxHeight = safe.h - ui.dp(16.0f);
+        float totalGaps = items.size() > 1 ? (items.size() - 1) * rowGap : 0.0f;
         if (!items.empty()) {
-            rowHeight = std::clamp((maxHeight - inset * 2.0f) / items.size(), ui.dp(38.0f), rowHeight);
+            rowHeight = std::clamp((maxHeight - insetY * 2.0f - totalGaps) / items.size(), ui.dp(36.0f), rowHeight);
         }
-        float contentHeight = items.size() * rowHeight;
-        float height = std::min(contentHeight + inset * 2.0f, maxHeight);
+        float contentHeight = items.size() * rowHeight + totalGaps;
+        float height = std::min(contentHeight + insetY * 2.0f, maxHeight);
 
         MuiRect panel = muiPlacePopup(ui, anchor, avoid, width, height);
         float appear = ui.appear();
         Uint8 alpha = static_cast<Uint8>(255 * std::min(appear * 1.5f, 1.0f));
+        float prevLayerAlpha = muiLayerAlpha();
 
-        muiFillRoundRect(panel, ui.dp(theme.radius), theme.panel.withAlpha(alpha));
-        muiStrokeRoundRect(panel, ui.dp(theme.radius), ui.dp(theme.borderWidth), theme.accent.withAlpha(alpha));
+        if (retro) {
+            muiSetLayerAlpha(prevLayerAlpha * (static_cast<float>(alpha) / 255.0f));
+            muiSkinDrawCastShadow(panel, ui.pixelsPerDp, 1.25f, 4.0f);
+            muiSkinDrawMetalPanel(panel, ui.pixelsPerDp, true, false);
+            MuiRect crtWell = panel.inset(insetX - ui.dp(4.0f), insetY - ui.dp(4.0f));
+            muiSkinDrawCrtPanel(crtWell, ui.pixelsPerDp, true);
+        } else {
+            muiFillRoundRect(panel, ui.dp(theme.radius), theme.panel.withAlpha(alpha));
+            muiStrokeRoundRect(panel, ui.dp(theme.radius), ui.dp(theme.borderWidth), theme.accent.withAlpha(alpha));
+        }
         ui.region(panel);
 
-        MuiRect area = panel.inset(0.0f, inset);
+        MuiRect area = panel.inset(0.0f, insetY);
         float offset = ui.scroll(id + ".scroll", area, contentHeight);
         bool scrolling = ui.isScrolling(id + ".scroll");
 
         int chosen = -1;
         muiPushClip(area);
         for (int index = 0; index < static_cast<int>(items.size()); index++) {
-            MuiRect row = { area.x + inset, area.y - offset + index * rowHeight, area.w - inset * 2.0f, rowHeight };
+            MuiRect row = { area.x + insetX, area.y - offset + index * (rowHeight + rowGap), area.w - insetX * 2.0f, rowHeight };
             if (row.bottom() < area.y || row.y > area.bottom()) {
                 continue;
             }
@@ -127,19 +141,56 @@ namespace {
             pressed = pressed && enabled;
             ui.mark(id + "." + std::to_string(index), row);
 
-            if (pressed) {
-                muiFillRoundRect(row, ui.dp(6.0f), theme.buttonPressed.withAlpha(alpha));
-            }
-            if (index > 0) {
-                muiFillRect({ row.x + padding, row.y, row.w - padding * 2.0f, ui.dp(1.0f) }, theme.panelBorder.withAlpha(alpha));
-            }
+            if (retro) {
+                muiSkinDrawIndustrialButton(
+                    row,
+                    ui.pixelsPerDp,
+                    U"",
+                    0.0f,
+                    pressed ? MuiButtonStyle::AccentBorder : MuiButtonStyle::Normal,
+                    pressed,
+                    false);
+                if (!enabled) {
+                    muiFillRect(row, muiRgb(0x000000, 110));
+                }
 
-            MuiColor color = pressed ? theme.buttonText : (enabled ? theme.accent : theme.textDim);
-            muiDrawIcon(items[index].icon, row.x + padding + iconSize / 2.0f, row.centerY(), iconSize, color.withAlpha(alpha));
-            MuiRect label = { row.x + padding + iconSize + padding, row.y, row.right() - row.x - padding * 3.0f - iconSize, row.h };
-            muiDrawTextAligned(items[index].label, label, textSize, (pressed ? theme.buttonText : (enabled ? theme.text : theme.textDim)).withAlpha(alpha), MuiAlign::Start, MuiAlign::Center);
-            if (!items[index].detail.empty()) {
-                muiDrawTextAligned(items[index].detail, label, textSize, (pressed ? theme.buttonText : theme.textDim).withAlpha(alpha), MuiAlign::End, MuiAlign::Center);
+                float sink = pressed ? ui.dp(1.0f) : 0.0f;
+                MuiColor iconCol = pressed ? kSkinFocusGold : (enabled ? kSkinAmber : muiSkinPalette().textMuted);
+                MuiColor lblCol = pressed ? kSkinFocusGold : (enabled ? kSkinCrtGreenBright : muiSkinPalette().textMuted);
+                muiDrawIcon(items[index].icon, row.x + padding + iconSize * 0.5f, row.centerY() + sink, iconSize, iconCol);
+
+                float rightPad = padding;
+                if (!items[index].detail.empty()) {
+                    float badgeW = std::max(muiTextWidth(items[index].detail, ui.dp(13.5f)) + ui.dp(14.0f), ui.dp(46.0f));
+                    float badgeH = std::min(row.h - ui.dp(10.0f), ui.dp(24.0f));
+                    MuiRect badgeR = { row.right() - padding - badgeW, row.centerY() - badgeH * 0.5f + sink, badgeW, badgeH };
+                    muiSkinDrawSlot(badgeR, ui.pixelsPerDp, pressed, pressed);
+                    muiDrawTextAligned(items[index].detail, badgeR, ui.dp(13.0f), pressed ? kSkinFocusGold : kSkinAmber, MuiAlign::Center, MuiAlign::Center);
+                    rightPad = padding + badgeW + ui.dp(8.0f);
+                }
+
+                MuiRect label = {
+                    row.x + padding + iconSize + padding * 0.85f,
+                    row.y + sink,
+                    std::max(row.w - padding - iconSize - padding * 0.85f - rightPad, ui.dp(32.0f)),
+                    row.h,
+                };
+                muiDrawTextAligned(items[index].label, label, muiFitTextSize(items[index].label, label.w, textSize, ui.dp(12.0f)), lblCol, MuiAlign::Start, MuiAlign::Center);
+            } else {
+                if (pressed) {
+                    muiFillRoundRect(row, ui.dp(6.0f), theme.buttonPressed.withAlpha(alpha));
+                }
+                if (index > 0) {
+                    muiFillRect({ row.x + padding, row.y, row.w - padding * 2.0f, ui.dp(1.0f) }, theme.panelBorder.withAlpha(alpha));
+                }
+
+                MuiColor color = pressed ? theme.buttonText : (enabled ? theme.accent : theme.textDim);
+                muiDrawIcon(items[index].icon, row.x + padding + iconSize / 2.0f, row.centerY(), iconSize, color.withAlpha(alpha));
+                MuiRect label = { row.x + padding + iconSize + padding, row.y, row.right() - row.x - padding * 3.0f - iconSize, row.h };
+                muiDrawTextAligned(items[index].label, label, textSize, (pressed ? theme.buttonText : (enabled ? theme.text : theme.textDim)).withAlpha(alpha), MuiAlign::Start, MuiAlign::Center);
+                if (!items[index].detail.empty()) {
+                    muiDrawTextAligned(items[index].detail, label, textSize, (pressed ? theme.buttonText : theme.textDim).withAlpha(alpha), MuiAlign::End, MuiAlign::Center);
+                }
             }
 
             if (tapped && !scrolling) {
@@ -147,6 +198,10 @@ namespace {
             }
         }
         muiPopClip();
+
+        if (retro) {
+            muiSetLayerAlpha(prevLayerAlpha);
+        }
 
         if (chosen != -1) {
             auto callback = onChoose;
