@@ -4,6 +4,59 @@
 
 ---
 
+## v1.4.0 (2026-12-30)
+
+本次 **大版本升级（`v1.4.0`）** 汇聚两大里程碑主线与全量真机实测打磨：**Track A「1998 重锈复古工业 UI 全面重塑」**、**Track B「157 项全流程渐进式 CRPG 任务引导体系」**、**VATS 瞄准界面按生物形态自适应呈现**、**平板/手机/掌机三形态真机圈画反馈全量修复**，以及 **战斗销毁防悬垂、RPU 三城任务错位自愈与 `.msg`/存档底层稳健性加固**。
+
+### 核心更新与修复
+
+1. **1998 重锈复古工业 UI 全面重塑与三形态渐进式布局（`mui_retro_atlas.{h,cc}` / `mui_disclosure.{h,cc}` / `mui_skin.{h,cc}` / `touch_hud.cc` / `mui_*.cc`）**
+   - **预渲染重锈 Pip-Boy 2000 硬件图集与零接缝九宫格引擎**：引入预渲染金属底盘、铆钉边框、七段 LED 槽、CRT 凹框与 30 枚拟物工业图标图集（`retro_atlas` / `pipboy_icons` / `retro_ui_icons`，由确定性管线 `tools/build_retro_ui_atlas.py` 生成），默认启用 **「1998 原版复古」** 主题并保留 **「现代简绿」** 可选主题。
+   - **三终端形态统一操控与三档快捷菜单样式**：完整适配 **掌机 / 手机 / 平板**，支持 **机械轮盘 / 滑出抽屉 / 1998 经典底座** 三种快捷菜单样式自由切换；主菜单升级为重锈配电盘+「更多」抽屉并常驻免费开源防倒卖声明牌；重塑背包、角色、控制中心（5 页签铆钉侧栏 + 帮助气泡 + 宝石指示灯）、对话、交易、大地图与自动地图界面。
+   - **平板/手机/掌机全界面真机反馈专项精修**：
+     - 修复窗口界面右侧功能页签（自动地图/背包/角色/Pip-Boy）点击无法切换的问题：`inputEventQueueResetEx()` 与 `muiRemove()`/`muiRunModal()` 在切页期间保留待派发 `GameCommand`；
+     - 统一放大复古铆钉窗体内边距至 `22dp` 并内移自动地图顶栏按钮，彻底消除文字/按钮压边与绿点 LED 溢出边框问题；
+     - **「废土主角修改器」全 6 页签重排版**：全面优化字号、CRT 凹框内边距、状态/业报信息条与按钮对齐，杜绝按钮出框并逐项复核 6 项无痕开关与属性生效链路；
+     - **拟物化徒手拳/踢图标**：以高光/阴影视效拟物拳击与踢击图标替换原有单调线条矢量图标，并在复古模式武器槽点击直发原版攻击/开战指令；
+     - **平板与手机 AP 指示灯与经典底座补全**：`muiSkinDrawApBar()` 按 `5.33:1` 原比例缩放彻底消除平板 AP 灯椭圆拉伸，手机武器舱扩高并采用全宽 `24dp` AP 灯条；平板 1998 经典底座补齐「模式切换」、红宝石「开始战斗/结束回合」、`[⋮]` 快捷入口与右上角 `⚙` 设置按钮；
+     - **平板/手机/掌机一键「声呐扫描」快捷触发**：在平板日志条旁、手机右上角与掌机触控栏新增一键 **声呐扫描** 按钮，单点即刻触发 3 秒渐进式任务感知脉冲与物品高亮锁存；
+     - 全 UI 巡检同步将「对目标使用物品」迁移至复古重锈皮肤，统一放大对话与数量弹窗内边距。
+
+2. **157 项全流程渐进式 CRPG 任务引导体系（`quest_guidance.{h,cc}` / `quest_guidance_logic.{h,cc}` / `quest_guidance_db.dat` / `map_portals.dat` / `quest_hints_{chs,cht,en}.ini`）**
+   - **3 档 CRPG 引导哲学（默认极简渐进式）**：涵盖全部 **157 项**主线/支线与 RPU 扩展任务（简/繁/英三语分层 L1/L3 提示、168 张地图 / 528 条跨层梯门电梯拓扑），支持 **物理屋顶遮挡判别**、**二访 NPC 线索自动深化**、**主动声呐 3 秒感知脉冲**、**跨楼层电梯/梯子指引**、**漂浮字避让与 HUD 零重叠罗盘**，且严格零侵入原版 `SAVE.DAT`（状态仅落侧车 `handheld_meta.ini`）。
+   - 修复全部 157 项任务在尚未回访 NPC 交任务前提前误判完成的状态机问题；离线编译与三层验收门禁（含 `verify_release.py` 校验）全部接入。
+
+3. **VATS 瞄准部位界面按生物形态自适应呈现（`mui_called_shot.cc`）**
+   - 移除此前叠加在真实生物立绘上的固定人形绿线靶框，改为全亮度直绘 Fallout 2 原生 `ANIM_CALLED_SHOT_PIC`（`*NA.FRM`），缺失时回退至生物原版站立帧或按物种自动匹配 **8 类差异化解剖轮廓**（人形 / 巨型双足变种人与死亡爪 / 双头牛 / 四足犬狼鼠 / 蛛虫蝎蚁 / 机器人与炮塔 / 孢子食人花 / 异形与漂浮者），并按生物类型校准各部位瞄准落点锚点与指示线。
+
+4. **底层引擎稳定性、汉化 `.msg` 容错、存档目录与 RPU 任务自愈加固**
+   - **战斗对象销毁防悬垂（`actions.cc` / `combat.{h,cc}` / `combat_tactics.cc` / `object.cc`）**：在 `_apply_damage()` / `_report_dmg()` 中以 `ScopedObjectDestroyWatch`（上限扩至 32）实时跟踪 `attacker`/`defender`/`intendedTarget`/`weapon` 销毁状态，同步补齐 `game_dialog.cc` 交易台空指针、`interpreter_extra.cc` `destroy_mult_objs` 空对象、`item.cc` 缺失原型指针与 `scripts.cc` 非法 SID 越界与缺失 `.int` 重复报错抑制。
+   - **`.msg` 解析容错与中文目录别名回退（`message.cc` / `message_dbcs_test.cc`）**：修复 `{...}` 外 `#` 行注释跳过逻辑与 `{ 100 }` 内空白裁剪，缺文件时依次尝试同语系中文目录别名（`chs`/`chinese`/`schinese` 等）再回退英文，减少第三方整合包汉化丢失。
+   - **经典中文背包缓冲越界修复（`inventory.cc`）**：`inventoryRenderSummary()` 新增窗口高度与行宽边界钳制，根治中文大行高下经典摘要绘制越界触发堆损坏的问题。
+   - **存档目录递归自建与诊断回传（`loadsave.cc` / `save_catalog.{h,cc}` / `save_storage.{h,cc}`）**：新增 `makeDirectories()` 递归创建缺失嵌套 `SAVEGAME`/`MAPS`/`PROTO` 目录并记录精确 `lastError()`，解决全新导入 RP/RPU 未预建目录时存档失败的问题。
+   - **RPU 三城任务行号错位自愈扩展（`pipboy.cc` / `quest_tracker.{h,cc}`）**：将原版 `quests.txt` 混配 RPU `quests.msg` 的自愈范围由丹恩城（`1501`）扩展至 **丹恩城（`1501`）+ 蜥蜴城（`1505`）+ 红镇（`1513`）**，全转换 Mod 安全免疫且严格幂等。
+   - **回归验证**：WSL2 `ASan+UBSan` 全量构建与 `ce_unit_tests` **`29/29`** 通过、`script_serialization_test.py`（`2,328 + 608`）通过、4 组 WSLg 实景自动化验收（`retro_ui_mainmenu`、`retro_ui_three_devices`、`handheld_protagonist_editor`、`handheld_quest_guidance_bench` 36/36 实图实体绑定与 0 `SAVE.DAT` 污染）全部 PASS；Android 3 项独立 `javac` 兼容性测试与 Gradle `:app:testDebugUnitTest` 全部通过；Android 平板实机（`bpz01`）与 `verify_release.py --require-sha256` 正式验签通过。
+
+### `v1.4.0` 实景功能验收截图
+
+| 1998 重锈配电盘主菜单（`v1.4.0` · 免费开源声明） | 平板 1998 经典钢板底座（拟物拳击 / 声呐扫描 / 等比 AP 灯） |
+| :---: | :---: |
+| ![v1.4.0 主菜单](docs/screenshots/v1.4.0/01_main_menu_v140.png) | ![v1.4.0 平板经典底座](docs/screenshots/v1.4.0/02_tablet_console_hud_v140.png) |
+
+| 手机形态 HUD（全宽 24dp AP 灯 / 声呐扫描 / 拟物武器舱） | 废土主角修改器重排版（6 页签 CRT 布局与边距对齐） |
+| :---: | :---: |
+| ![v1.4.0 手机 HUD](docs/screenshots/v1.4.0/03_phone_hud_v140.png) | ![v1.4.0 废土主角修改器](docs/screenshots/v1.4.0/04_protagonist_editor_v140.png) |
+
+| 157 项渐进式任务引导 — 声呐脉冲与零重叠罗盘 | Pip-Boy 渐进式任务线索日志 |
+| :---: | :---: |
+| ![v1.4.0 渐进式任务感知脉冲](docs/screenshots/v1.4.0/05_quest_guidance_sense_v140.png) | ![v1.4.0 Pip-Boy 渐进线索](docs/screenshots/v1.4.0/06_quest_guidance_pipboy_v140.png) |
+
+| 1998 重锈三栏背包与复古工业图标 | 5 页签掌机与 Mod 控制中心 |
+| :---: | :---: |
+| ![v1.4.0 重锈背包](docs/screenshots/v1.4.0/07_inventory_retro_v140.png) | ![v1.4.0 控制中心](docs/screenshots/v1.4.0/08_control_center_retro_v140.png) |
+
+---
+
 ## v1.3.4 (2026-12-25)
 
 本版本聚焦 **社区实机报错集中清零与诊断加固**：基于 `v1.3.1 ~ v1.3.3` 收集的 26 份真实玩家崩溃/卡死报告完成了全量符号化定位，彻底修复 **3 处原版无 Mod `P0` 崩溃**、**`v1.3.3` 全部 11 条中文 `.msg` 对话强退（`exit 1+native-crash`）**、**全部 3 条失焦误报卡死（`focus paused`）** 以及 **Android Tombstone 堆栈丢失问题**，并在 [README.md](README.md) 中新增玩家交流 QQ 群 **`1141653394`**。
