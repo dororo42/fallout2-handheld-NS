@@ -8,6 +8,7 @@
 #include "game_sound.h"
 #include "kb.h"
 #include "message.h"
+#include "mui_skin.h"
 
 namespace fallout {
 
@@ -57,10 +58,11 @@ namespace {
             }
 
             const MuiTheme& theme = muiTheme();
+            const bool retro = muiSkinIsRetroTheme();
             ui.dim();
 
             MuiRect safe = ui.safeRect();
-            float padding = ui.dp(theme.padding);
+            float padding = ui.dp(retro ? std::max(theme.padding, 22.0f) : theme.padding);
             float width = std::min(safe.w - ui.dp(32.0f), ui.dp(560.0f));
             float textWidth = width - padding * 2.0f;
             float titleSize = ui.dp(theme.titleSize);

@@ -9,6 +9,7 @@
 #include "item.h"
 #include "kb.h"
 #include "mui_icons.h"
+#include "mui_skin.h"
 #include "object.h"
 
 namespace fallout {
@@ -80,7 +81,8 @@ namespace {
         ui.dim();
 
         MuiRect safe = ui.safeRect();
-        float padding = ui.dp(16.0f);
+        const bool retro = muiSkinIsRetroTheme();
+        float padding = ui.dp(retro ? 22.0f : 16.0f);
         float width = std::min(safe.w - ui.dp(32.0f), ui.dp(440.0f));
         float buttonHeight = ui.dp(46.0f);
         float cellSize = ui.dp(64.0f);

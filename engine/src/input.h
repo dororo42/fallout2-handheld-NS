@@ -17,6 +17,7 @@ void get_input_position(int* x, int* y);
 void _process_bk();
 void enqueueInputEvent(int logicalKey);
 void inputEventQueueReset();
+void inputEventQueueResetEx(bool clearGameCommands);
 void tickersExecute();
 void tickersAdd(TickerProc* fn);
 void tickersRemove(TickerProc* fn);

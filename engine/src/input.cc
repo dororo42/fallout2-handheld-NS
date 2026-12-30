@@ -371,6 +371,11 @@ static int dequeueInputEvent()
 // 0x4C8D04
 void inputEventQueueReset()
 {
+    inputEventQueueResetEx(true);
+}
+
+void inputEventQueueResetEx(bool clearGameCommands)
+{
     gInputEventQueueReadIndex = -1;
     gInputEventQueueWriteIndex = 0;
     SDL_Event e;
@@ -383,7 +388,10 @@ void inputEventQueueReset()
     sfall_kb_clear_synthetic_key_events();
 
     // CE: Commands of the touch HUD and the mobile screens are input too.
-    gameCommandsClear();
+    // Preserve them when switching directly between game screens via tabs.
+    if (clearGameCommands) {
+        gameCommandsClear();
+    }
 
     // CE: Finger ends were cleared too: fingers of ours not down any more
     // are let go (without their gestures, as the clicks cleared).

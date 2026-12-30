@@ -1430,7 +1430,9 @@ MuiScreenFrame muiScreenFrameLayout(MuiContext& ui)
 
     frame.windowed = true;
     frame.window = { x, y, width, height };
-    frame.content = frame.window.inset(ui.dp(kWindowPaddingDp));
+    // Riveted RetroAuthentic ChassisPanel border is ~17.5dp thick; inset 22dp so no screen
+    // header or button ever collides with the outer riveted steel frame.
+    frame.content = frame.window.inset(ui.dp(muiSkinIsRetroTheme() ? 22.0f : kWindowPaddingDp));
     frame.tabs = muiTabsBeside(ui, frame.window);
     return frame;
 }

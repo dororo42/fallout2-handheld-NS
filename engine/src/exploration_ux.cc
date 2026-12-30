@@ -3113,11 +3113,13 @@ bool explorationUxHasActiveWorldFeedback()
 
 void explorationUxTriggerSearchPulse()
 {
-    if (!gGameLoaded || gDude == nullptr || isoIsDisabled() || !settings.handheld.active_search_pulse) {
+    if (!gGameLoaded || gDude == nullptr || isoIsDisabled()) {
         return;
     }
-    gSearchPulseActive = true;
-    gSearchPulseStartMs = static_cast<uint32_t>(SDL_GetTicks());
+    if (settings.handheld.active_search_pulse) {
+        gSearchPulseActive = true;
+        gSearchPulseStartMs = static_cast<uint32_t>(SDL_GetTicks());
+    }
     touchHudSetHighlight(true);
     _gsound_med_butt_press(-1, 0);
     gamepadRumble(0.20f, 0.35f, 75);

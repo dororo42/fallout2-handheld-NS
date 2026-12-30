@@ -815,31 +815,43 @@ void muiSkinDrawApBar(const MuiRect& rect, float dpScale, int currentAp, int max
         return;
     }
     float s = std::max(dpScale, 0.5f);
-    bool hasAtlas = muiRetroDrawSprite(RetroSpriteId::ApBarStrip, rect);
+    const RetroSpriteMetrics& m = muiRetroSpriteMetrics(RetroSpriteId::ApBarStrip);
+    // Fit ApBarStrip strictly at its native 256:48 aspect ratio so circular sockets NEVER distort into ovals!
+    MuiRect stripRect = muiFitRect(rect, static_cast<float>(m.w), static_cast<float>(m.h));
+    bool hasAtlas = false;
+    if (stripRect.w > 4.0f && stripRect.h > 4.0f) {
+        if (stripRect.w + 4.0f * s < rect.w) {
+            // Subtle recessed steel mounting trough behind the fitted strip when outer slot is wider.
+            muiFillRoundRect(rect, 2.5f * s, kSkinSteelDark.withAlpha(190));
+            muiStrokeRoundRect(rect, 2.5f * s, std::max(1.0f, 1.0f * s), kSkinSteelLight.withAlpha(110));
+        }
+        hasAtlas = muiRetroDrawSprite(RetroSpriteId::ApBarStrip, stripRect);
+    }
     if (!hasAtlas) {
-        muiFillRoundRect(rect, 2.5f * s, kSkinSteelDark);
-        muiStrokeRoundRect(rect, 2.5f * s, std::max(1.0f, 1.0f * s), kSkinSteelLight);
+        stripRect = rect;
+        muiFillRoundRect(stripRect, 2.5f * s, kSkinSteelDark);
+        muiStrokeRoundRect(stripRect, 2.5f * s, std::max(1.0f, 1.0f * s), kSkinSteelLight);
     }
 
     int bulbs = 10;
     int lit = std::clamp(currentAp, 0, bulbs);
     int cap = std::clamp(maxAp > 0 ? maxAp : bulbs, 1, bulbs);
-    // Align bulbs cleanly inside the 10 physical circular sockets of ApBarStrip (8.5%..91.5% X).
-    float spanX0 = rect.x + rect.w * 0.095f;
-    float spanX1 = rect.x + rect.w * 0.905f;
+    // Align bulbs dead-center inside the 10 physical circular sockets of the aspect-fitted ApBarStrip.
+    float spanX0 = stripRect.x + stripRect.w * 0.095f;
+    float spanX1 = stripRect.x + stripRect.w * 0.905f;
     float step = (spanX1 - spanX0) / static_cast<float>(bulbs - 1);
-    float cy = rect.centerY();
-    float r = std::clamp(std::min(step * 0.30f, rect.h * 0.24f), 2.0f, 5.5f * s);
+    float cy = stripRect.centerY();
+    float r = std::clamp(std::min(step * 0.34f, stripRect.h * 0.29f), 2.2f, 7.5f * s);
 
     MuiColor litCol = (lit <= 2 && lit > 0) ? kSkinAmber : kSkinCrtGreen;
     for (int i = 0; i < bulbs; i++) {
         float cx = spanX0 + step * static_cast<float>(i);
         if (i < lit) {
-            muiFillCircle(cx, cy, r * 1.45f, litCol.withAlpha(70));
+            muiFillCircle(cx, cy, r * 1.48f, litCol.withAlpha(78));
             muiFillCircle(cx, cy, r, litCol);
-            muiFillCircle(cx - r * 0.28f, cy - r * 0.28f, r * 0.34f, muiRgb(0xEAFFEA, 220));
+            muiFillCircle(cx - r * 0.26f, cy - r * 0.26f, r * 0.34f, muiRgb(0xEAFFEA, 230));
         } else if (i < cap) {
-            muiFillCircle(cx, cy, r * 0.65f, muiRgb(0x162418, 170));
+            muiFillCircle(cx, cy, r * 0.68f, muiRgb(0x182A1B, 185));
         }
     }
 }

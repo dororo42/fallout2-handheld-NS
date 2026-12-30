@@ -318,12 +318,12 @@ namespace {
         return nullptr;
     }
 
-    void resetModalTransitionInput()
+    void resetModalTransitionInput(bool preserveGameCommands = false)
     {
         gamepadSuppressHeldButtons();
         muiFocusResetConfirm();
         keyboardReset();
-        inputEventQueueReset();
+        inputEventQueueResetEx(!preserveGameCommands);
     }
 
 } // namespace
@@ -1218,6 +1218,11 @@ bool MuiContext::tappedOutside(const MuiRect& rect)
 
 static std::unordered_set<MuiScreen*> gLastActiveModals;
 
+// Switch between full screens asked for by this screen (see
+// `muiHoldFrameForSwitch`).
+static bool gSwitchPending = false;
+static MuiScreen* gSwitchFrom = nullptr;
+
 void muiPush(MuiScreen* screen)
 {
     bool isModal = screen != nullptr && screen->modal;
@@ -1233,7 +1238,7 @@ void muiPush(MuiScreen* screen)
     gActiveId.clear();
     if (isModal) {
         muiRadialClose();
-        resetModalTransitionInput();
+        resetModalTransitionInput(false);
     }
 }
 
@@ -1247,7 +1252,9 @@ void muiRemove(MuiScreen* screen)
         gScreens.erase(it);
         gActiveId.clear();
         if (wasModal) {
-            resetModalTransitionInput();
+            // Keep pending game-screen tab switch commands intact so main/combat loop opens the target screen.
+            bool preserveCommands = gSwitchPending && (gSwitchFrom == screen || gSwitchFrom == nullptr);
+            resetModalTransitionInput(preserveCommands);
         }
     }
 }
@@ -1284,11 +1291,6 @@ bool muiCoversScreen()
     }
     return false;
 }
-
-// Switch between full screens asked for by this screen (see
-// `muiHoldFrameForSwitch`).
-static bool gSwitchPending = false;
-static MuiScreen* gSwitchFrom = nullptr;
 
 void muiHoldFrameForSwitch(MuiScreen* from)
 {
@@ -1375,7 +1377,7 @@ void muiRunModal(MuiScreen* screen)
         sharedFpsLimiter.throttle();
     }
     gModalLoopHandledBack = false;
-    resetModalTransitionInput();
+    resetModalTransitionInput(gSwitchPending && (gSwitchFrom == screen || gSwitchFrom == nullptr));
 
     // Fades out (not touchable) before it's gone.
     if (!muiReduceMotion()) {

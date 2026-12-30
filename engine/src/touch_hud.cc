@@ -51,6 +51,7 @@
 #include "proto.h"
 #include "proto_instance.h"
 #include "proto_types.h"
+#include "quest_guidance.h"
 #include "settings.h"
 #include "sfall_ini.h"
 #include "sfall_kb_helpers.h"
@@ -747,7 +748,8 @@ namespace {
             if (autoOn) {
                 float pulse = 0.55f + 0.45f * std::sin(static_cast<float>(ui.now) * 0.012f);
                 muiStrokeRoundRect(rect.inset(-ui.dp(1.2f)), ui.dp(5.0f), ui.dp(1.8f), pal.phosphorBright.withAlpha(static_cast<Uint8>(130 + 125 * pulse)));
-                muiFillCircle(rect.right() - ui.dp(6.0f), rect.y + ui.dp(6.0f), ui.dp(2.6f), pal.phosphorBright);
+                muiFillCircle(rect.right() - ui.dp(9.0f), rect.y + ui.dp(8.5f), ui.dp(3.2f), muiRgb(0x10140E, 235));
+                muiFillCircle(rect.right() - ui.dp(9.0f), rect.y + ui.dp(8.5f), ui.dp(2.3f), pal.phosphorBright);
             }
         } else if (id == HudElementId::EndTurn || id == HudElementId::EndCombat) {
             std::u32string label = muiDecodeGameText(text(id == HudElementId::EndTurn ? HudText { 1364, "End Turn" } : HudText { 1365, "End Combat" }));
@@ -792,8 +794,9 @@ namespace {
             }
 
             if (look == ButtonLook::Active) {
-                float dotR = ui.dp(2.6f);
-                muiFillCircle(rect.right() - ui.dp(6.0f), rect.y + ui.dp(6.0f), dotR, pal.phosphorPrimary);
+                float dotR = ui.dp(2.5f);
+                muiFillCircle(rect.right() - ui.dp(9.0f), rect.y + ui.dp(8.5f), dotR + ui.dp(1.0f), muiRgb(0x10140E, 235));
+                muiFillCircle(rect.right() - ui.dp(9.0f), rect.y + ui.dp(8.5f), dotR, pal.phosphorPrimary);
             }
         }
 
@@ -1002,16 +1005,19 @@ namespace {
         bool showApNumber = isInCombat() && gActionPoints >= 0;
         int bulbCount = std::clamp(gMaxActionPoints, 1, 16);
 
-        float rightBoxW = ui.dp(50.0f);
-        float gap = ui.dp(4.0f);
-        MuiRect ledRect = { rect.right() - ui.dp(30.0f), rect.y + ui.dp(1.0f), ui.dp(29.0f), rect.h - ui.dp(2.0f) };
-        MuiRect apLabelRect = { rect.right() - rightBoxW, rect.y, ui.dp(18.0f), rect.h };
-        muiDrawTextAligned(U"AP", apLabelRect, ui.dp(10.0f), pal.textMuted, MuiAlign::Start, MuiAlign::Center);
+        const bool retro = muiSkinIsRetroTheme();
+        float ledW = ui.dp(retro ? 32.0f : 29.0f);
+        float apLblW = ui.dp(retro ? 16.0f : 18.0f);
+        float rightBoxW = ledW + apLblW + ui.dp(3.0f);
+        float gap = ui.dp(5.0f);
+        MuiRect ledRect = { rect.right() - ledW, rect.y + ui.dp(1.0f), ledW, rect.h - ui.dp(2.0f) };
+        MuiRect apLabelRect = { ledRect.x - apLblW - ui.dp(2.0f), rect.y, apLblW, rect.h };
+        muiDrawTextAligned(U"AP", apLabelRect, ui.dp(10.0f), retro ? kSkinBronze : pal.textMuted, MuiAlign::End, MuiAlign::Center);
         muiSkinDrawLedNumber(ledRect, ui.pixelsPerDp, showApNumber ? std::to_string(gActionPoints) : "--", gActionPoints == -1);
 
         // Glowing circular green AP LED domes inside a dark CRT trough (or heavy-rust Pip-Boy AP bar).
-        MuiRect trough = { rect.x, rect.y + ui.dp(1.0f), std::max(rect.w - rightBoxW - gap, ui.dp(40.0f)), rect.h - ui.dp(2.0f) };
-        if (muiSkinIsRetroTheme()) {
+        MuiRect trough = { rect.x, rect.y + ui.dp(0.5f), std::max(rect.w - rightBoxW - gap, ui.dp(40.0f)), rect.h - ui.dp(1.0f) };
+        if (retro) {
             muiSkinDrawApBar(trough, ui.pixelsPerDp, gActionPoints < 0 ? 0 : gActionPoints, bulbCount);
             return;
         }
@@ -1157,8 +1163,17 @@ namespace {
                 muiDrawTexture(texture, muiFitRect(art, static_cast<float>(width), static_cast<float>(height)), { 255, 255, 255, alpha });
             }
         } else {
-            float iconSize = std::min(art.h * 0.84f, ui.dp(24.0f));
-            muiDrawIcon(hand == HAND_LEFT ? MuiIcon::Fist : MuiIcon::Kick, art.centerX(), art.centerY(), iconSize, (active ? pal.phosphorBright : pal.textMuted).withAlpha(alpha));
+            bool drewRetroUnarmed = false;
+            if (retro) {
+                float sz = std::min(art.w * 0.92f, art.h * 0.96f);
+                MuiRect iconBox = { art.centerX() - sz * 0.5f, art.centerY() - sz * 0.5f, sz, sz };
+                RetroUiIconId unarmedId = (hand == HAND_LEFT) ? RetroUiIconId::UnarmedFist : RetroUiIconId::UnarmedKick;
+                drewRetroUnarmed = muiRetroDrawUiIcon(unarmedId, iconBox, { 255, 255, 255, alpha });
+            }
+            if (!drewRetroUnarmed) {
+                float iconSize = std::min(art.h * 0.84f, ui.dp(24.0f));
+                muiDrawIcon(hand == HAND_LEFT ? MuiIcon::Fist : MuiIcon::Kick, art.centerX(), art.centerY(), iconSize, (active ? pal.phosphorBright : pal.textMuted).withAlpha(alpha));
+            }
         }
 
         if (ammo) {
@@ -1215,8 +1230,13 @@ namespace {
             muiSkinDrawFocusBrackets(rect, ui.pixelsPerDp, ui.now);
         }
 
-        if (tapped && gEnabled && !active) {
-            sendCommand({ GameCommandType::SwapHands });
+        if (tapped && gEnabled) {
+            if (!active) {
+                sendCommand({ GameCommandType::SwapHands });
+            } else if (retro) {
+                // Classic Fallout 2 ergonomics: tapping the active weapon bay readies attack / starts combat / uses held item.
+                sendCommand({ GameCommandType::UseItem });
+            }
         }
     }
 
@@ -2243,8 +2263,9 @@ namespace {
         drawRetroCombatOverflowTray(ui, anchorRight, overflowRect.y, primaryId, endCombat, tacticalView);
     }
 
-    // Draws top-right folded Radar Latch (when minimap collapsed) and optional quick Settings Gear.
-    void drawRetroTopRightLatches(MuiContext& ui, const MuiRect& safe, bool includeMenuGear)
+    // Draws top-right folded Radar Latch (when minimap collapsed), optional quick Settings Gear,
+    // and optional 1-tap Sense / Sonar Scan latch (3s progressive quest pulse + item highlight).
+    void drawRetroTopRightLatches(MuiContext& ui, const MuiRect& safe, bool includeMenuGear, bool includeSenseLatch = false)
     {
         float margin = ui.dp(8.0f);
         float curRight = safe.right() - margin;
@@ -2273,6 +2294,29 @@ namespace {
             if (muiDisclosureFoldLatch(ui, "hud.radar_latch", latchRect, muiDecodeGameText(text({ 106, "Map" })), false, true)) {
                 settings.handheld.hud_minimap = true;
             }
+            curRight = latchRect.x - ui.dp(6.0f);
+        }
+
+        if (includeSenseLatch) {
+            std::u32string senseLbl = muiDecodeGameText(text({ 1562, "Sonar Scan" }));
+            float senseH = ui.dp(30.0f);
+            float senseW = std::clamp(muiTextWidth(senseLbl, ui.dp(11.0f)) + ui.dp(32.0f), ui.dp(74.0f), ui.dp(104.0f));
+            MuiRect senseRect = { curRight - senseW, topY + ui.dp(3.0f), senseW, senseH };
+            gExtraHudAvoidRects.push_back(senseRect);
+            bool senseLit = questGuidanceIsSensePulseActive() || gHighlightActive;
+            bool sp = false;
+            bool slp = false;
+            bool stapped = ui.touchable("hud.sense_latch", senseRect, &sp, &slp);
+            muiSkinDrawFoldLatch(senseRect, ui.pixelsPerDp, questGuidanceIsSensePulseActive(), senseLit, sp);
+            MuiRect lblR = { senseRect.x + ui.dp(20.0f), senseRect.y, std::max(ui.dp(24.0f), senseRect.w - ui.dp(26.0f)), senseRect.h };
+            muiDrawTextAligned(senseLbl, lblR, muiFitTextSize(senseLbl, lblR.w, ui.dp(11.0f), ui.dp(8.5f)),
+                senseLit ? muiSkinPalette().phosphorBright : kSkinAmber, MuiAlign::Center, MuiAlign::Center);
+            if (slp && gEnabled) {
+                muiSkinPlayButtonSound(false);
+                sendCommand({ GameCommandType::Hud, kEventHighlight });
+            } else if (stapped && gEnabled) {
+                sendCommand({ GameCommandType::Hud, kEventSearchPulse });
+            }
         }
     }
 
@@ -2294,13 +2338,33 @@ namespace {
             : muiDecodeGameText(text(info.name));
         updateTooltip(ui, widget, rect, pressed, longPressed, label);
 
-        MuiButtonStyle style = (autoOn || look == ButtonLook::Active) ? MuiButtonStyle::AccentBorder : MuiButtonStyle::Normal;
-        float textSz = muiFitTextSize(label, rect.w - ui.dp(18.0f), ui.dp(12.0f), ui.dp(9.5f));
-        muiSkinDrawIndustrialButton(rect, ui.pixelsPerDp, label, textSz, style, pressed && look != ButtonLook::Disabled, false);
-        if (autoOn || look == ButtonLook::Active) {
-            muiFillCircle(rect.right() - ui.dp(7.0f), rect.centerY(), ui.dp(2.8f), muiSkinPalette().phosphorBright);
-        } else if (isAutoCombat) {
-            muiFillCircle(rect.right() - ui.dp(7.0f), rect.centerY(), ui.dp(2.6f), muiSkinPalette().ledOff);
+        const MuiThemePalette& pal = muiSkinPalette();
+        bool hasActiveLed = (autoOn || look == ButtonLook::Active);
+        bool hasLed = hasActiveLed || isAutoCombat;
+        MuiButtonStyle style = hasActiveLed ? MuiButtonStyle::AccentBorder : MuiButtonStyle::Normal;
+        muiSkinDrawIndustrialButton(rect, ui.pixelsPerDp, U"", 0.0f, style, pressed && look != ButtonLook::Disabled, false);
+
+        float sink = (pressed && look != ButtonLook::Disabled) ? ui.dp(1.1f) : 0.0f;
+        float leftPad = ui.dp(11.0f);
+        float rightPad = hasLed ? ui.dp(22.0f) : ui.dp(11.0f);
+        MuiRect textRect = { rect.x + leftPad, rect.y + sink, std::max(ui.dp(20.0f), rect.w - leftPad - rightPad), rect.h };
+        float textSz = muiFitTextSize(label, textRect.w, ui.dp(12.0f), ui.dp(9.0f));
+        MuiColor textColor = hasActiveLed ? kSkinCrtGreenBright : (pressed ? kSkinAmber : pal.textPrimary);
+        muiPushClip(textRect);
+        muiDrawTextAligned(label, { textRect.x + ui.dp(0.7f), textRect.y + ui.dp(0.9f), textRect.w, textRect.h }, textSz, muiRgb(0x0E0B07, 230), MuiAlign::Center, MuiAlign::Center);
+        muiDrawTextAligned(label, textRect, textSz, textColor, MuiAlign::Center, MuiAlign::Center);
+        muiPopClip();
+
+        if (hasLed) {
+            // Keep LED bead strictly inside the inner flat metal face (never touching beveled edge).
+            float cx = rect.right() - ui.dp(13.0f);
+            float cy = rect.centerY() + sink;
+            float r = ui.dp(2.8f);
+            muiFillCircle(cx, cy, r + ui.dp(1.2f), muiRgb(0x10140E, 235));
+            muiFillCircle(cx, cy, r, hasActiveLed ? pal.phosphorBright : pal.ledOff);
+            if (hasActiveLed) {
+                muiFillCircle(cx - r * 0.28f, cy - r * 0.28f, r * 0.35f, muiRgb(0xEAFFEA, 220));
+            }
         }
         if (look == ButtonLook::Disabled) {
             muiFillRect(rect, muiRgb(0x000000, 120));
@@ -2415,14 +2479,14 @@ namespace {
     }
 
     // Renders the tactile heavy-rust Phone/Drawer Weapon & Action Pod with physical
-    // Swap Lever, enlarged curved CRT well, 10-bulb AP strip, Toggle Mode switch & Ruby Dome.
+    // Swap Lever, full-width large 10-bulb AP strip, enlarged curved CRT well, Toggle Mode switch & Ruby Dome.
     void drawRetroWeaponPod(MuiContext& ui, const MuiRect& pod, bool endTurn, bool endCombat, bool tacticalView)
     {
         gExtraHudAvoidRects.push_back(pod);
         muiSkinDrawMetalPanel(pod, ui.pixelsPerDp, true, false);
         // Riveted ChassisPanel border is ~17.4dp thick; 20x19dp inset guarantees every
         // control (including 3D drop shadows) sits 100% strictly inside the inner steel cavity!
-        MuiRect pIn = pod.inset(ui.dp(20.0f), ui.dp(19.0f));
+        MuiRect pIn = pod.inset(ui.dp(20.0f), ui.dp(18.0f));
 
         // 1) Left vertical mechanical Swap-Hand Lever (`换手`).
         float leverColW = ui.dp(34.0f);
@@ -2439,12 +2503,21 @@ namespace {
             muiFitTextSize(swapLbl, leverRect.w + ui.dp(2.0f), ui.dp(10.0f), ui.dp(8.0f)),
             swapPressed ? kSkinFocusGold : kSkinBronze, MuiAlign::Center, MuiAlign::Center);
 
-        // 2) Center roomy Weapon CRT well (large legible text safely clipped inside curved glass).
-        float rightColW = std::clamp(pIn.w * 0.42f, ui.dp(104.0f), ui.dp(138.0f));
+        // 2) Full-width generous AP bulb strip spanning across Weapon Well + Action Column so AP bulbs are large & crystal clear!
         float midGap = ui.dp(6.0f);
         float crtX = leverRect.right() + midGap;
-        float crtW = std::max(pIn.right() - rightColW - midGap - crtX, ui.dp(88.0f));
-        MuiRect weaponWell = { crtX, pIn.y, crtW, pIn.h };
+        float mainW = std::max(pIn.right() - crtX, ui.dp(160.0f));
+        float apH = ui.dp(24.0f);
+        MuiRect apRect = { crtX, pIn.y, mainW, apH };
+        gElementRects[static_cast<int>(HudElementId::Status)] = apRect;
+        buildStatus(ui, apRect);
+
+        // 3) Lower row: Roomy Weapon CRT Well (left) + Mode Toggle & Ruby-Red Combat Action (right).
+        float bodyY = apRect.bottom() + ui.dp(5.0f);
+        float bodyH = std::max(pIn.bottom() - bodyY, ui.dp(44.0f));
+        float rightColW = std::clamp(mainW * 0.46f, ui.dp(108.0f), ui.dp(146.0f));
+        float crtW = std::max(mainW - rightColW - midGap, ui.dp(88.0f));
+        MuiRect weaponWell = { crtX, bodyY, crtW, bodyH };
         drawRetroSingleWeaponBay(ui, weaponWell, false);
 
         // Attack Modes strip floats cleanly above the pod during combat.
@@ -2454,19 +2527,14 @@ namespace {
             buildModes(ui, modesRect);
         }
 
-        // 3) Right column: AP bulb strip on top + Toggle Mode switch & Glossy Ruby-Red action button below.
         float rx = weaponWell.right() + midGap;
         float rw = std::max(pIn.right() - rx, ui.dp(24.0f));
-        MuiRect apRect = { rx, pIn.y, rw, ui.dp(18.0f) };
-        gElementRects[static_cast<int>(HudElementId::Status)] = apRect;
-        buildStatus(ui, apRect);
-
-        float actY = apRect.bottom() + ui.dp(5.0f);
-        float actH = std::max(pIn.bottom() - ui.dp(2.0f) - actY, ui.dp(34.0f));
-        float rightBound = pIn.right() - ui.dp(2.0f);
+        float actY = bodyY;
+        float actH = std::max(bodyH - ui.dp(1.0f), ui.dp(36.0f));
+        float rightBound = pIn.right() - ui.dp(1.0f);
 
         if (gCombatButtonsVisible) {
-            float ovW = ui.dp(26.0f);
+            float ovW = ui.dp(28.0f);
             MuiRect ovRect = { rightBound - ovW, actY, ovW, actH };
             MuiRect redRect = { rx, actY, std::max(ovRect.x - ui.dp(4.0f) - rx, ui.dp(44.0f)), actH };
             HudElementId primaryId = (endTurn || !endCombat) ? HudElementId::EndTurn : HudElementId::EndCombat;
@@ -2491,7 +2559,7 @@ namespace {
             }
 
             if (settings.handheld.combat_auto) {
-                muiFillCircle(ovRect.right() - ui.dp(4.0f), ovRect.y + ui.dp(4.0f), ui.dp(2.5f), muiSkinPalette().phosphorBright);
+                muiFillCircle(ovRect.right() - ui.dp(7.5f), ovRect.y + ui.dp(7.5f), ui.dp(2.4f), muiSkinPalette().phosphorBright);
             }
 
             drawRetroCombatOverflowTray(ui, pod.right(), modesRect.y, primaryId, endCombat, tacticalView);
@@ -2503,22 +2571,22 @@ namespace {
             }
         } else {
             // Left: bolted toggle switch for Mode/Reload; Right: chunky glossy Ruby-Red Combat action bar!
-            float togW = std::min(ui.dp(38.0f), rw * 0.34f);
+            float togW = std::min(ui.dp(40.0f), rw * 0.34f);
             MuiRect togRect = { rx, actY, togW, actH };
             bool togP = false;
             if (ui.touchable("hud.pod_mode_toggle", togRect, &togP) && gEnabled) {
                 muiSkinPlayButtonSound(false);
                 cycleRetroWeaponModeOrCombat();
             }
-            float plateSz = std::min(togRect.w, std::max(togRect.h - ui.dp(13.0f), ui.dp(24.0f)));
-            muiSkinDrawTogglePlate({ togRect.centerX() - plateSz * 0.5f, togRect.y + ui.dp(1.0f), plateSz, plateSz }, ui.pixelsPerDp, togP);
+            float plateSz = std::min(togRect.w, std::max(togRect.h - ui.dp(14.0f), ui.dp(26.0f)));
+            muiSkinDrawTogglePlate({ togRect.centerX() - plateSz * 0.5f, togRect.y + ui.dp(2.0f), plateSz, plateSz }, ui.pixelsPerDp, togP);
             std::u32string modeLbl = muiDecodeGameText(text({ 1976, "Mode" }));
             muiDrawTextAligned(modeLbl, { togRect.x - ui.dp(2.0f), togRect.bottom() - ui.dp(12.0f), togRect.w + ui.dp(4.0f), ui.dp(12.0f) },
                 muiFitTextSize(modeLbl, togRect.w + ui.dp(2.0f), ui.dp(9.5f), ui.dp(8.0f)),
                 togP ? kSkinFocusGold : kSkinBronze, MuiAlign::Center, MuiAlign::Center);
 
             float actX = togRect.right() + ui.dp(5.0f);
-            MuiRect actRect = { actX, actY, std::max(rightBound - actX, ui.dp(40.0f)), actH };
+            MuiRect actRect = { actX, actY, std::max(rightBound - actX, ui.dp(44.0f)), actH };
             bool sp = false;
             if (ui.touchable("hud.phone_start_combat", actRect, &sp) && gEnabled) {
                 muiSkinPlayButtonSound(true);
@@ -2587,7 +2655,7 @@ namespace {
                 gVitalsTooltipOpen = !gVitalsTooltipOpen;
             }
 
-            drawRetroTopRightLatches(ui, safe, false);
+            drawRetroTopRightLatches(ui, safe, false, !gamepadActive);
 
             // Optional compact bottom-left Vault Boy Wheel medallion when playing handheld by touch.
             if (!gamepadActive) {
@@ -2642,8 +2710,8 @@ namespace {
             // =====================================================================
             // 2. PHONE / TOUCH WHEEL OR SLIDE-DRAWER MODE + RICH WEAPON POD
             // =====================================================================
-            float podW = std::clamp(safe.w * 0.52f, ui.dp(312.0f), ui.dp(378.0f));
-            float podH = ui.dp(124.0f);
+            float podW = std::clamp(safe.w * 0.54f, ui.dp(324.0f), ui.dp(396.0f));
+            float podH = ui.dp(136.0f);
             MuiRect pod = { safe.right() - margin - podW, safe.bottom() - hintReserve - margin - podH, podW, podH };
 
             float leftSafe = safe.x + margin;
@@ -2662,7 +2730,7 @@ namespace {
                     gVitalsTooltipOpen = !gVitalsTooltipOpen;
                 }
 
-                drawRetroTopRightLatches(ui, safe, true);
+                drawRetroTopRightLatches(ui, safe, true, true);
                 drawRetroWeaponPod(ui, pod, endTurn, endCombat, tacticalView);
 
                 if (slide > 0.01f) {
@@ -2743,7 +2811,7 @@ namespace {
                     gVitalsTooltipOpen = !gVitalsTooltipOpen;
                 }
 
-                drawRetroTopRightLatches(ui, safe, true);
+                drawRetroTopRightLatches(ui, safe, true, true);
                 drawRetroWeaponPod(ui, pod, endTurn, endCombat, tacticalView);
 
                 // Large thumb-friendly circular bronze Vault Boy Mechanical Wheel Medallion in bottom-left arc!
@@ -2760,12 +2828,12 @@ namespace {
             cancelRight = pod.x - ui.dp(8.0f);
         } else {
             // =====================================================================
-            // 3. TABLET / CLASSIC 1998 CENTERED BOTTOM STEEL DECK (v2 Proportions)
+            // 3. TABLET / CLASSIC 1998 CENTERED BOTTOM STEEL DECK (v3 Complete)
             // =====================================================================
-            drawRetroTopRightLatches(ui, safe, false);
+            drawRetroTopRightLatches(ui, safe, true, false);
 
-            float consoleW = std::clamp(safe.w * 0.84f, ui.dp(560.0f), ui.dp(784.0f));
-            float consoleH = ui.dp(116.0f);
+            float consoleW = std::clamp(safe.w * (menuStyle == 2 ? 0.90f : 0.86f), ui.dp(580.0f), ui.dp(menuStyle == 2 ? 872.0f : 804.0f));
+            float consoleH = ui.dp(124.0f);
             MuiRect console = {
                 safe.centerX() - consoleW * 0.5f,
                 safe.bottom() - hintReserve - margin - consoleH,
@@ -2779,32 +2847,42 @@ namespace {
             MuiRect cIn = console.inset(ui.dp(19.0f), ui.dp(18.0f));
             float bayGap = ui.dp(7.0f);
             float auxW = ui.dp(38.0f);
-            float usableW = std::max(cIn.w - auxW - bayGap * 4.0f, ui.dp(320.0f));
-            float logBayW = usableW * 0.27f;
-            float wepBayW = usableW * 0.34f;
-            float ledBayW = usableW * 0.16f;
-            float btnBayW = usableW * 0.23f;
+            float usableW = std::max(cIn.w - auxW - bayGap * 4.0f, ui.dp(340.0f));
+            float logBayW = usableW * (menuStyle == 2 ? 0.23f : 0.27f);
+            float wepBayW = usableW * (menuStyle == 2 ? 0.40f : 0.34f);
+            float ledBayW = usableW * (menuStyle == 2 ? 0.14f : 0.16f);
+            float btnBayW = usableW * (menuStyle == 2 ? 0.23f : 0.23f);
 
-            // --- Bay 1: 2-Line Recessed CRT Micro-Log Ticker + Raised `▲ 日志` Latch ---
+            // --- Bay 1: Wrapped Recessed CRT Micro-Log Ticker + Raised `▲ 日志` & `声呐扫描` Latches ---
             MuiRect logBay = { cIn.x, cIn.y, logBayW, cIn.h };
             muiSkinDrawCrtPanel(logBay, ui.pixelsPerDp, true);
             {
-                MuiRect textIn = logBay.inset(ui.dp(9.0f), ui.dp(7.0f));
-                muiPushClip(textIn);
-                float msgSz = ui.dp(11.0f);
-                float lineH = muiLineHeight(msgSz);
-                int showCount = std::min(static_cast<int>(gMessages.size()), 2);
-                float ly = textIn.y + ui.dp(2.0f);
-                for (int i = static_cast<int>(gMessages.size()) - showCount; i < static_cast<int>(gMessages.size()); i++) {
-                    std::u32string line = muiDecodeGameText(gMessages[static_cast<size_t>(i)].c_str());
-                    muiDrawText(line, textIn.x, ly, msgSz, kSkinCrtGreenBright);
-                    ly += lineH + ui.dp(2.0f);
+                // Generous inset keeps wrapped CRT text strictly inside the dark curved glass (zero bezel overflow).
+                MuiRect textIn = logBay.inset(ui.dp(14.0f), ui.dp(11.0f));
+                if (textIn.w > ui.dp(24.0f) && textIn.h > ui.dp(14.0f)) {
+                    muiPushClip(textIn);
+                    float msgSz = ui.dp(10.5f);
+                    float lineH = muiLineHeight(msgSz);
+                    std::vector<std::u32string> wrappedLines;
+                    int scanStart = std::max(0, static_cast<int>(gMessages.size()) - 4);
+                    for (int i = scanStart; i < static_cast<int>(gMessages.size()); i++) {
+                        std::u32string raw = muiDecodeGameText(gMessages[static_cast<size_t>(i)].c_str());
+                        std::vector<std::u32string> parts = muiWrapText(raw, textIn.w, msgSz);
+                        wrappedLines.insert(wrappedLines.end(), parts.begin(), parts.end());
+                    }
+                    int maxVisible = std::max(1, static_cast<int>(std::floor((textIn.h + ui.dp(1.0f)) / (lineH + ui.dp(1.5f)))));
+                    int startIdx = std::max(0, static_cast<int>(wrappedLines.size()) - maxVisible);
+                    float ly = textIn.y;
+                    for (int i = startIdx; i < static_cast<int>(wrappedLines.size()); i++) {
+                        muiDrawText(wrappedLines[static_cast<size_t>(i)], textIn.x, ly, msgSz, kSkinCrtGreenBright);
+                        ly += lineH + ui.dp(1.5f);
+                    }
+                    muiPopClip();
                 }
-                muiPopClip();
             }
 
-            float logLatchW = ui.dp(72.0f);
-            float logLatchH = ui.dp(22.0f);
+            float logLatchW = ui.dp(70.0f);
+            float logLatchH = ui.dp(23.0f);
             MuiRect logLatch = { console.x + ui.dp(16.0f), console.y - logLatchH + ui.dp(2.0f), logLatchW, logLatchH };
             gElementRects[static_cast<int>(HudElementId::Log)] = logLatch;
             std::u32string logLbl = (gLogOpen ? U"\u25BC " : U"\u25B2 ") + muiDecodeGameText(text({ 1957, "Log" }));
@@ -2813,15 +2891,37 @@ namespace {
                 gLogScrollToEnd = true;
             }
 
-            // --- Bay 2: AP Tube Strip + Vertical Swap Lever + Curved Weapon CRT Bay ---
+            // 1-tap Progressive Quest Sense Pulse & Item Highlight quick latch right next to `▲ 日志`!
+            {
+                std::u32string senseLbl = muiDecodeGameText(text({ 1562, "Sonar Scan" }));
+                float senseW = std::clamp(muiTextWidth(senseLbl, ui.dp(10.5f)) + ui.dp(30.0f), ui.dp(76.0f), ui.dp(104.0f));
+                MuiRect senseLatch = { logLatch.right() + ui.dp(6.0f), console.y - logLatchH + ui.dp(2.0f), senseW, logLatchH };
+                gExtraHudAvoidRects.push_back(senseLatch);
+                bool senseLit = questGuidanceIsSensePulseActive() || gHighlightActive;
+                bool sp = false;
+                bool slp = false;
+                bool stapped = ui.touchable("hud.sense_latch", senseLatch, &sp, &slp);
+                muiSkinDrawFoldLatch(senseLatch, ui.pixelsPerDp, questGuidanceIsSensePulseActive(), senseLit, sp);
+                MuiRect lblR = { senseLatch.x + ui.dp(18.0f), senseLatch.y, std::max(ui.dp(24.0f), senseLatch.w - ui.dp(24.0f)), senseLatch.h };
+                muiDrawTextAligned(senseLbl, lblR, muiFitTextSize(senseLbl, lblR.w, ui.dp(10.5f), ui.dp(8.5f)),
+                    senseLit ? muiSkinPalette().phosphorBright : kSkinAmber, MuiAlign::Center, MuiAlign::Center);
+                if (slp && gEnabled) {
+                    muiSkinPlayButtonSound(false);
+                    sendCommand({ GameCommandType::Hud, kEventHighlight });
+                } else if (stapped && gEnabled) {
+                    sendCommand({ GameCommandType::Hud, kEventSearchPulse });
+                }
+            }
+
+            // --- Bay 2: Aspect-True AP Bulb Strip + Swap Lever + Weapon CRT + (Classic Dock: Mode & Combat Action!) ---
             MuiRect wepCol = { logBay.right() + bayGap, cIn.y, wepBayW, cIn.h };
-            MuiRect apRect = { wepCol.x, wepCol.y, wepCol.w, ui.dp(18.0f) };
+            MuiRect apRect = { wepCol.x, wepCol.y, wepCol.w, ui.dp(22.0f) };
             gElementRects[static_cast<int>(HudElementId::Status)] = apRect;
-            muiSkinDrawApBar(apRect, ui.pixelsPerDp, gActionPoints < 0 ? 0 : gActionPoints, std::clamp(gMaxActionPoints, 1, 10));
+            buildStatus(ui, apRect);
 
             float wepRowY = apRect.bottom() + ui.dp(4.0f);
-            float wepRowH = std::max(wepCol.bottom() - wepRowY, ui.dp(38.0f));
-            float swapW = ui.dp(26.0f);
+            float wepRowH = std::max(wepCol.bottom() - wepRowY, ui.dp(42.0f));
+            float swapW = ui.dp(28.0f);
             MuiRect swapRect = { wepCol.x, wepRowY, swapW, wepRowH };
             bool swapP = false;
             if (ui.touchable("hud.swap_hand_mini", swapRect, &swapP) && gEnabled) {
@@ -2830,10 +2930,83 @@ namespace {
             }
             muiSkinDrawSwapLever(swapRect, ui.pixelsPerDp, swapP);
 
-            MuiRect wepWell = { swapRect.right() + ui.dp(4.0f), wepRowY, std::max(wepCol.right() - swapRect.right() - ui.dp(4.0f), ui.dp(74.0f)), wepRowH };
-            drawRetroSingleWeaponBay(ui, wepWell, false);
+            if (menuStyle == 2) {
+                // Classic 1998 Dock: Always expose dedicated Mode toggle + chunky Ruby-Red Attack/Combat/End-Turn controls right beside Weapon Bay!
+                float combatActW = std::clamp(wepCol.w * 0.36f, ui.dp(92.0f), ui.dp(122.0f));
+                float wepWellX = swapRect.right() + ui.dp(4.0f);
+                float wepWellW = std::max(wepCol.right() - combatActW - ui.dp(5.0f) - wepWellX, ui.dp(84.0f));
+                MuiRect wepWell = { wepWellX, wepRowY, wepWellW, wepRowH };
+                drawRetroSingleWeaponBay(ui, wepWell, false);
 
-            MuiRect modesRect = { wepCol.x - ui.dp(14.0f), console.y - ui.dp(38.0f), wepCol.w + ui.dp(28.0f), ui.dp(34.0f) };
+                float actX = wepWell.right() + ui.dp(5.0f);
+                float actW = std::max(wepCol.right() - actX, ui.dp(60.0f));
+                if (gCombatButtonsVisible) {
+                    float ovW = ui.dp(26.0f);
+                    MuiRect ovRect = { wepCol.right() - ovW, wepRowY, ovW, wepRowH };
+                    MuiRect redRect = { actX, wepRowY, std::max(ovRect.x - ui.dp(4.0f) - actX, ui.dp(44.0f)), wepRowH };
+                    HudElementId primaryId = (endTurn || !endCombat) ? HudElementId::EndTurn : HudElementId::EndCombat;
+                    gElementRects[static_cast<int>(primaryId)] = redRect;
+                    buildButton(ui, primaryId, redRect, false);
+
+                    bool ovP = false;
+                    if (ui.touchable("hud.combat_overflow", ovRect, &ovP)) {
+                        muiSkinPlayButtonSound(false);
+                        gCombatOverflowOpen = !gCombatOverflowOpen;
+                        gCombatOverflowToggleMs = ui.now;
+                    }
+                    muiSkinDrawIndustrialButton(ovRect, ui.pixelsPerDp, U"", 0.0f,
+                        gCombatOverflowOpen ? MuiButtonStyle::Primary : MuiButtonStyle::Normal, ovP, false);
+                    {
+                        MuiColor dotCol = gCombatOverflowOpen ? kSkinFocusGold : kSkinBronze;
+                        float dotR = ui.dp(2.0f);
+                        float dotGap = ui.dp(5.5f);
+                        for (int d = -1; d <= 1; d++) {
+                            muiFillCircle(ovRect.centerX(), ovRect.centerY() + d * dotGap, dotR, dotCol);
+                        }
+                    }
+                    if (settings.handheld.combat_auto) {
+                        muiFillCircle(ovRect.right() - ui.dp(7.5f), ovRect.y + ui.dp(7.5f), ui.dp(2.4f), muiSkinPalette().phosphorBright);
+                    }
+
+                    float combatRight = gUtilityDrawerOpen ? (console.right() - ui.dp(228.0f)) : wepCol.right();
+                    drawRetroCombatOverflowTray(ui, combatRight, console.y, primaryId, endCombat, tacticalView);
+                    if (!gCombatOverflowOpen) {
+                        float autoW = ui.dp(82.0f);
+                        MuiRect autoRect = { combatRight - autoW, console.y - ui.dp(42.0f), autoW, ui.dp(36.0f) };
+                        gElementRects[static_cast<int>(HudElementId::AutoCombat)] = autoRect;
+                        buildButton(ui, HudElementId::AutoCombat, autoRect, false);
+                    }
+                } else {
+                    gCombatOverflowOpen = false;
+                    float togW = std::min(ui.dp(34.0f), actW * 0.34f);
+                    MuiRect togRect = { actX, wepRowY, togW, wepRowH };
+                    bool togP = false;
+                    if (ui.touchable("hud.dock_mode_toggle", togRect, &togP) && gEnabled) {
+                        muiSkinPlayButtonSound(false);
+                        cycleRetroWeaponModeOrCombat();
+                    }
+                    float plateSz = std::min(togRect.w, std::max(togRect.h - ui.dp(14.0f), ui.dp(24.0f)));
+                    muiSkinDrawTogglePlate({ togRect.centerX() - plateSz * 0.5f, togRect.y + ui.dp(2.0f), plateSz, plateSz }, ui.pixelsPerDp, togP);
+                    std::u32string modeLbl = muiDecodeGameText(text({ 1976, "Mode" }));
+                    muiDrawTextAligned(modeLbl, { togRect.x - ui.dp(2.0f), togRect.bottom() - ui.dp(12.0f), togRect.w + ui.dp(4.0f), ui.dp(12.0f) },
+                        muiFitTextSize(modeLbl, togRect.w + ui.dp(2.0f), ui.dp(9.5f), ui.dp(8.0f)),
+                        togP ? kSkinFocusGold : kSkinBronze, MuiAlign::Center, MuiAlign::Center);
+
+                    float atkX = togRect.right() + ui.dp(4.0f);
+                    MuiRect atkRect = { atkX, wepRowY, std::max(wepCol.right() - atkX, ui.dp(44.0f)), wepRowH };
+                    bool sp = false;
+                    if (ui.touchable("hud.tablet_start_combat", atkRect, &sp) && gEnabled) {
+                        muiSkinPlayButtonSound(true);
+                        sendCommand({ GameCommandType::StartCombat });
+                    }
+                    muiSkinDrawRedButton(atkRect, ui.pixelsPerDp, muiDecodeGameText(text(kTextStartCombat)), ui.dp(kUiFontHudDp), sp, true, false);
+                }
+            } else {
+                MuiRect wepWell = { swapRect.right() + ui.dp(4.0f), wepRowY, std::max(wepCol.right() - swapRect.right() - ui.dp(4.0f), ui.dp(74.0f)), wepRowH };
+                drawRetroSingleWeaponBay(ui, wepWell, false);
+            }
+
+            MuiRect modesRect = { wepCol.x - ui.dp(10.0f), console.y - ui.dp(38.0f), wepCol.w + ui.dp(20.0f), ui.dp(34.0f) };
             gElementRects[static_cast<int>(HudElementId::Modes)] = modesRect;
             if (isInCombat()) {
                 buildModes(ui, modesRect);
@@ -2945,7 +3118,7 @@ namespace {
                         }
                     }
                     if (settings.handheld.combat_auto) {
-                        muiFillCircle(ovRect.right() - ui.dp(4.0f), ovRect.y + ui.dp(4.0f), ui.dp(2.5f), muiSkinPalette().phosphorBright);
+                        muiFillCircle(ovRect.right() - ui.dp(7.5f), ovRect.y + ui.dp(7.5f), ui.dp(2.4f), muiSkinPalette().phosphorBright);
                     }
 
                     float combatRight = gUtilityDrawerOpen ? (console.right() - ui.dp(152.0f)) : actBar.right();
@@ -3044,10 +3217,7 @@ namespace {
                 muiSetLayerAlpha(prevA);
             }
 
-            if (gCombatButtonsVisible && menuStyle == 2) {
-                float combatRight = gUtilityDrawerOpen ? (console.right() - ui.dp(146.0f)) : console.right();
-                drawRetroCombatBar(ui, combatRight, console.y - ui.dp(6.0f), endTurn, endCombat, tacticalView);
-            }
+            // Classic Dock combat buttons are already integrated directly inside Bay 2 (no duplicate floating bar).
 
             logBounds = { console.x, std::max(safe.y + margin, console.y - ui.dp(228.0f)), std::max(logBayW + ui.dp(60.0f), ui.dp(260.0f)), ui.dp(198.0f) };
             toastBounds = { console.x, console.y - ui.dp(116.0f), std::min(consoleW * 0.45f, ui.dp(300.0f)), ui.dp(88.0f) };

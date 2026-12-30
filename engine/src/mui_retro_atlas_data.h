@@ -158,6 +158,8 @@ enum class RetroUiIconId : int {
     NavBarter,
     NavHistory,
     WorldMenuIcon,
+    UnarmedFist,
+    UnarmedKick,
     Count,
 };
 
@@ -190,6 +192,8 @@ constexpr RetroIconCell kRetroUiIconCells[static_cast<int>(RetroUiIconId::Count)
     { 0, 640, 128, 128 }, // NavBarter
     { 128, 640, 128, 128 }, // NavHistory
     { 256, 640, 128, 128 }, // WorldMenuIcon
+    { 384, 640, 128, 128 }, // UnarmedFist
+    { 512, 640, 128, 128 }, // UnarmedKick
 };
 
 } // namespace fallout

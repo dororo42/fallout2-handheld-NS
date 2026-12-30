@@ -126,8 +126,15 @@ namespace {
         // Header: where (the game's names), details and motion sensor at the
         // right. Tablet windows: the roomy sizes.
         tall = muiIsTallContent(ui);
-        float headerHeight = ui.dp(tall ? 44.0f : 32.0f);
-        MuiRect header = { content.x, content.y, content.w, headerHeight };
+        float headerHeight = ui.dp(tall ? 42.0f : 32.0f);
+        float headerInsetX = retro ? ui.dp(tall ? 10.0f : 4.0f) : 0.0f;
+        float headerTopOffset = retro ? ui.dp(tall ? 6.0f : 2.0f) : 0.0f;
+        MuiRect header = {
+            content.x + headerInsetX,
+            content.y + headerTopOffset,
+            std::max(ui.dp(120.0f), content.w - headerInsetX * 2.0f),
+            headerHeight,
+        };
         float size = ui.dp(tall ? 16.0f : 14.0f);
         float padding = ui.dp(tall ? 16.0f : 9.0f);
         float gap = ui.dp(tall ? 8.0f : 6.0f);

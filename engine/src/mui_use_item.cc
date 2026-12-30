@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "game.h"
+#include "mui_skin.h"
 #include "object.h"
 
 namespace fallout {
@@ -43,6 +44,8 @@ namespace {
     void UseItemScreen::build(MuiContext& ui)
     {
         const MuiTheme& theme = muiTheme();
+        const MuiThemePalette& pal = muiSkinPalette();
+        const bool retro = muiSkinIsRetroTheme();
 
         if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
             back();
@@ -56,21 +59,25 @@ namespace {
         }
 
         constexpr int kColumns = 3;
-        float padding = ui.dp(6.0f);
+        float padding = ui.dp(retro ? 18.0f : 6.0f);
         float gap = ui.dp(4.0f);
         float cell = ui.dp(50.0f);
         float gridWidth = cell * kColumns + gap * (kColumns + 1);
         float width = gridWidth + padding * 2.0f;
-        float titleHeight = ui.dp(20.0f);
-        float filterHeight = ui.dp(28.0f);
+        float titleHeight = ui.dp(22.0f);
+        float filterHeight = ui.dp(retro ? 32.0f : 28.0f);
         int rows = std::max((static_cast<int>(items.size()) + kColumns - 1) / kColumns, 1);
         float contentHeight = rows * (cell + gap);
         float fixedHeight = padding + titleHeight + ui.dp(4.0f) + filterHeight + ui.dp(6.0f) + gap * 2.0f + padding;
         float height = std::min(fixedHeight + contentHeight, ui.safeRect().h - ui.dp(16.0f));
 
         MuiRect panel = muiPlacePopup(ui, anchor, avoid, width, height);
-        muiFillRoundRect(panel, ui.dp(theme.radius), theme.panel);
-        muiStrokeRoundRect(panel, ui.dp(theme.radius), ui.dp(theme.borderWidth), theme.accent);
+        if (retro) {
+            muiSkinDrawMetalPanel(panel, ui.pixelsPerDp, true, false);
+        } else {
+            muiFillRoundRect(panel, ui.dp(theme.radius), theme.panel);
+            muiStrokeRoundRect(panel, ui.dp(theme.radius), ui.dp(theme.borderWidth), theme.accent);
+        }
         ui.region(panel);
 
         float x = panel.x + padding;
@@ -79,7 +86,7 @@ namespace {
         // Who the item is for.
         MuiRect title = { x, y, gridWidth, titleHeight };
         muiPushClip(title);
-        muiDrawTextAligned(muiDecodeGameText(objectGetName(target)), title, ui.dp(13.0f), theme.accent, MuiAlign::Start, MuiAlign::Center);
+        muiDrawTextAligned(muiDecodeGameText(objectGetName(target)), title, ui.dp(13.5f), retro ? pal.warningAccent : theme.accent, MuiAlign::Start, MuiAlign::Center);
         muiPopClip();
         y += titleHeight + ui.dp(4.0f);
 
@@ -87,10 +94,14 @@ namespace {
         y += filterHeight + ui.dp(6.0f);
 
         MuiRect list = { x, y, gridWidth, panel.bottom() - padding - y };
-        muiFillRoundRect(list, ui.dp(6.0f), kListBackground);
-        muiStrokeRoundRect(list, ui.dp(6.0f), ui.dp(1.0f), theme.panelBorder);
+        if (retro) {
+            muiSkinDrawCrtPanel(list, ui.pixelsPerDp, false);
+        } else {
+            muiFillRoundRect(list, ui.dp(6.0f), kListBackground);
+            muiStrokeRoundRect(list, ui.dp(6.0f), ui.dp(1.0f), theme.panelBorder);
+        }
 
-        MuiRect area = list.inset(gap);
+        MuiRect area = list.inset(retro ? ui.dp(8.0f) : gap);
         float offset = ui.scroll("useitem.list", area, contentHeight);
         bool scrolling = ui.isScrolling("useitem.list");
 
@@ -149,9 +160,14 @@ namespace {
                 bubbleY = (belowY + bubbleHeight <= safe.bottom()) ? belowY : safe.y;
             }
             MuiRect bubble = { bubbleX, bubbleY, bubbleWidth, bubbleHeight };
-            muiFillRoundRect(bubble, ui.dp(6.0f), theme.panel);
-            muiStrokeRoundRect(bubble, ui.dp(6.0f), ui.dp(1.0f), theme.accent);
-            muiDrawTextAligned(name, bubble, size, theme.text, MuiAlign::Center, MuiAlign::Center);
+            if (retro) {
+                muiSkinDrawTooltipFrame(bubble, ui.pixelsPerDp);
+                muiDrawTextAligned(name, bubble, size, pal.textPrimary, MuiAlign::Center, MuiAlign::Center);
+            } else {
+                muiFillRoundRect(bubble, ui.dp(6.0f), theme.panel);
+                muiStrokeRoundRect(bubble, ui.dp(6.0f), ui.dp(1.0f), theme.accent);
+                muiDrawTextAligned(name, bubble, size, theme.text, MuiAlign::Center, MuiAlign::Center);
+            }
         }
 
         if (!finished && ui.tappedOutside(panel)) {

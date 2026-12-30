@@ -120,20 +120,32 @@ namespace {
     void CheatsScreen::drawDisabledPill(MuiContext& ui, const MuiRect& rect, const std::u32string& label)
     {
         const MuiThemePalette& pal = muiSkinPalette();
-        float cjkMin = muiMinCjkTextPx(ui, 10.5f);
-        muiFillRoundRect(rect, ui.dp(4.0f), pal.crtBg);
-        muiStrokeRoundRect(rect, ui.dp(4.0f), ui.dp(1.0f), pal.divider);
-        float sz = std::max(cjkMin, muiFitTextSize(label, rect.w - ui.dp(6.0f), ui.dp(12.0f), cjkMin));
-        muiDrawTextAligned(label, rect, sz, pal.textMuted, MuiAlign::Center, MuiAlign::Center);
+        float cjkMin = muiMinCjkTextPx(ui, 11.0f);
+        if (muiSkinIsRetroTheme()) {
+            muiSkinDrawSlot(rect, ui.pixelsPerDp, false, false);
+            muiFillRect(rect.inset(ui.dp(3.0f)), muiRgb(0x000000, 95));
+        } else {
+            muiFillRoundRect(rect, ui.dp(4.0f), pal.crtBg);
+            muiStrokeRoundRect(rect, ui.dp(4.0f), ui.dp(1.0f), pal.divider);
+        }
+        float padX = ui.dp(muiSkinIsRetroTheme() ? 8.0f : 6.0f);
+        MuiRect textR = { rect.x + padX, rect.y, std::max(ui.dp(12.0f), rect.w - padX * 2.0f), rect.h };
+        float sz = std::max(cjkMin, muiFitTextSize(label, textR.w, ui.dp(13.0f), cjkMin));
+        muiPushClip(textR);
+        muiDrawTextAligned(label, textR, sz, pal.textMuted.withAlpha(175), MuiAlign::Center, MuiAlign::Center);
+        muiPopClip();
     }
 
     void CheatsScreen::drawSectionHeader(MuiContext& ui, const MuiRect& rect, const std::u32string& title)
     {
         const MuiThemePalette& pal = muiSkinPalette();
-        float cjkMin = muiMinCjkTextPx(ui, 10.5f);
-        muiFillRect({ rect.x, rect.bottom() - ui.dp(1.0f), rect.w, ui.dp(1.0f) }, pal.warningAccent);
-        float sz = std::max(cjkMin, muiFitTextSize(title, rect.w - ui.dp(8.0f), ui.dp(12.0f), cjkMin));
-        muiDrawTextAligned(title, { rect.x + ui.dp(4.0f), rect.y, rect.w - ui.dp(8.0f), rect.h }, sz, pal.warningAccent, MuiAlign::Start, MuiAlign::Center);
+        float cjkMin = muiMinCjkTextPx(ui, 11.5f);
+        muiFillRect({ rect.x + ui.dp(6.0f), rect.bottom() - ui.dp(1.2f), std::max(ui.dp(20.0f), rect.w - ui.dp(12.0f)), ui.dp(1.2f) }, pal.warningAccent.withAlpha(200));
+        MuiRect textR = { rect.x + ui.dp(10.0f), rect.y, std::max(ui.dp(20.0f), rect.w - ui.dp(20.0f)), rect.h };
+        float sz = std::max(cjkMin, muiFitTextSize(title, textR.w, ui.dp(13.5f), cjkMin));
+        muiPushClip(textR);
+        muiDrawTextAligned(title, textR, sz, pal.warningAccent, MuiAlign::Start, MuiAlign::Center);
+        muiPopClip();
     }
 
     bool CheatsScreen::drawActionRow(
@@ -148,26 +160,35 @@ namespace {
     {
         const MuiThemePalette& pal = muiSkinPalette();
         float touchMin = muiMinTouchPx(ui, 36.0f);
-        float cjkMin = muiMinCjkTextPx(ui, 10.5f);
+        float cjkMin = muiMinCjkTextPx(ui, 11.0f);
+        float sidePad = ui.dp(10.0f);
 
-        muiFillRect({ rowRect.x, rowRect.bottom() - ui.dp(1.0f), rowRect.w, ui.dp(1.0f) }, pal.divider);
+        muiFillRect({ rowRect.x + ui.dp(6.0f), rowRect.bottom() - ui.dp(1.0f), std::max(ui.dp(20.0f), rowRect.w - ui.dp(12.0f)), ui.dp(1.0f) }, pal.divider.withAlpha(190));
 
-        float btnW = std::clamp(rowRect.w * 0.31f, ui.dp(86.0f), ui.dp(146.0f));
-        float btnH = std::max(touchMin, rowRect.h - ui.dp(10.0f));
-        MuiRect btnRect = { rowRect.right() - btnW, rowRect.centerY() - btnH * 0.5f, btnW, btnH };
+        float btnW = std::clamp(rowRect.w * 0.30f, ui.dp(92.0f), ui.dp(168.0f));
+        float btnH = std::min(std::max(touchMin, rowRect.h - ui.dp(12.0f)), rowRect.h - ui.dp(8.0f));
+        MuiRect btnRect = { rowRect.right() - sidePad - btnW, rowRect.centerY() - btnH * 0.5f, btnW, btnH };
 
-        float textX = rowRect.x + ui.dp(4.0f);
-        float textW = std::max(ui.dp(60.0f), btnRect.x - textX - ui.dp(8.0f));
+        float textX = rowRect.x + sidePad;
+        float textW = std::max(ui.dp(60.0f), btnRect.x - textX - ui.dp(12.0f));
 
-        float titleSz = std::max(cjkMin, muiFitTextSize(title, textW, ui.dp(13.0f), cjkMin));
+        float titleSz = std::max(cjkMin, muiFitTextSize(title, textW, ui.dp(14.5f), cjkMin));
         if (note.empty()) {
-            muiDrawTextAligned(title, { textX, rowRect.y, textW, rowRect.h }, titleSz, enabled ? pal.textPrimary : pal.textMuted, MuiAlign::Start, MuiAlign::Center);
+            MuiRect r = { textX, rowRect.y, textW, rowRect.h };
+            muiPushClip(r);
+            muiDrawTextAligned(title, r, titleSz, enabled ? pal.textPrimary : pal.textMuted, MuiAlign::Start, MuiAlign::Center);
+            muiPopClip();
         } else {
-            float noteSz = std::max(cjkMin, muiFitTextSize(note, textW, ui.dp(10.5f), cjkMin));
-            MuiRect titleRect = { textX, rowRect.y + ui.dp(3.0f), textW, rowRect.h * 0.50f };
-            MuiRect noteRect = { textX, titleRect.bottom(), textW, std::max(ui.dp(14.0f), rowRect.bottom() - titleRect.bottom() - ui.dp(3.0f)) };
+            float noteMin = muiMinCjkTextPx(ui, 10.5f);
+            float noteSz = std::max(noteMin, muiFitTextSize(note, textW, ui.dp(11.5f), noteMin));
+            MuiRect titleRect = { textX, rowRect.y + ui.dp(5.0f), textW, rowRect.h * 0.46f };
+            MuiRect noteRect = { textX, titleRect.bottom() + ui.dp(1.0f), textW, std::max(ui.dp(15.0f), rowRect.bottom() - titleRect.bottom() - ui.dp(6.0f)) };
+            muiPushClip(titleRect);
             muiDrawTextAligned(title, titleRect, titleSz, enabled ? pal.textPrimary : pal.textMuted, MuiAlign::Start, MuiAlign::Center);
+            muiPopClip();
+            muiPushClip(noteRect);
             muiDrawTextAligned(note, noteRect, noteSz, pal.textMuted, MuiAlign::Start, MuiAlign::Center);
+            muiPopClip();
         }
 
         if (!enabled) {
@@ -181,11 +202,12 @@ namespace {
     {
         const MuiThemePalette& pal = muiSkinPalette();
         float touchMin = muiMinTouchPx(ui, 36.0f);
-        float cjkMin = muiMinCjkTextPx(ui, 10.5f);
+        float cjkMin = muiMinCjkTextPx(ui, 11.0f);
+        float sidePad = ui.dp(10.0f);
         bool worldOk = !cheatControllerIsBlockedByModalOrMode();
-        float infoH = ui.dp(compact ? 24.0f : 26.0f);
-        float rowH = std::max(touchMin + ui.dp(10.0f), ui.dp(compact ? 48.0f : 52.0f));
-        float totalH = infoH + rowH * 9.0f + ui.dp(8.0f);
+        float infoH = ui.dp(compact ? 30.0f : 34.0f);
+        float rowH = std::max(touchMin + ui.dp(14.0f), ui.dp(compact ? 52.0f : 56.0f));
+        float totalH = infoH + ui.dp(4.0f) + rowH * 9.0f + ui.dp(8.0f);
 
         if (resetScroll) {
             ui.setScroll("cheats.rows", 0.0f);
@@ -206,11 +228,16 @@ namespace {
             char statusBuf[192];
             std::snprintf(statusBuf, sizeof(statusBuf), "LV %d  XP %d  HP %d/%d  RAD %d  PSN %d  [%s]",
                 lvl, xp, hp, maxHp, rad, psn, addicted ? muiText(1786, "Addicted") : muiText(1787, "Clean"));
-            muiDrawTextAligned(muiDecodeGameText(statusBuf), { rect.x + ui.dp(4.0f), y, rect.w - ui.dp(8.0f), infoH },
-                std::max(cjkMin, muiFitTextSize(muiDecodeGameText(statusBuf), rect.w - ui.dp(8.0f), ui.dp(11.5f), cjkMin)),
+            MuiRect banner = { rect.x + ui.dp(6.0f), y + ui.dp(2.0f), std::max(ui.dp(40.0f), rect.w - ui.dp(12.0f)), infoH - ui.dp(4.0f) };
+            muiFillRoundRect(banner, ui.dp(3.0f), pal.crtShadow.withAlpha(210));
+            muiStrokeRoundRect(banner, ui.dp(3.0f), ui.dp(1.0f), pal.divider);
+            MuiRect bText = banner.inset(ui.dp(10.0f), ui.dp(2.0f));
+            std::u32string statusStr = muiDecodeGameText(statusBuf);
+            muiDrawTextAligned(statusStr, bText,
+                std::max(cjkMin, muiFitTextSize(statusStr, bText.w, ui.dp(13.0f), cjkMin)),
                 addicted ? pal.warningAccent : pal.phosphorBright, MuiAlign::Start, MuiAlign::Center);
         }
-        y += infoH;
+        y += infoH + ui.dp(4.0f);
 
         auto visible = [&](float rowY, float h) { return rowY + h >= rect.y && rowY <= rect.bottom(); };
 
@@ -249,15 +276,16 @@ namespace {
 
         // Helper for rows with 2..3 compact action buttons on the right
         auto drawMultiBtnRow = [&](const MuiRect& row, const std::u32string& label, const std::vector<std::tuple<std::string, std::u32string, CheatCommand, bool>>& btns) {
-            muiFillRect({ row.x, row.bottom() - ui.dp(1.0f), row.w, ui.dp(1.0f) }, pal.divider);
-            float btnGap = ui.dp(4.0f);
-            float btnW = std::clamp(row.w * (btns.size() >= 3 ? 0.16f : 0.19f), ui.dp(44.0f), ui.dp(74.0f));
-            float btnH = touchMin;
+            muiFillRect({ row.x + ui.dp(6.0f), row.bottom() - ui.dp(1.0f), std::max(ui.dp(20.0f), row.w - ui.dp(12.0f)), ui.dp(1.0f) }, pal.divider.withAlpha(190));
+            float btnGap = ui.dp(6.0f);
+            float btnW = std::clamp(row.w * (btns.size() >= 3 ? 0.145f : 0.175f), ui.dp(48.0f), ui.dp(80.0f));
+            float btnH = std::min(std::max(touchMin, row.h - ui.dp(14.0f)), row.h - ui.dp(10.0f));
             float totalBtnsW = btns.size() * btnW + (btns.size() - 1) * btnGap;
-            float lblW = std::max(ui.dp(60.0f), row.w - totalBtnsW - ui.dp(12.0f));
-            float lblSz = std::max(cjkMin, muiFitTextSize(label, lblW, ui.dp(12.5f), cjkMin));
-            muiDrawTextAligned(label, { row.x + ui.dp(4.0f), row.y, lblW, row.h }, lblSz, pal.textPrimary, MuiAlign::Start, MuiAlign::Center);
-            float bx = row.right() - totalBtnsW;
+            float lblX = row.x + sidePad;
+            float lblW = std::max(ui.dp(60.0f), row.right() - sidePad - totalBtnsW - lblX - ui.dp(12.0f));
+            float lblSz = std::max(cjkMin, muiFitTextSize(label, lblW, ui.dp(14.0f), cjkMin));
+            muiDrawTextAligned(label, { lblX, row.y, lblW, row.h }, lblSz, pal.textPrimary, MuiAlign::Start, MuiAlign::Center);
+            float bx = row.right() - sidePad - totalBtnsW;
             float by = row.centerY() - btnH * 0.5f;
             for (const auto& b : btns) {
                 MuiRect br = { bx, by, btnW, btnH };
@@ -420,16 +448,17 @@ namespace {
             int baseVal = gDude != nullptr ? critterGetBaseStatWithTraitModifier(gDude, st) : 5;
             int effVal = gDude != nullptr ? critterGetStat(gDude, st) : baseVal;
 
-            float stepW = std::max(touchMin, ui.dp(38.0f));
-            float valW = ui.dp(50.0f);
+            float sidePad = ui.dp(10.0f);
+            float stepW = std::max(touchMin, ui.dp(42.0f));
+            float valW = ui.dp(56.0f);
             float cy = row.centerY() - touchMin * 0.5f;
-            MuiRect plusRect = { row.right() - stepW, cy, stepW, touchMin };
-            MuiRect valRect = { plusRect.x - valW - ui.dp(4.0f), cy, valW, touchMin };
-            MuiRect minusRect = { valRect.x - stepW - ui.dp(4.0f), cy, stepW, touchMin };
+            MuiRect plusRect = { row.right() - sidePad - stepW, cy, stepW, touchMin };
+            MuiRect valRect = { plusRect.x - valW - ui.dp(6.0f), cy, valW, touchMin };
+            MuiRect minusRect = { valRect.x - stepW - ui.dp(6.0f), cy, stepW, touchMin };
 
-            float lblW = std::max(ui.dp(60.0f), minusRect.x - row.x - ui.dp(8.0f));
-            float lblSz = std::max(cjkMin, muiFitTextSize(label, lblW, ui.dp(12.5f), cjkMin));
-            muiDrawTextAligned(label, { row.x + ui.dp(4.0f), row.y, lblW, row.h }, lblSz, pal.textPrimary, MuiAlign::Start, MuiAlign::Center);
+            float lblW = std::max(ui.dp(60.0f), minusRect.x - (row.x + sidePad) - ui.dp(10.0f));
+            float lblSz = std::max(cjkMin, muiFitTextSize(label, lblW, ui.dp(14.0f), cjkMin));
+            muiDrawTextAligned(label, { row.x + sidePad, row.y, lblW, row.h }, lblSz, pal.textPrimary, MuiAlign::Start, MuiAlign::Center);
 
             char valBuf[24];
             if (effVal != baseVal) {
@@ -437,7 +466,7 @@ namespace {
             } else {
                 std::snprintf(valBuf, sizeof(valBuf), "%d", baseVal);
             }
-            muiDrawTextAligned(muiDecodeUtf8(valBuf), valRect, std::max(cjkMin, ui.dp(12.0f)), pal.phosphorBright, MuiAlign::Center, MuiAlign::Center);
+            muiDrawTextAligned(muiDecodeUtf8(valBuf), valRect, std::max(cjkMin, ui.dp(13.5f)), pal.phosphorBright, MuiAlign::Center, MuiAlign::Center);
 
             std::string minusId = "cheats.rows.stat." + std::to_string(i) + ".minus";
             std::string plusId = "cheats.rows.stat." + std::to_string(i) + ".plus";
@@ -477,22 +506,23 @@ namespace {
             int eff = gDude != nullptr ? critterGetStat(gDude, st) : 0;
             int bonus = gDude != nullptr ? critterGetBonusStat(gDude, st) : 0;
 
-            float btnW = std::clamp(row.w * 0.125f, ui.dp(38.0f), ui.dp(54.0f));
-            float btnGap = ui.dp(3.0f);
+            float sidePad = ui.dp(10.0f);
+            float btnW = std::clamp(row.w * 0.12f, ui.dp(42.0f), ui.dp(58.0f));
+            float btnGap = ui.dp(4.0f);
             float cy = row.centerY() - touchMin * 0.5f;
-            MuiRect largeRect = { row.right() - btnW, cy, btnW, touchMin };
+            MuiRect largeRect = { row.right() - sidePad - btnW, cy, btnW, touchMin };
             MuiRect plusRect = { largeRect.x - btnGap - btnW, cy, btnW, touchMin };
             MuiRect minusRect = { plusRect.x - btnGap - btnW, cy, btnW, touchMin };
 
             char valBuf[48];
             std::snprintf(valBuf, sizeof(valBuf), "%d (%+d)", eff, bonus);
-            float valW = ui.dp(compact ? 64.0f : 74.0f);
-            MuiRect valRect = { minusRect.x - valW - ui.dp(4.0f), row.y, valW, row.h };
-            float lblW = std::max(ui.dp(48.0f), valRect.x - row.x - ui.dp(6.0f));
+            float valW = ui.dp(compact ? 68.0f : 80.0f);
+            MuiRect valRect = { minusRect.x - valW - ui.dp(8.0f), row.y, valW, row.h };
+            float lblW = std::max(ui.dp(48.0f), valRect.x - (row.x + sidePad) - ui.dp(8.0f));
             std::u32string label = muiDecodeGameText(muiText(spec.labelMsgId, spec.fallbackLabel));
-            float lblSz = std::max(cjkMin, muiFitTextSize(label, lblW, ui.dp(12.0f), cjkMin));
-            muiDrawTextAligned(label, { row.x + ui.dp(4.0f), row.y, lblW, row.h }, lblSz, pal.textPrimary, MuiAlign::Start, MuiAlign::Center);
-            muiDrawTextAligned(muiDecodeUtf8(valBuf), valRect, std::max(cjkMin, muiFitTextSize(muiDecodeUtf8(valBuf), valW, ui.dp(11.0f), cjkMin)),
+            float lblSz = std::max(cjkMin, muiFitTextSize(label, lblW, ui.dp(13.5f), cjkMin));
+            muiDrawTextAligned(label, { row.x + sidePad, row.y, lblW, row.h }, lblSz, pal.textPrimary, MuiAlign::Start, MuiAlign::Center);
+            muiDrawTextAligned(muiDecodeUtf8(valBuf), valRect, std::max(cjkMin, muiFitTextSize(muiDecodeUtf8(valBuf), valW, ui.dp(12.5f), cjkMin)),
                 bonus != 0 ? pal.warningAccent : pal.phosphorBright, MuiAlign::End, MuiAlign::Center);
 
             char mLbl[16], pLbl[16], lLbl[16];
@@ -526,7 +556,7 @@ namespace {
 
         y += ui.dp(4.0f);
         if (visible(y, rowH)) {
-            MuiRect resetBtn = { rect.x, y + ui.dp(2.0f), rect.w, std::max(touchMin, rowH - ui.dp(4.0f)) };
+            MuiRect resetBtn = { rect.x + ui.dp(10.0f), y + ui.dp(2.0f), std::max(ui.dp(60.0f), rect.w - ui.dp(20.0f)), std::max(touchMin, rowH - ui.dp(4.0f)) };
             if (worldOk) {
                 if (ui.button("cheats.bonus.reset", resetBtn, muiDecodeGameText(muiText(1802, "Reset Bonuses to Perk Baseline")), MuiButtonStyle::Danger)) {
                     muiSkinPlayButtonSound(true);
@@ -560,10 +590,11 @@ namespace {
         }
 
         // Fixed preset bar at top of Skills tab.
-        float presetH = std::max(touchMin, ui.dp(compact ? 34.0f : 36.0f));
-        float pGap = ui.dp(4.0f);
-        float countW = ui.dp(compact ? 54.0f : 66.0f);
-        float presetW = (rect.w - countW - pGap * 3.0f) / 3.0f;
+        float sidePad = ui.dp(10.0f);
+        float presetH = std::max(touchMin, ui.dp(compact ? 36.0f : 38.0f));
+        float pGap = ui.dp(6.0f);
+        float countW = ui.dp(compact ? 58.0f : 72.0f);
+        float presetW = (rect.w - sidePad * 2.0f - countW - pGap * 3.0f) / 3.0f;
         const struct {
             int msgId;
             const char* fb;
@@ -573,7 +604,7 @@ namespace {
             { 1808, "All 200%" },
         };
         for (int p = 0; p < 3; p++) {
-            MuiRect pr = { rect.x + p * (presetW + pGap), rect.y, presetW, presetH };
+            MuiRect pr = { rect.x + sidePad + p * (presetW + pGap), rect.y + ui.dp(2.0f), presetW, presetH };
             std::u32string plbl = muiDecodeGameText(muiText(kPresets[p].msgId, kPresets[p].fb));
             if (worldOk) {
                 if (ui.button("cheats.skills.preset." + std::to_string(p), pr, plbl, MuiButtonStyle::Normal)) {
@@ -586,8 +617,8 @@ namespace {
         }
         char tagBuf[24];
         std::snprintf(tagBuf, sizeof(tagBuf), "TAG %d/%d", curTagCount, maxTagSlots);
-        muiDrawTextAligned(muiDecodeUtf8(tagBuf), { rect.right() - countW, rect.y, countW, presetH },
-            std::max(cjkMin, ui.dp(11.0f)), pal.warningAccent, MuiAlign::End, MuiAlign::Center);
+        muiDrawTextAligned(muiDecodeUtf8(tagBuf), { rect.right() - sidePad - countW, rect.y + ui.dp(2.0f), countW, presetH },
+            std::max(cjkMin, ui.dp(12.5f)), pal.warningAccent, MuiAlign::End, MuiAlign::Center);
 
         MuiRect listRect = { rect.x, rect.y + presetH + ui.dp(6.0f), rect.w, std::max(ui.dp(40.0f), rect.h - presetH - ui.dp(6.0f)) };
         float rowH = std::max(touchMin + ui.dp(6.0f), ui.dp(compact ? 42.0f : 44.0f));
@@ -613,9 +644,10 @@ namespace {
             bool isTagged = gDude != nullptr && skillIsTagged(sk);
             int val = gDude != nullptr ? skillGetValue(gDude, sk) : 0;
 
+            float sidePad = ui.dp(10.0f);
             float cy = row.centerY() - touchMin * 0.5f;
             float tagW = touchMin;
-            MuiRect tagRect = { row.x, cy, tagW, touchMin };
+            MuiRect tagRect = { row.x + sidePad, cy, tagW, touchMin };
             if (worldOk) {
                 if (ui.button("cheats.skill." + std::to_string(s) + ".tag", tagRect, isTagged ? U"★" : U"☆",
                         isTagged ? MuiButtonStyle::Primary : MuiButtonStyle::Normal)) {
@@ -626,26 +658,26 @@ namespace {
                 drawDisabledPill(ui, tagRect, isTagged ? U"★" : U"☆");
             }
 
-            float stepGap = ui.dp(2.5f);
-            float btnW = std::clamp(row.w * 0.10f, touchMin, ui.dp(46.0f));
-            MuiRect p10Rect = { row.right() - btnW, cy, btnW, touchMin };
+            float stepGap = ui.dp(3.5f);
+            float btnW = std::clamp(row.w * 0.095f, touchMin, ui.dp(48.0f));
+            MuiRect p10Rect = { row.right() - sidePad - btnW, cy, btnW, touchMin };
             MuiRect p1Rect = { p10Rect.x - stepGap - btnW, cy, btnW, touchMin };
             MuiRect m1Rect = { p1Rect.x - stepGap - btnW, cy, btnW, touchMin };
             MuiRect m10Rect = { m1Rect.x - stepGap - btnW, cy, btnW, touchMin };
 
-            float valW = ui.dp(compact ? 38.0f : 44.0f);
-            MuiRect valRect = { m10Rect.x - valW - ui.dp(2.0f), row.y, valW, row.h };
-            float lblX = tagRect.right() + ui.dp(5.0f);
-            float lblW = std::max(ui.dp(40.0f), valRect.x - lblX - ui.dp(4.0f));
+            float valW = ui.dp(compact ? 42.0f : 50.0f);
+            MuiRect valRect = { m10Rect.x - valW - ui.dp(6.0f), row.y, valW, row.h };
+            float lblX = tagRect.right() + ui.dp(8.0f);
+            float lblW = std::max(ui.dp(40.0f), valRect.x - lblX - ui.dp(6.0f));
 
             const char* rawName = skillGetName(sk);
             std::u32string label = (rawName != nullptr && rawName[0] != '\0') ? muiDecodeGameText(rawName) : muiDecodeUtf8("Skill");
-            float lblSz = std::max(cjkMin, muiFitTextSize(label, lblW, ui.dp(12.0f), cjkMin));
+            float lblSz = std::max(cjkMin, muiFitTextSize(label, lblW, ui.dp(13.5f), cjkMin));
             muiDrawTextAligned(label, { lblX, row.y, lblW, row.h }, lblSz, isTagged ? pal.warningAccent : pal.textPrimary, MuiAlign::Start, MuiAlign::Center);
 
             char valBuf[16];
             std::snprintf(valBuf, sizeof(valBuf), "%d%%", val);
-            muiDrawTextAligned(muiDecodeUtf8(valBuf), valRect, std::max(cjkMin, ui.dp(11.5f)), pal.phosphorBright, MuiAlign::End, MuiAlign::Center);
+            muiDrawTextAligned(muiDecodeUtf8(valBuf), valRect, std::max(cjkMin, ui.dp(13.0f)), pal.phosphorBright, MuiAlign::End, MuiAlign::Center);
 
             auto stepBtn = [&](const std::string& id, const MuiRect& r, const char32_t* lbl, int delta, bool allowed) {
                 if (worldOk && allowed) {
@@ -710,13 +742,14 @@ namespace {
         int traitCount = (traitIsValid(t0) ? 1 : 0) + (traitIsValid(t1) ? 1 : 0);
 
         // 4 sub-filter chips
-        float chipH = std::max(touchMin, ui.dp(compact ? 34.0f : 36.0f));
-        float chipGap = ui.dp(4.0f);
-        float chipW = (rect.w - chipGap * 3.0f) * 0.25f;
+        float sidePad = ui.dp(10.0f);
+        float chipH = std::max(touchMin, ui.dp(compact ? 36.0f : 38.0f));
+        float chipGap = ui.dp(6.0f);
+        float chipW = (rect.w - sidePad * 2.0f - chipGap * 3.0f) * 0.25f;
         const int filterIds[4] = { 1809, 1810, 1812, 1813 };
         const char* filterFb[4] = { "Owned", "Standard", "Implants", "Traits" };
         for (int f = 0; f < 4; f++) {
-            MuiRect cr = { rect.x + f * (chipW + chipGap), rect.y, chipW, chipH };
+            MuiRect cr = { rect.x + sidePad + f * (chipW + chipGap), rect.y + ui.dp(2.0f), chipW, chipH };
             std::u32string fl = muiDecodeGameText(muiText(filterIds[f], filterFb[f]));
             if (f == 0) {
                 std::string suffix = "(" + std::to_string(ownedCount) + ")";
@@ -764,14 +797,15 @@ namespace {
                 std::u32string title = (rawName != nullptr && rawName[0] != '\0') ? muiDecodeGameText(rawName) : muiDecodeUtf8("Trait");
                 std::u32string desc = (rawDesc != nullptr && rawDesc[0] != '\0') ? muiDecodeGameText(rawDesc) : U"";
 
-                float btnW = std::clamp(row.w * 0.22f, ui.dp(68.0f), ui.dp(100.0f));
-                MuiRect btnRect = { row.right() - btnW, row.centerY() - touchMin * 0.5f, btnW, touchMin };
-                float txtW = std::max(ui.dp(60.0f), btnRect.x - row.x - ui.dp(10.0f));
-                muiDrawTextAligned(title, { row.x + ui.dp(4.0f), row.y + ui.dp(3.0f), txtW, row.h * 0.48f },
-                    std::max(cjkMin, muiFitTextSize(title, txtW, ui.dp(12.5f), cjkMin)), selected ? pal.warningAccent : pal.textPrimary, MuiAlign::Start, MuiAlign::Center);
+                float sidePad = ui.dp(10.0f);
+                float btnW = std::clamp(row.w * 0.22f, ui.dp(74.0f), ui.dp(110.0f));
+                MuiRect btnRect = { row.right() - sidePad - btnW, row.centerY() - touchMin * 0.5f, btnW, touchMin };
+                float txtW = std::max(ui.dp(60.0f), btnRect.x - (row.x + sidePad) - ui.dp(10.0f));
+                muiDrawTextAligned(title, { row.x + sidePad, row.y + ui.dp(4.0f), txtW, row.h * 0.46f },
+                    std::max(cjkMin, muiFitTextSize(title, txtW, ui.dp(14.0f), cjkMin)), selected ? pal.warningAccent : pal.textPrimary, MuiAlign::Start, MuiAlign::Center);
                 if (!desc.empty()) {
-                    muiDrawTextAligned(desc, { row.x + ui.dp(4.0f), row.y + row.h * 0.48f, txtW, row.h * 0.46f },
-                        std::max(cjkMin, muiFitTextSize(desc, txtW, ui.dp(10.5f), cjkMin)), pal.textMuted, MuiAlign::Start, MuiAlign::Center);
+                    muiDrawTextAligned(desc, { row.x + sidePad, row.y + row.h * 0.50f, txtW, row.h * 0.44f },
+                        std::max(cjkMin, muiFitTextSize(desc, txtW, ui.dp(11.5f), cjkMin)), pal.textMuted, MuiAlign::Start, MuiAlign::Center);
                 }
                 std::u32string verb = muiDecodeGameText(muiText(selected ? 1815 : 1814, selected ? "Selected" : "Select"));
                 if (worldOk && (selected || traitCount < TRAITS_MAX_SELECTED_COUNT)) {
@@ -803,19 +837,20 @@ namespace {
                 std::u32string title = (rawName != nullptr && rawName[0] != '\0') ? muiDecodeGameText(rawName) : muiDecodeUtf8("Perk");
                 std::u32string desc = (rawDesc != nullptr && rawDesc[0] != '\0') ? muiDecodeGameText(rawDesc) : U"";
 
-                float stepW = std::max(touchMin, ui.dp(36.0f));
-                float valW = ui.dp(42.0f);
+                float sidePad = ui.dp(10.0f);
+                float stepW = std::max(touchMin, ui.dp(40.0f));
+                float valW = ui.dp(48.0f);
                 float cy = row.centerY() - touchMin * 0.5f;
-                MuiRect plusRect = { row.right() - stepW, cy, stepW, touchMin };
-                MuiRect valRect = { plusRect.x - valW - ui.dp(2.0f), cy, valW, touchMin };
-                MuiRect minusRect = { valRect.x - stepW - ui.dp(2.0f), cy, stepW, touchMin };
-                float txtW = std::max(ui.dp(60.0f), minusRect.x - row.x - ui.dp(8.0f));
+                MuiRect plusRect = { row.right() - sidePad - stepW, cy, stepW, touchMin };
+                MuiRect valRect = { plusRect.x - valW - ui.dp(4.0f), cy, valW, touchMin };
+                MuiRect minusRect = { valRect.x - stepW - ui.dp(4.0f), cy, stepW, touchMin };
+                float txtW = std::max(ui.dp(60.0f), minusRect.x - (row.x + sidePad) - ui.dp(10.0f));
 
-                muiDrawTextAligned(title, { row.x + ui.dp(4.0f), row.y + ui.dp(3.0f), txtW, row.h * 0.48f },
-                    std::max(cjkMin, muiFitTextSize(title, txtW, ui.dp(12.5f), cjkMin)), rank > 0 ? pal.warningAccent : pal.textPrimary, MuiAlign::Start, MuiAlign::Center);
+                muiDrawTextAligned(title, { row.x + sidePad, row.y + ui.dp(4.0f), txtW, row.h * 0.46f },
+                    std::max(cjkMin, muiFitTextSize(title, txtW, ui.dp(14.0f), cjkMin)), rank > 0 ? pal.warningAccent : pal.textPrimary, MuiAlign::Start, MuiAlign::Center);
                 if (!desc.empty()) {
-                    muiDrawTextAligned(desc, { row.x + ui.dp(4.0f), row.y + row.h * 0.48f, txtW, row.h * 0.46f },
-                        std::max(cjkMin, muiFitTextSize(desc, txtW, ui.dp(10.5f), cjkMin)), pal.textMuted, MuiAlign::Start, MuiAlign::Center);
+                    muiDrawTextAligned(desc, { row.x + sidePad, row.y + row.h * 0.50f, txtW, row.h * 0.44f },
+                        std::max(cjkMin, muiFitTextSize(desc, txtW, ui.dp(11.5f), cjkMin)), pal.textMuted, MuiAlign::Start, MuiAlign::Center);
                 }
 
                 char rankBuf[24];
@@ -856,10 +891,10 @@ namespace {
         size_t singleCount = 0;
         const CheatSingleItemSpec* singleSpecs = cheatGetEndgameSingleItems(&singleCount);
 
-        float hdrH = ui.dp(24.0f);
-        float infoH = ui.dp(24.0f);
-        float rowH = std::max(touchMin + ui.dp(10.0f), ui.dp(compact ? 46.0f : 50.0f));
-        float totalH = infoH + hdrH + rowH * 3.0f + hdrH + rowH * 6.0f + hdrH + rowH * static_cast<float>(singleCount) + ui.dp(12.0f);
+        float hdrH = ui.dp(28.0f);
+        float infoH = ui.dp(32.0f);
+        float rowH = std::max(touchMin + ui.dp(12.0f), ui.dp(compact ? 48.0f : 52.0f));
+        float totalH = infoH + ui.dp(4.0f) + hdrH + rowH * 3.0f + hdrH + rowH * 6.0f + hdrH + rowH * static_cast<float>(singleCount) + ui.dp(12.0f);
 
         if (resetScroll) {
             ui.setScroll("cheats.rows", 0.0f);
@@ -882,10 +917,15 @@ namespace {
         if (visible(y, infoH)) {
             char buf[160];
             std::snprintf(buf, sizeof(buf), "KARMA %d   CAPS %d   WT %d/%d", karma, caps, curW, maxW);
-            muiDrawTextAligned(muiDecodeUtf8(buf), { rect.x + ui.dp(4.0f), y, rect.w - ui.dp(8.0f), infoH },
-                std::max(cjkMin, ui.dp(11.5f)), pal.phosphorBright, MuiAlign::Start, MuiAlign::Center);
+            MuiRect banner = { rect.x + ui.dp(6.0f), y + ui.dp(2.0f), std::max(ui.dp(40.0f), rect.w - ui.dp(12.0f)), infoH - ui.dp(4.0f) };
+            muiFillRoundRect(banner, ui.dp(3.0f), pal.crtShadow.withAlpha(210));
+            muiStrokeRoundRect(banner, ui.dp(3.0f), ui.dp(1.0f), pal.divider);
+            MuiRect bText = banner.inset(ui.dp(10.0f), ui.dp(2.0f));
+            muiDrawTextAligned(muiDecodeUtf8(buf), bText,
+                std::max(cjkMin, muiFitTextSize(muiDecodeUtf8(buf), bText.w, ui.dp(13.0f), cjkMin)),
+                pal.phosphorBright, MuiAlign::Start, MuiAlign::Center);
         }
-        y += infoH;
+        y += infoH + ui.dp(4.0f);
 
         if (visible(y, hdrH)) {
             drawSectionHeader(ui, { rect.x, y, rect.w, hdrH }, muiDecodeGameText(muiText(1848, "Karma, Infamy & Town Reputation")));
@@ -893,14 +933,15 @@ namespace {
         y += hdrH;
 
         auto drawCompactBtnRow = [&](const MuiRect& row, const std::u32string& label, const std::vector<std::tuple<std::string, std::u32string, CheatCommand, MuiButtonStyle, bool>>& btns) {
-            muiFillRect({ row.x, row.bottom() - ui.dp(1.0f), row.w, ui.dp(1.0f) }, pal.divider);
-            float btnGap = ui.dp(3.0f);
-            float btnW = std::clamp((row.w * 0.58f) / static_cast<float>(btns.size()), ui.dp(42.0f), ui.dp(74.0f));
+            float sidePad = ui.dp(10.0f);
+            muiFillRect({ row.x + ui.dp(6.0f), row.bottom() - ui.dp(1.0f), std::max(ui.dp(20.0f), row.w - ui.dp(12.0f)), ui.dp(1.0f) }, pal.divider.withAlpha(190));
+            float btnGap = ui.dp(4.0f);
+            float btnW = std::clamp(((row.w - sidePad * 2.0f) * 0.56f) / static_cast<float>(btns.size()), ui.dp(46.0f), ui.dp(78.0f));
             float totalBW = btnW * static_cast<float>(btns.size()) + btnGap * static_cast<float>(btns.size() - 1);
-            float lblW = std::max(ui.dp(48.0f), row.w - totalBW - ui.dp(8.0f));
-            muiDrawTextAligned(label, { row.x + ui.dp(4.0f), row.y, lblW, row.h },
-                std::max(cjkMin, muiFitTextSize(label, lblW, ui.dp(12.0f), cjkMin)), pal.textPrimary, MuiAlign::Start, MuiAlign::Center);
-            float bx = row.right() - totalBW;
+            float lblW = std::max(ui.dp(48.0f), row.right() - sidePad - totalBW - (row.x + sidePad) - ui.dp(10.0f));
+            muiDrawTextAligned(label, { row.x + sidePad, row.y, lblW, row.h },
+                std::max(cjkMin, muiFitTextSize(label, lblW, ui.dp(13.5f), cjkMin)), pal.textPrimary, MuiAlign::Start, MuiAlign::Center);
+            float bx = row.right() - sidePad - totalBW;
             float by = row.centerY() - touchMin * 0.5f;
             for (const auto& b : btns) {
                 MuiRect br = { bx, by, btnW, touchMin };
@@ -956,11 +997,12 @@ namespace {
             bool isCk = gGameLoaded && (gameGetGlobalVar(GVAR_CHILDKILLER_REPUTATION) != 0 || killsGetByType(KILL_TYPE_CHILD) > 0);
             bool isSlv = gGameLoaded && gameGetGlobalVar(GVAR_REPUTATION_SLAVER) != 0;
             bool isBsk = gGameLoaded && gameGetGlobalVar(GVAR_BERSERKER_REPUTATION) != 0;
-            float gap = ui.dp(5.0f);
-            float bw = (rect.w - gap * 2.0f) / 3.0f;
+            float sidePad = ui.dp(10.0f);
+            float gap = ui.dp(6.0f);
+            float bw = (rect.w - sidePad * 2.0f - gap * 2.0f) / 3.0f;
             float by = y + (rowH - touchMin) * 0.5f;
             auto infamyBtn = [&](int idx, const char* id, int msgId, const char* fb, bool active) {
-                MuiRect br = { rect.x + idx * (bw + gap), by, bw, touchMin };
+                MuiRect br = { rect.x + sidePad + idx * (bw + gap), by, bw, touchMin };
                 std::u32string lbl = muiDecodeGameText(muiText(msgId, fb));
                 if (worldOk) {
                     if (ui.button(id, br, lbl, active ? MuiButtonStyle::Danger : MuiButtonStyle::Normal)) {
@@ -1105,18 +1147,19 @@ namespace {
             }
             muiFillRect({ row.x, row.bottom() - ui.dp(1.0f), row.w, ui.dp(1.0f) }, pal.divider);
 
-            float swW = ui.dp(54.0f);
-            MuiRect swRect = { row.right() - swW, row.centerY() - touchMin * 0.5f, swW, touchMin };
+            float sidePad = ui.dp(10.0f);
+            float swW = ui.dp(58.0f);
+            MuiRect swRect = { row.right() - sidePad - swW, row.centerY() - touchMin * 0.5f, swW, touchMin };
 
-            float textX = row.x + ui.dp(4.0f);
-            float textW = std::max(ui.dp(60.0f), swRect.x - textX - ui.dp(10.0f));
+            float textX = row.x + sidePad;
+            float textW = std::max(ui.dp(60.0f), swRect.x - textX - ui.dp(12.0f));
             std::u32string title = muiDecodeGameText(muiText(items[i].titleId, items[i].titleFallback));
             std::u32string note = muiDecodeGameText(muiText(items[i].noteId, items[i].noteFallback));
 
-            float titleSz = std::max(cjkMin, muiFitTextSize(title, textW, ui.dp(13.0f), cjkMin));
-            float noteSz = std::max(cjkMin, muiFitTextSize(note, textW, ui.dp(10.5f), cjkMin));
-            MuiRect titleRect = { textX, row.y + ui.dp(4.0f), textW, row.h * 0.46f };
-            MuiRect noteRect = { textX, titleRect.bottom(), textW, std::max(ui.dp(14.0f), row.bottom() - titleRect.bottom() - ui.dp(4.0f)) };
+            float titleSz = std::max(cjkMin, muiFitTextSize(title, textW, ui.dp(14.5f), cjkMin));
+            float noteSz = std::max(cjkMin, muiFitTextSize(note, textW, ui.dp(11.5f), cjkMin));
+            MuiRect titleRect = { textX, row.y + ui.dp(5.0f), textW, row.h * 0.45f };
+            MuiRect noteRect = { textX, titleRect.bottom() + ui.dp(1.0f), textW, std::max(ui.dp(15.0f), row.bottom() - titleRect.bottom() - ui.dp(5.0f)) };
             muiDrawTextAligned(title, titleRect, titleSz, pal.textPrimary, MuiAlign::Start, MuiAlign::Center);
             muiDrawTextAligned(note, noteRect, noteSz, pal.textMuted, MuiAlign::Start, MuiAlign::Center);
 
@@ -1128,8 +1171,8 @@ namespace {
             }
         }
 
-        y += ui.dp(6.0f);
-        MuiRect resetBtn = { rect.x, y, rect.w, resetBtnH };
+        y += ui.dp(8.0f);
+        MuiRect resetBtn = { rect.x + ui.dp(10.0f), y, std::max(ui.dp(60.0f), rect.w - ui.dp(20.0f)), resetBtnH };
         if (ui.button("cheats.rows.reset_sustain", resetBtn, muiDecodeGameText(muiText(1741, "Reset All Sustain Toggles")), MuiButtonStyle::Danger)) {
             muiSkinPlayButtonSound(true);
             cheatControllerEnqueue({ CheatCommandType::ResetAllSustain, 0, 0 });
@@ -1141,14 +1184,15 @@ namespace {
     void CheatsScreen::build(MuiContext& ui)
     {
         const MuiThemePalette& pal = muiSkinPalette();
+        const bool retro = muiSkinIsRetroTheme();
         float touchMin = muiMinTouchPx(ui, 36.0f);
-        float cjkMin = muiMinCjkTextPx(ui, 10.5f);
+        float cjkMin = muiMinCjkTextPx(ui, 11.0f);
         ui.dim();
 
-        MuiRect safe = ui.safeRect().inset(ui.dp(6.0f));
+        MuiRect safe = ui.safeRect().inset(ui.dp(8.0f));
         bool compact = safe.h < ui.dp(360.0f) || safe.w < ui.dp(480.0f);
-        float cardW = std::min(safe.w, ui.dp(720.0f));
-        float cardH = std::min(safe.h, ui.dp(540.0f));
+        float cardW = std::min(safe.w, ui.dp(retro ? 780.0f : 720.0f));
+        float cardH = std::min(safe.h, ui.dp(retro ? 580.0f : 540.0f));
         MuiRect card = { safe.centerX() - cardW * 0.5f, safe.centerY() - cardH * 0.5f, cardW, cardH };
 
         if (ui.tappedOutside(card)) {
@@ -1159,9 +1203,16 @@ namespace {
         std::u32string title = muiDecodeGameText(muiText(1712, "Protagonist Editor"));
         muiSkinDrawSurfacePanel(card, ui.pixelsPerDp, MuiSurfaceVariant::Window, true, title);
 
-        float pad = ui.dp(compact ? 7.0f : 10.0f);
-        float topExtra = ui.dp(compact ? 20.0f : 24.0f);
-        MuiRect inner = { card.x + pad, card.y + pad + topExtra, card.w - pad * 2.0f, card.h - pad * 2.0f - topExtra };
+        // Riveted ChassisPanel border is ~17.5dp thick plus the 22dp hazard title header at top.
+        float padX = ui.dp(retro ? (compact ? 18.0f : 22.0f) : (compact ? 7.0f : 10.0f));
+        float padTop = ui.dp(retro ? (compact ? 26.0f : 32.0f) : (compact ? 26.0f : 32.0f));
+        float padBottom = ui.dp(retro ? (compact ? 18.0f : 22.0f) : (compact ? 8.0f : 10.0f));
+        MuiRect inner = {
+            card.x + padX,
+            card.y + padTop,
+            std::max(ui.dp(200.0f), card.w - padX * 2.0f),
+            std::max(ui.dp(140.0f), card.h - padTop - padBottom),
+        };
 
         if (ui.interactive()) {
             if (muiFocusPollUiButton(MuiFocusAction::LB)) {
@@ -1175,8 +1226,8 @@ namespace {
 
         // 6 concise top tabs (>= 36dp tall; fits 4:3 640x480@1.5 ~62dp/tab cleanly).
         constexpr int kTabCount = static_cast<int>(CheatCategory::Count);
-        float tabH = std::max(touchMin, ui.dp(compact ? 36.0f : 40.0f));
-        float tabGap = ui.dp(compact ? 3.5f : 5.0f);
+        float tabH = std::max(touchMin, ui.dp(compact ? 36.0f : 42.0f));
+        float tabGap = ui.dp(compact ? 4.0f : 6.0f);
         float tabW = (inner.w - tabGap * (kTabCount - 1)) / static_cast<float>(kTabCount);
         for (int i = 0; i < kTabCount; i++) {
             MuiRect tabRect = { inner.x + i * (tabW + tabGap), inner.y, tabW, tabH };
@@ -1186,17 +1237,14 @@ namespace {
             if (ui.button(tabId, tabRect, tabLabel, active ? MuiButtonStyle::Primary : MuiButtonStyle::Normal)) {
                 switchCategory(kCategories[i].cat);
             }
-            if (active && muiSkinIsRetroTheme() && !ui.isFocused(tabId)) {
-                muiStrokeRoundRect(tabRect.inset(ui.dp(1.0f)), ui.dp(3.0f), ui.dp(1.2f), pal.warningAccent);
-            }
         }
 
-        // Footer: Hint | Revert session changes | Back
-        float footerH = std::max(touchMin, ui.dp(compact ? 36.0f : 40.0f));
-        float gap = ui.dp(compact ? 5.0f : 8.0f);
+        // Footer: Hint | Revert session changes | Back (cleanly inside bottom riveted frame)
+        float footerH = std::max(touchMin, ui.dp(compact ? 38.0f : 42.0f));
+        float gap = ui.dp(compact ? 6.0f : 10.0f);
         MuiRect footerRect = { inner.x, inner.bottom() - footerH, inner.w, footerH };
-        float backW = std::clamp(footerRect.w * 0.22f, ui.dp(68.0f), ui.dp(110.0f));
-        float revertW = std::clamp(footerRect.w * 0.31f, ui.dp(96.0f), ui.dp(152.0f));
+        float backW = std::clamp(footerRect.w * 0.20f, ui.dp(76.0f), ui.dp(120.0f));
+        float revertW = std::clamp(footerRect.w * 0.29f, ui.dp(106.0f), ui.dp(168.0f));
         MuiRect backRect = { footerRect.right() - backW, footerRect.y, backW, footerRect.h };
         MuiRect revertRect = { backRect.x - gap - revertW, footerRect.y, revertW, footerRect.h };
 
@@ -1215,14 +1263,19 @@ namespace {
             drawDisabledPill(ui, revertRect, revertLabel);
         }
 
-        MuiRect hintRect = { footerRect.x + ui.dp(2.0f), footerRect.y, std::max(ui.dp(32.0f), revertRect.x - footerRect.x - ui.dp(8.0f)), footerRect.h };
+        MuiRect hintRect = { footerRect.x + ui.dp(4.0f), footerRect.y, std::max(ui.dp(32.0f), revertRect.x - footerRect.x - ui.dp(12.0f)), footerRect.h };
         std::u32string hintText = muiDecodeGameText(muiText(1782, "Protagonist only · Vanilla SAVE.DAT"));
-        float hintSz = std::max(cjkMin, muiFitTextSize(hintText, hintRect.w, ui.dp(10.5f), cjkMin));
+        float hintSz = std::max(cjkMin, muiFitTextSize(hintText, hintRect.w, ui.dp(12.0f), cjkMin));
+        muiPushClip(hintRect);
         muiDrawTextAligned(hintText, hintRect, hintSz, pal.textMuted, MuiAlign::Start, MuiAlign::Center);
+        muiPopClip();
 
         MuiRect bodyRect = { inner.x, inner.y + tabH + gap, inner.w, std::max(ui.dp(60.0f), footerRect.y - gap - (inner.y + tabH + gap)) };
         muiSkinDrawSurfacePanel(bodyRect, ui.pixelsPerDp, MuiSurfaceVariant::RecessedCrt);
-        MuiRect contentRect = bodyRect.inset(ui.dp(compact ? 4.0f : 6.0f));
+        // CrtWell bezel is ~11..13dp thick in retro mode; inset generously so rows/buttons NEVER clip the bezel!
+        MuiRect contentRect = retro
+            ? bodyRect.inset(ui.dp(compact ? 11.0f : 14.0f), ui.dp(compact ? 10.0f : 12.0f))
+            : bodyRect.inset(ui.dp(compact ? 4.0f : 6.0f));
 
         switch (category) {
         case CheatCategory::Status:

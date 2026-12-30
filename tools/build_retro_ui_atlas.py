@@ -147,6 +147,9 @@ RETRO_UI_ICONS: List[GridIconSpec] = [
     GridIconSpec("NavBarter", "sheet_10_v5_secondary.jpg", 4, 2, 1, 1, mode="flood_holes", bg_thresh=18),
     GridIconSpec("NavHistory", "sheet_10_v5_secondary.jpg", 4, 2, 2, 1, mode="flood", bg_thresh=18),
     GridIconSpec("WorldMenuIcon", "sheet_10_v5_secondary.jpg", 4, 2, 3, 1, mode="flood", bg_thresh=18),
+    # v6 skeuomorphic unarmed combat weapon bay icons (Fist & Combat Boot):
+    GridIconSpec("UnarmedFist", "sheet_11_v6_unarmed.jpg", 2, 1, 0, 0, mode="flood", bg_thresh=14),
+    GridIconSpec("UnarmedKick", "sheet_11_v6_unarmed.jpg", 2, 1, 1, 0, mode="flood", bg_thresh=14),
 ]
 
 
