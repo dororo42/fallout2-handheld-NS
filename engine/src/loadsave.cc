@@ -1,6 +1,7 @@
 #include "loadsave.h"
 
 #include <assert.h>
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -677,6 +678,10 @@ static int lsgSaveInSlot(int slot)
     int rc = -1;
     if (_QuickSnapShot() == 1) {
         rc = lsgPerformSaveGame();
+    } else {
+        actionLog("FAILED to save to slot %d: QuickSnapShot failed (patches='%s')",
+            slot + 1, _patches != nullptr ? _patches : "");
+        actionLogFlush();
     }
 
     if (_snapshotBuf != nullptr) {
@@ -2125,7 +2130,15 @@ static int lsgPerformSaveGame()
     // Some failures of the writer return before resuming it.
     backgroundSoundResume();
 
-    actionLog("%s slot %d", saved ? "saved to" : "FAILED to save to", _slot_cursor + 1);
+    if (saved) {
+        actionLog("saved to slot %d", _slot_cursor + 1);
+    } else {
+        const std::string& catalogErr = gSaveCatalog.lastError();
+        actionLog("FAILED to save to slot %d (patches='%s', catalog='%s')",
+            _slot_cursor + 1,
+            _patches != nullptr ? _patches : "",
+            catalogErr.empty() ? "unknown" : catalogErr.c_str());
+    }
     actionLogFlush();
     if (!saved) {
         return -1;
@@ -2156,21 +2169,32 @@ static int lsgWriteGameFiles()
     backgroundSoundPause();
 
     snprintf(_gmpath, sizeof(_gmpath), "%s\\%s", _patches, "SAVEGAME");
-    compat_mkdir(_gmpath);
+    compat_mkdir_recursive(_gmpath);
 
     snprintf(_gmpath, sizeof(_gmpath), "%s\\%s\\%s%.2d", _patches, "SAVEGAME", "SLOT", _slot_cursor + 1);
-    compat_mkdir(_gmpath);
+    compat_mkdir_recursive(_gmpath);
 
     strcat(_gmpath, "\\" PROTO_DIR_NAME);
-    compat_mkdir(_gmpath);
+    compat_mkdir_recursive(_gmpath);
 
     char* protoBasePath = _gmpath + strlen(_gmpath);
 
     strcpy(protoBasePath, "\\" CRITTERS_DIR_NAME);
-    compat_mkdir(_gmpath);
+    compat_mkdir_recursive(_gmpath);
 
     strcpy(protoBasePath, "\\" ITEMS_DIR_NAME);
-    compat_mkdir(_gmpath);
+    compat_mkdir_recursive(_gmpath);
+
+    // Ensure working patch subdirectories exist for _GameMap2Slot / _partyMemberSaveProtos.
+    {
+        char workDir[COMPAT_MAX_PATH];
+        snprintf(workDir, sizeof(workDir), "%s\\MAPS", _patches);
+        compat_mkdir_recursive(workDir);
+        snprintf(workDir, sizeof(workDir), "%s\\" PROTO_DIR_NAME "\\" CRITTERS_DIR_NAME, _patches);
+        compat_mkdir_recursive(workDir);
+        snprintf(workDir, sizeof(workDir), "%s\\" PROTO_DIR_NAME "\\" ITEMS_DIR_NAME, _patches);
+        compat_mkdir_recursive(workDir);
+    }
 
     if (_SaveBackup() == -1) {
         debugPrint("\nLOADSAVE: Warning, can't backup save file!\n");
@@ -2184,6 +2208,8 @@ static int lsgWriteGameFiles()
     _flptr = fileOpen(_gmpath, "wb");
     if (_flptr == nullptr) {
         debugPrint("\nLOADSAVE: ** Error opening save game for writing! **\n");
+        actionLog("save error: failed to open '%s' for writing (patches='%s', errno=%d)",
+            _gmpath, _patches != nullptr ? _patches : "", errno);
         _RestoreSave();
         snprintf(_gmpath, sizeof(_gmpath), "%s\\%s%.2d\\", "SAVEGAME", "SLOT", _slot_cursor + 1);
         MapDirErase(_gmpath, "BAK");
@@ -2196,6 +2222,7 @@ static int lsgWriteGameFiles()
     if (lsgSaveHeaderInSlot(_slot_cursor) == -1) {
         debugPrint("\nLOADSAVE: ** Error writing save game header! **\n");
         debugPrint("LOADSAVE: Save file header size written: %ld bytes.\n", fileTell(_flptr) - pos);
+        actionLog("save error: failed to write header for slot %d (errno=%d)", _slot_cursor + 1, errno);
         fileClose(_flptr);
         _RestoreSave();
         snprintf(_gmpath, sizeof(_gmpath), "%s\\%s%.2d\\", "SAVEGAME", "SLOT", _slot_cursor + 1);
@@ -2210,6 +2237,7 @@ static int lsgWriteGameFiles()
         SaveGameHandler* handler = _master_save_list[index];
         if (handler(_flptr) == -1) {
             debugPrint("\nLOADSAVE: ** Error writing save function #%d data! **\n", index);
+            actionLog("save error: handler #%d failed for slot %d (errno=%d)", index, _slot_cursor + 1, errno);
             fileClose(_flptr);
             _RestoreSave();
             snprintf(_gmpath, sizeof(_gmpath), "%s\\%s%.2d\\", "SAVEGAME", "SLOT", _slot_cursor + 1);
@@ -2225,6 +2253,7 @@ static int lsgWriteGameFiles()
     debugPrint("LOADSAVE: Total save data written: %ld bytes.\n", fileTell(_flptr));
 
     if (fileClose(_flptr) != 0) {
+        actionLog("save error: failed to close SAVE.DAT for slot %d (errno=%d)", _slot_cursor + 1, errno);
         return -1;
     }
 
@@ -2235,11 +2264,13 @@ static int lsgWriteGameFiles()
     // CE: A save without it is incomplete, it fails.
     _flptr = fileOpen(_gmpath, "wb");
     if (_flptr == nullptr) {
+        actionLog("save error: failed to open '%s' for writing (errno=%d)", _gmpath, errno);
         return -1;
     }
 
     bool sfallSaved = sfallSaveGameData(_flptr);
     if (fileClose(_flptr) != 0 || !sfallSaved) {
+        actionLog("save error: sfallgv.sav write/close failed (saved=%d, errno=%d)", sfallSaved ? 1 : 0, errno);
         return -1;
     }
 
@@ -2247,6 +2278,7 @@ static int lsgWriteGameFiles()
     snprintf(ceSavePath, sizeof(ceSavePath), "%s\\SAVEGAME\\SLOT%.2d\\ce.sav", _patches, _slot_cursor + 1);
     if (!ceSaveGameData(ceSavePath)) {
         debugPrint("LOADSAVE (CE): ** Error saving %s **\n", ceSavePath);
+        actionLog("save error: failed to save '%s' (errno=%d)", ceSavePath, errno);
         _RestoreSave();
         backgroundSoundResume();
         return -1;
@@ -3664,10 +3696,12 @@ static int _EndLoad(File* stream)
 static int _GameMap2Slot(File* stream)
 {
     if (_partyMemberPrepSave() == -1) {
+        actionLog("save error: _GameMap2Slot _partyMemberPrepSave failed");
         return -1;
     }
 
     if (_map_save_in_game(false) == -1) {
+        actionLog("save error: _GameMap2Slot _map_save_in_game failed (map='%s', errno=%d)", gMapHeader.name, errno);
         return -1;
     }
 
@@ -3687,7 +3721,24 @@ static int _GameMap2Slot(File* stream)
             : PROTO_DIR_NAME "\\" ITEMS_DIR_NAME;
         snprintf(_str0, sizeof(_str0), "%s\\%s\\%s", _patches, critterItemPath, path);
         snprintf(_str1, sizeof(_str1), "%s\\%s\\%s%.2d\\%s\\%s", _patches, "SAVEGAME", "SLOT", _slot_cursor + 1, critterItemPath, path);
+        if (!compat_file_exists(_str0)) {
+            protoSaveProtoId(protoId);
+        }
+        if (!compat_file_exists(_str0)) {
+            Proto* proto = nullptr;
+            if (protoGetProto(protoId, &proto) == -1 || proto == nullptr) {
+                // Mod party.txt may declare extra companion PIDs (e.g. RPU companion
+                // expansion on classic RP without rpu.dat) whose .pro does not exist
+                // in the loaded archives. Skip unresolvable entries instead of failing
+                // every save while preserving strict I/O checks for valid protos.
+                debugPrint("LOADSAVE: Warning, skipping unavailable party proto pid=%d (%s)\n", protoId.pid(), path);
+                actionLog("save warning: skipping unavailable party proto pid=%d (%s)", protoId.pid(), path);
+                continue;
+            }
+        }
         if (fileCopyCompressed(_str0, _str1) == -1) {
+            actionLog("save error: _GameMap2Slot copy party proto failed pid=%d ('%s' -> '%s', errno=%d)",
+                protoId.pid(), _str0, _str1, errno);
             return -1;
         }
     }
@@ -3697,15 +3748,18 @@ static int _GameMap2Slot(File* stream)
     char** fileNameList;
     int fileNameListLength = fileNameListInit(_str0, &fileNameList);
     if (fileNameListLength == -1) {
+        actionLog("save error: _GameMap2Slot fileNameListInit('%s') failed", _str0);
         return -1;
     }
 
     if (fileWriteInt32(stream, fileNameListLength) == -1) {
+        actionLog("save error: _GameMap2Slot write map count failed (errno=%d)", errno);
         fileNameListFree(&fileNameList, 0);
         return -1;
     }
 
     if (fileNameListLength == 0) {
+        actionLog("save error: _GameMap2Slot found 0 MAPS\\*.SAV files (patches='%s')", _patches != nullptr ? _patches : "");
         fileNameListFree(&fileNameList, 0);
         return -1;
     }
@@ -3713,6 +3767,7 @@ static int _GameMap2Slot(File* stream)
     snprintf(_gmpath, sizeof(_gmpath), "%s\\%s%.2d\\", "SAVEGAME", "SLOT", _slot_cursor + 1);
 
     if (MapDirErase(_gmpath, "SAV") == -1) {
+        actionLog("save error: _GameMap2Slot MapDirErase failed");
         fileNameListFree(&fileNameList, 0);
         return -1;
     }
@@ -3725,6 +3780,7 @@ static int _GameMap2Slot(File* stream)
     for (int index = 0; index < fileNameListLength; index += 1) {
         char* string = fileNameList[index];
         if (fileWrite(string, strlen(string) + 1, 1, stream) != 1) {
+            actionLog("save error: _GameMap2Slot write map name '%s' failed (errno=%d)", string, errno);
             fileNameListFree(&fileNameList, 0);
             return -1;
         }
@@ -3732,6 +3788,7 @@ static int _GameMap2Slot(File* stream)
         snprintf(_str0, sizeof(_str0), "%s\\%s\\%s", _patches, "MAPS", string);
         snprintf(_str1, sizeof(_str1), "%s\\%s\\%s%.2d\\%s", _patches, "SAVEGAME", "SLOT", _slot_cursor + 1, string);
         if (fileCopyCompressed(_str0, _str1) == -1) {
+            actionLog("save error: _GameMap2Slot copy map failed ('%s' -> '%s', errno=%d)", _str0, _str1, errno);
             fileNameListFree(&fileNameList, 0);
             return -1;
         }
@@ -3744,12 +3801,14 @@ static int _GameMap2Slot(File* stream)
     snprintf(_str0, sizeof(_str0), "%s\\%s\\%s", _patches, "MAPS", "AUTOMAP.DB");
 
     if (fileCopyCompressed(_str0, _str1) == -1) {
+        actionLog("save error: _GameMap2Slot copy AUTOMAP.DB failed ('%s' -> '%s', errno=%d)", _str0, _str1, errno);
         return -1;
     }
 
     snprintf(_str0, sizeof(_str0), "%s\\%s", "MAPS", "AUTOMAP.DB");
     File* inStream = fileOpen(_str0, "rb");
     if (inStream == nullptr) {
+        actionLog("save error: _GameMap2Slot open '%s' failed (errno=%d)", _str0, errno);
         return -1;
     }
 
@@ -3811,6 +3870,16 @@ static int _SlotMap2Game(File* stream)
     snprintf(_str0, sizeof(_str0), "%s\\%s\\%s", _patches, "MAPS", "AUTOMAP.DB");
     compat_remove(_str0);
 
+    {
+        char workDir[COMPAT_MAX_PATH];
+        snprintf(workDir, sizeof(workDir), "%s\\MAPS", _patches);
+        compat_mkdir_recursive(workDir);
+        snprintf(workDir, sizeof(workDir), "%s\\" PROTO_DIR_NAME "\\" CRITTERS_DIR_NAME, _patches);
+        compat_mkdir_recursive(workDir);
+        snprintf(workDir, sizeof(workDir), "%s\\" PROTO_DIR_NAME "\\" ITEMS_DIR_NAME, _patches);
+        compat_mkdir_recursive(workDir);
+    }
+
     for (int index = 1; index < gPartyMemberDescriptionsLength; index += 1) {
         const ProtoId protoId = gPartyMemberProtoIds[index];
         if (protoId.valid()) {
@@ -3829,6 +3898,12 @@ static int _SlotMap2Game(File* stream)
                         return -1;
                     }
                     if (protoSaveProtoId(protoId) == -1) {
+                        Proto* proto = nullptr;
+                        if (protoGetProto(protoId, &proto) == -1 || proto == nullptr) {
+                            debugPrint("LOADSAVE: Warning, skipping unavailable party proto on load pid=%d (%s)\n", protoId.pid(), protoPath);
+                            actionLog("load warning: skipping unavailable party proto pid=%d (%s)", protoId.pid(), protoPath);
+                            continue;
+                        }
                         debugPrint("LOADSAVE: returning 6\n");
                         return -1;
                     }

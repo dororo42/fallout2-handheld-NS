@@ -103,9 +103,11 @@ public:
     void resetSession();
     void loaded(int slot);
     int sessionTarget() const;
+    const std::string& lastError() const { return lastError_; }
 
 private:
     std::string saveRoot;
+    std::string lastError_;
     SaveRecords* records = nullptr;
     int firstQuickSlot = 0;
     int quickSlotCount = 0;

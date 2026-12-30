@@ -44,17 +44,26 @@ struct QuestPollResult {
     int firstNewlyAcceptedKey = -1;
 };
 
-// Pure-logic quest description tuple used to repair stale vanilla Den (1501)
-// quests.txt IDs when paired with an RPU quests.msg containing quest {212}.
+// Pure-logic quest description tuple used to repair stale vanilla quests.txt
+// IDs when paired with an RPU quests.msg (Den 1501, Gecko 1505, Redding 1513).
 struct QuestShiftEntry {
     int location = 0;
     int description = 0;
     int gvar = 0;
 };
 
-// Repairs the verified vanilla-vs-RPU Den (location 1501) description ID +1
-// shift (e.g., GVAR 550: 202->203, GVAR 551 Anna's locket: 203->204).
-// Idempotent: returns false if [hasRpuDenQuest212] is false or already aligned.
+struct QuestRpuMsgProbes {
+    bool hasDen212 = false;
+    bool hasGecko606 = false;
+    bool hasRedding1399 = false;
+};
+
+// Repairs verified vanilla-vs-RPU description ID shifts/permutations across
+// Den (1501, 10 entries), Gecko (1505, 3 entries), and Redding (1513, 3 entries).
+// Idempotent: returns false if probes are absent or entries are already aligned.
+bool questTrackerRepairVanillaShiftIfRpuMsg(std::vector<QuestShiftEntry>* entries, const QuestRpuMsgProbes& probes);
+
+// Backwards-compatible wrapper for Den (1501) only.
 bool questTrackerRepairVanillaDenShiftIfRpuMsg(std::vector<QuestShiftEntry>* entries, bool hasRpuDenQuest212);
 
 enum class QuestPinToggleResult : int {

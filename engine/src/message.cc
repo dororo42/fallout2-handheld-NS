@@ -408,51 +408,83 @@ bool messageListLoadInLanguage(MessageList* messageList, const char* path, const
     }
 
     char localized_path[COMPAT_MAX_PATH];
-    snprintf(localized_path, sizeof(localized_path), "%s\\%s\\%s", "text", language, path);
-
-    File* file_ptr = fileOpen(localized_path, "rt");
     bool isEnglish = compat_stricmp(language, ENGLISH) == 0;
 
-    // SFALL: Fallback to english if requested localization does not exist.
-    if (file_ptr == nullptr) {
-        if (!isEnglish) {
-            snprintf(localized_path, sizeof(localized_path), "%s\\%s\\%s", "text", ENGLISH, path);
-            file_ptr = fileOpen(localized_path, "rt");
-            isEnglish = true;
+    auto tryLoadCandidateLanguage = [&](const char* candidateLang) -> bool {
+        if (candidateLang == nullptr || candidateLang[0] == '\0') {
+            return false;
         }
-    }
-
-    if (file_ptr == nullptr) {
-        return false;
-    }
-
-    MessageDbcsMode primaryMode = isEnglish ? MessageDbcsMode::None : messageDbcsModeForLanguage(language);
-    bool loaded = messageListLoadFromFileWithMode(messageList, file_ptr, localized_path, primaryMode);
-    if (!loaded) {
-        resetMessageList(messageList);
-        // Retry localized file without DBCS parsing (handles UTF-8 .msg files without BOM
-        // whose trailing multi-byte sequence 0x81..0xFE could swallow a closing '}').
-        if (primaryMode != MessageDbcsMode::None) {
-            File* retryFile = fileOpen(localized_path, "rt");
-            if (retryFile != nullptr) {
-                loaded = messageListLoadFromFileWithMode(messageList, retryFile, localized_path, MessageDbcsMode::None);
-                if (!loaded) {
-                    resetMessageList(messageList);
+        snprintf(localized_path, sizeof(localized_path), "%s\\%s\\%s", "text", candidateLang, path);
+        File* candidateFile = fileOpen(localized_path, "rt");
+        if (candidateFile == nullptr) {
+            return false;
+        }
+        bool candidateIsEnglish = compat_stricmp(candidateLang, ENGLISH) == 0;
+        MessageDbcsMode primaryMode = candidateIsEnglish ? MessageDbcsMode::None : messageDbcsModeForLanguage(candidateLang);
+        bool ok = messageListLoadFromFileWithMode(messageList, candidateFile, localized_path, primaryMode);
+        if (!ok) {
+            resetMessageList(messageList);
+            // Retry localized file without DBCS parsing (handles UTF-8 .msg files without BOM
+            // whose trailing multi-byte sequence 0x81..0xFE could swallow a closing '}').
+            if (primaryMode != MessageDbcsMode::None) {
+                File* retryFile = fileOpen(localized_path, "rt");
+                if (retryFile != nullptr) {
+                    ok = messageListLoadFromFileWithMode(messageList, retryFile, localized_path, MessageDbcsMode::None);
+                    if (!ok) {
+                        resetMessageList(messageList);
+                    }
                 }
+            }
+        }
+        return ok;
+    };
+
+    bool loaded = tryLoadCandidateLanguage(language);
+
+    // Try sibling Chinese folder aliases (e.g. mixed `chs` / `chinese` / `schinese` mod packs
+    // such as Fallout 1in2 / Et Tu) before falling back to English.
+    if (!loaded && !isEnglish) {
+        static const char* const kSimplifiedAliases[] = {
+            "chs",
+            "chinese",
+            "schinese",
+            "simplified",
+            "simplified-chinese",
+            "zh-cn",
+            "zh-hans",
+            "zh",
+        };
+        static const char* const kTraditionalAliases[] = {
+            "cht",
+            "traditional",
+            "tchinese",
+            "traditional-chinese",
+            "zh-tw",
+            "zh-hk",
+            "zh-hant",
+        };
+        const char* const* aliases = nullptr;
+        size_t aliasCount = 0;
+        if (gameLanguageIsTraditionalChinese(language)) {
+            aliases = kTraditionalAliases;
+            aliasCount = sizeof(kTraditionalAliases) / sizeof(kTraditionalAliases[0]);
+        } else if (gameLanguageIsChinese(language)) {
+            aliases = kSimplifiedAliases;
+            aliasCount = sizeof(kSimplifiedAliases) / sizeof(kSimplifiedAliases[0]);
+        }
+        for (size_t i = 0; i < aliasCount && !loaded; i++) {
+            if (compat_stricmp(aliases[i], language) == 0) {
+                continue;
+            }
+            if (tryLoadCandidateLanguage(aliases[i])) {
+                loaded = true;
             }
         }
     }
 
     if (!loaded && !isEnglish) {
-        snprintf(localized_path, sizeof(localized_path), "%s\\%s\\%s", "text", ENGLISH, path);
-        File* englishFile = fileOpen(localized_path, "rt");
-        if (englishFile != nullptr) {
-            isEnglish = true;
-            loaded = messageListLoadFromFileWithMode(messageList, englishFile, localized_path, MessageDbcsMode::None);
-            if (!loaded) {
-                resetMessageList(messageList);
-            }
-        }
+        isEnglish = true;
+        loaded = tryLoadCandidateLanguage(ENGLISH);
     }
 
     if (!loaded) {
@@ -463,12 +495,12 @@ bool messageListLoadInLanguage(MessageList* messageList, const char* path, const
     // (including empty text). Merge before callers apply text filters.
     if (!isEnglish) {
         snprintf(localized_path, sizeof(localized_path), "%s\\%s\\%s", "text", ENGLISH, path);
-        file_ptr = fileOpen(localized_path, "rt");
-        if (file_ptr != nullptr) {
+        File* englishMergeFile = fileOpen(localized_path, "rt");
+        if (englishMergeFile != nullptr) {
             MessageList fallback;
             messageListInit(&fallback);
             bool success = true;
-            if (messageListLoadFromFileWithMode(&fallback, file_ptr, localized_path, MessageDbcsMode::None)) {
+            if (messageListLoadFromFileWithMode(&fallback, englishMergeFile, localized_path, MessageDbcsMode::None)) {
                 for (int index = 0; index < fallback.entries_num; index++) {
                     MessageListItem* entry = &fallback.entries[index];
                     int localizedIndex;
@@ -714,29 +746,34 @@ static bool _message_add(MessageList* msg, MessageListItem* new_entry)
 // 0x484F60 message_parse_number
 static bool _message_parse_number(int* out_num, const char* str)
 {
-    const char* ch;
-    bool success;
-
-    ch = str;
+    const char* ch = str;
+    while (*ch == ' ' || *ch == '\t' || *ch == '\r') {
+        ch++;
+    }
     if (*ch == '\0') {
         return false;
     }
 
-    success = true;
+    const char* numStart = ch;
     if (*ch == '+' || *ch == '-') {
         ch++;
     }
 
-    while (*ch != '\0') {
-        if (!isdigit(*ch)) {
-            success = false;
-            break;
-        }
+    bool hasDigit = false;
+    while (*ch != '\0' && isdigit(static_cast<unsigned char>(*ch))) {
+        hasDigit = true;
+        ch++;
+    }
+    while (*ch == ' ' || *ch == '\t' || *ch == '\r') {
         ch++;
     }
 
-    *out_num = atoi(str);
-    return success;
+    if (!hasDigit || *ch != '\0') {
+        return false;
+    }
+
+    *out_num = atoi(numStart);
+    return true;
 }
 
 // Read next message file field, the `str` should be at least `capacity` bytes long.
@@ -775,6 +812,21 @@ static int _message_load_field(MessageStream* stream, char* str, size_t capacity
                 continue;
             }
             stream->unreadByte(trail);
+            continue;
+        }
+
+        if (ch == '#') {
+            // Skip '#' line comments outside fields so translator comments like
+            // `# {100}{}{old English}` or `# note }` never corrupt parsing.
+            while (1) {
+                int c = stream->readByte();
+                if (c == -1) {
+                    return 1;
+                }
+                if (c == '\n') {
+                    break;
+                }
+            }
             continue;
         }
 

@@ -94,6 +94,44 @@ bool makeDirectory(const std::string& path)
     return errno == EEXIST && inspect(path, info) && info.directory;
 }
 
+bool makeDirectories(const std::string& path)
+{
+    if (path.empty()) {
+        return false;
+    }
+
+    Info info;
+    if (inspect(path, info) && info.exists) {
+        return info.directory;
+    }
+
+    std::string normalized = path;
+    while (normalized.size() > 1 && (normalized.back() == '/' || normalized.back() == '\\')) {
+        normalized.pop_back();
+    }
+
+    size_t start = 0;
+#ifdef _WIN32
+    if (normalized.size() >= 2 && normalized[1] == ':') {
+        start = 2;
+    }
+#endif
+    while (start < normalized.size() && (normalized[start] == '/' || normalized[start] == '\\')) {
+        start++;
+    }
+
+    for (size_t pos = start; pos < normalized.size(); pos++) {
+        if (normalized[pos] == '/' || normalized[pos] == '\\') {
+            std::string prefix = normalized.substr(0, pos);
+            if (!prefix.empty() && !makeDirectory(prefix)) {
+                return false;
+            }
+        }
+    }
+
+    return makeDirectory(normalized);
+}
+
 void openDirectories(const std::string& path)
 {
 #ifndef _WIN32

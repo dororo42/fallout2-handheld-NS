@@ -254,54 +254,140 @@ namespace {
 
 } // namespace
 
-bool questTrackerRepairVanillaDenShiftIfRpuMsg(std::vector<QuestShiftEntry>* entries, bool hasRpuDenQuest212)
+bool questTrackerRepairVanillaShiftIfRpuMsg(std::vector<QuestShiftEntry>* entries, const QuestRpuMsgProbes& probes)
 {
-    if (entries == nullptr || !hasRpuDenQuest212) {
-        return false;
-    }
-    // Verify the exact vanilla Den (1501) signature:
-    // GVAR 550 (car part) -> 202 (RPU: 203) and GVAR 551 (Anna's locket) -> 203 (RPU: 204).
-    bool hasVanillaCarPart = false;
-    bool hasVanillaLocket = false;
-    bool hasRpuOrphan = false;
-    for (const QuestShiftEntry& e : *entries) {
-        if (e.location != 1501) {
-            continue;
-        }
-        if (e.gvar == 550 && e.description == 202) {
-            hasVanillaCarPart = true;
-        } else if (e.gvar == 551 && e.description == 203) {
-            hasVanillaLocket = true;
-        } else if (e.gvar == 728 && e.description == 212) {
-            hasRpuOrphan = true;
-        }
-    }
-    if (hasRpuOrphan || !(hasVanillaCarPart && hasVanillaLocket)) {
+    if (entries == nullptr) {
         return false;
     }
 
     bool modified = false;
-    for (QuestShiftEntry& e : *entries) {
-        if (e.location != 1501) {
-            continue;
+
+    // 1. Den (1501): RPU inserted {201} (Lara's church guard) and {212} (Orphanage),
+    // shifting 10 vanilla Den entries by +1 (201..210 -> 202..211).
+    if (probes.hasDen212) {
+        bool hasVanillaCarPart = false;
+        bool hasVanillaLocket = false;
+        bool hasRpuOrphan = false;
+        for (const QuestShiftEntry& e : *entries) {
+            if (e.location != 1501) {
+                continue;
+            }
+            if (e.gvar == 550 && e.description == 202) {
+                hasVanillaCarPart = true;
+            } else if (e.gvar == 551 && e.description == 203) {
+                hasVanillaLocket = true;
+            } else if (e.gvar == 728 && e.description == 212) {
+                hasRpuOrphan = true;
+            }
         }
-        int newDesc = e.description;
-        if (e.gvar == 101 && e.description == 201) newDesc = 202;
-        else if (e.gvar == 550 && e.description == 202) newDesc = 203;
-        else if (e.gvar == 551 && e.description == 203) newDesc = 204;
-        else if (e.gvar == 371 && e.description == 204) newDesc = 205;
-        else if (e.gvar == 371 && e.description == 205) newDesc = 206;
-        else if (e.gvar == 450 && e.description == 206) newDesc = 207;
-        else if (e.gvar == 454 && e.description == 207) newDesc = 208;
-        else if (e.gvar == 454 && e.description == 208) newDesc = 209;
-        else if (e.gvar == 454 && e.description == 209) newDesc = 210;
-        else if (e.gvar == 454 && e.description == 210) newDesc = 211;
-        if (newDesc != e.description) {
-            e.description = newDesc;
-            modified = true;
+        if (!hasRpuOrphan && hasVanillaCarPart && hasVanillaLocket) {
+            for (QuestShiftEntry& e : *entries) {
+                if (e.location != 1501) {
+                    continue;
+                }
+                int newDesc = e.description;
+                if (e.gvar == 101 && e.description == 201) newDesc = 202;
+                else if (e.gvar == 550 && e.description == 202) newDesc = 203;
+                else if (e.gvar == 551 && e.description == 203) newDesc = 204;
+                else if (e.gvar == 371 && e.description == 204) newDesc = 205;
+                else if (e.gvar == 371 && e.description == 205) newDesc = 206;
+                else if (e.gvar == 450 && e.description == 206) newDesc = 207;
+                else if (e.gvar == 454 && e.description == 207) newDesc = 208;
+                else if (e.gvar == 454 && e.description == 208) newDesc = 209;
+                else if (e.gvar == 454 && e.description == 209) newDesc = 210;
+                else if (e.gvar == 454 && e.description == 210) newDesc = 211;
+                if (newDesc != e.description) {
+                    e.description = newDesc;
+                    modified = true;
+                }
+            }
         }
     }
+
+    // 2. Gecko (1505): RPU inserted {603} (Economy Disk, GVAR 158),
+    // shifting 3 vanilla Gecko entries by +1 (603..605 -> 604..606).
+    if (probes.hasGecko606) {
+        bool hasVanillaSuperRepairKit = false;
+        bool hasVanillaPlasmaTransformer = false;
+        bool hasVanillaWoody = false;
+        bool hasRpuGeckoEntry = false;
+        for (const QuestShiftEntry& e : *entries) {
+            if (e.location != 1505) {
+                continue;
+            }
+            if (e.gvar == 393 && e.description == 603) {
+                hasVanillaSuperRepairKit = true;
+            } else if (e.gvar == 160 && e.description == 604) {
+                hasVanillaPlasmaTransformer = true;
+            } else if (e.gvar == 616 && e.description == 605) {
+                hasVanillaWoody = true;
+            } else if ((e.gvar == 158 && e.description == 603) || (e.gvar == 616 && e.description == 606)) {
+                hasRpuGeckoEntry = true;
+            }
+        }
+        if (!hasRpuGeckoEntry && hasVanillaSuperRepairKit && hasVanillaPlasmaTransformer && hasVanillaWoody) {
+            for (QuestShiftEntry& e : *entries) {
+                if (e.location != 1505) {
+                    continue;
+                }
+                int newDesc = e.description;
+                if (e.gvar == 393 && e.description == 603) newDesc = 604;
+                else if (e.gvar == 160 && e.description == 604) newDesc = 605;
+                else if (e.gvar == 616 && e.description == 605) newDesc = 606;
+                if (newDesc != e.description) {
+                    e.description = newDesc;
+                    modified = true;
+                }
+            }
+        }
+    }
+
+    // 3. Redding (1513): RPU added {1399} (Excavator chip, GVAR 332) and reassigned
+    // {1400} to Widow Rooney (GVAR 750), permuting 3 vanilla Redding entries.
+    if (probes.hasRedding1399) {
+        bool hasVanillaWhore = false;
+        bool hasVanillaExcavator = false;
+        bool hasVanillaBarBrawl = false;
+        bool hasRpuReddingEntry = false;
+        for (const QuestShiftEntry& e : *entries) {
+            if (e.location != 1513) {
+                continue;
+            }
+            if (e.gvar == 292 && e.description == 1400) {
+                hasVanillaWhore = true;
+            } else if (e.gvar == 332 && e.description == 1401) {
+                hasVanillaExcavator = true;
+            } else if (e.gvar == 380 && e.description == 1402) {
+                hasVanillaBarBrawl = true;
+            } else if ((e.gvar == 332 && e.description == 1399) || (e.gvar == 750 && e.description == 1400)) {
+                hasRpuReddingEntry = true;
+            }
+        }
+        if (!hasRpuReddingEntry && hasVanillaWhore && hasVanillaExcavator && hasVanillaBarBrawl) {
+            for (QuestShiftEntry& e : *entries) {
+                if (e.location != 1513) {
+                    continue;
+                }
+                int newDesc = e.description;
+                if (e.gvar == 292 && e.description == 1400) newDesc = 1402;
+                else if (e.gvar == 332 && e.description == 1401) newDesc = 1399;
+                else if (e.gvar == 380 && e.description == 1402) newDesc = 1401;
+                if (newDesc != e.description) {
+                    e.description = newDesc;
+                    modified = true;
+                }
+            }
+        }
+    }
+
     return modified;
+}
+
+bool questTrackerRepairVanillaDenShiftIfRpuMsg(std::vector<QuestShiftEntry>* entries, bool hasRpuDenQuest212)
+{
+    QuestRpuMsgProbes probes;
+    probes.hasDen212 = hasRpuDenQuest212;
+    return questTrackerRepairVanillaShiftIfRpuMsg(entries, probes);
 }
 
 void QuestTrackerState::reset()

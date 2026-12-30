@@ -701,6 +701,40 @@ void testBoundaryConditionsAndLeakFreeFailure()
         assert(getMessageText(&list, 1) == "English line");
         fallout::messageListFree(&list);
     }
+
+    // Regression: '#' line comments containing '{' / '}' and padded IDs `{ 100 }` must load cleanly.
+    {
+        resetEnv();
+        fallout::settings.system.language = "chs";
+        gVirtualFiles["text/chs/dialog/lorenzo.msg"] =
+            "# {100}{}{Old English commented line}\n"
+            "# stray closing brace }\n"
+            "{ 100 }{}{\xC2\xDE\xC2\xD7\xD7\xF4}\n"
+            "{101 }{}{\xC4\xE3\xBA\xC3}\n";
+        gVirtualFiles["text/english/dialog/lorenzo.msg"] = "{100}{}{Well, if it isn't a potential customer!}\n{101}{}{Hello}\n";
+        fallout::MessageList list = {};
+        assert(fallout::messageListInit(&list));
+        assert(fallout::messageListLoadInLanguage(&list, "dialog\\lorenzo.msg", "chs"));
+        assert(list.entries_num == 2);
+        assert(getMessageText(&list, 100) == "\xC2\xDE\xC2\xD7\xD7\xF4");
+        assert(getMessageText(&list, 101) == "\xC4\xE3\xBA\xC3");
+        fallout::messageListFree(&list);
+    }
+
+    // Regression: sibling Chinese folder alias fallback (`chs` -> `chinese` before `english`).
+    {
+        resetEnv();
+        fallout::settings.system.language = "chs";
+        gVirtualFiles["text/chinese/dialog/alias_npc.msg"] = "{100}{}{\xC2\xDE\xC2\xD7\xD7\xF4}\n";
+        gVirtualFiles["text/english/dialog/alias_npc.msg"] = "{100}{}{Lorenzo}\n{101}{}{Fallback line}\n";
+        fallout::MessageList list = {};
+        assert(fallout::messageListInit(&list));
+        assert(fallout::messageListLoadInLanguage(&list, "dialog\\alias_npc.msg", "chs"));
+        assert(list.entries_num == 2);
+        assert(getMessageText(&list, 100) == "\xC2\xDE\xC2\xD7\xD7\xF4");
+        assert(getMessageText(&list, 101) == "Fallback line");
+        fallout::messageListFree(&list);
+    }
 }
 
 } // namespace

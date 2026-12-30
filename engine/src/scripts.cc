@@ -1635,6 +1635,7 @@ int scriptExecProc(int sid, ScriptProc proc)
 
         char name[16];
         if (scriptsGetFileName(script->index & 0xFFFFFF, name, sizeof(name)) == -1) {
+            script->flags |= SCRIPT_FLAG_LOADED;
             return -1;
         }
 
@@ -1645,6 +1646,9 @@ int scriptExecProc(int sid, ScriptProc proc)
 
         script->program = scriptsCreateProgramByName(name);
         if (script->program == nullptr) {
+            // Mark attempted so missing mod .int files (e.g. zclvillrat.int) are
+            // reported once instead of retrying disk I/O and spamming errors every tick.
+            script->flags |= SCRIPT_FLAG_LOADED;
             debugPrint("\nError: exec_script_proc: script load failed!");
             return -1;
         }
@@ -2552,6 +2556,11 @@ cleanup:
     return -1;
 }
 
+static bool scriptTypeIsValidForIndex(int type)
+{
+    return type >= SCRIPT_TYPE_FIRST && type < SCRIPT_TYPE_COUNT;
+}
+
 // scr_ptr
 // 0x4A5E34
 int scriptGetScript(int sid, Script** scriptPtr)
@@ -2567,7 +2576,13 @@ int scriptGetScript(int sid, Script** scriptPtr)
         return -1;
     }
 
-    ScriptList* scriptList = &(gScriptLists[scriptTypeFromSid(sid)]);
+    int scriptType = static_cast<int>(scriptTypeFromSid(sid));
+    if (!scriptTypeIsValidForIndex(scriptType)) {
+        debugPrint("\nERROR: scr_ptr called with invalid sid 0x%08X (type %d)!", static_cast<unsigned int>(sid), scriptType);
+        return -1;
+    }
+
+    ScriptList* scriptList = &(gScriptLists[scriptType]);
     ScriptListExtent* scriptListExtent = scriptList->head;
 
     while (scriptListExtent != nullptr) {
@@ -2604,6 +2619,10 @@ static int scriptGetNewId(ScriptType scriptType)
 // 0x4A5F28
 int scriptAdd(int* sidPtr, ScriptType scriptType)
 {
+    if (!scriptTypeIsValidForIndex(static_cast<int>(scriptType))) {
+        return -1;
+    }
+
     ScriptList* scriptList = &(gScriptLists[scriptType]);
     ScriptListExtent* scriptListExtent = scriptList->tail;
     if (scriptList->head != nullptr) {
@@ -2779,7 +2798,12 @@ int scriptRemove(int sid)
         return -1;
     }
 
-    ScriptList* scriptList = &(gScriptLists[scriptTypeFromSid(sid)]);
+    int scriptType = static_cast<int>(scriptTypeFromSid(sid));
+    if (!scriptTypeIsValidForIndex(scriptType)) {
+        return -1;
+    }
+
+    ScriptList* scriptList = &(gScriptLists[scriptType]);
 
     ScriptListExtent* scriptListExtent = scriptList->head;
     int index;

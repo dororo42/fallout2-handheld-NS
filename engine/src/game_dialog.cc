@@ -4031,20 +4031,24 @@ void gameDialogBarterCleanupTables()
     Inventory* inventory;
     int length;
 
-    inventory = &(gameDialogPlayerTableObj->data.inventory);
-    length = inventory->length;
-    for (int index = 0; index < length; index++) {
-        Object* item = inventory->items->item;
-        int quantity = itemGetQuantity(gameDialogPlayerTableObj, item);
-        itemMoveForce(gameDialogPlayerTableObj, gDude, item, quantity);
+    if (gameDialogPlayerTableObj != nullptr) {
+        inventory = &(gameDialogPlayerTableObj->data.inventory);
+        length = inventory->length;
+        for (int index = 0; index < length; index++) {
+            Object* item = inventory->items->item;
+            int quantity = itemGetQuantity(gameDialogPlayerTableObj, item);
+            itemMoveForce(gameDialogPlayerTableObj, gDude, item, quantity);
+        }
     }
 
-    inventory = &(gameDialogBartererTableObj->data.inventory);
-    length = inventory->length;
-    for (int index = 0; index < length; index++) {
-        Object* item = inventory->items->item;
-        int quantity = itemGetQuantity(gameDialogBartererTableObj, item);
-        itemMoveForce(gameDialogBartererTableObj, gGameDialogSpeaker, item, quantity);
+    if (gameDialogBartererTableObj != nullptr) {
+        inventory = &(gameDialogBartererTableObj->data.inventory);
+        length = inventory->length;
+        for (int index = 0; index < length; index++) {
+            Object* item = inventory->items->item;
+            int quantity = itemGetQuantity(gameDialogBartererTableObj, item);
+            itemMoveForce(gameDialogBartererTableObj, gGameDialogSpeaker, item, quantity);
+        }
     }
 
     if (_barterer_temp_obj != nullptr) {

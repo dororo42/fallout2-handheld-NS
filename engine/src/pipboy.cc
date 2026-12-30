@@ -3025,13 +3025,20 @@ static int questInit()
 
     qsort(gQuestDescriptions, gQuestsCount, sizeof(*gQuestDescriptions), questDescriptionCompare);
 
-    // Self-heal stale vanilla data\quests.txt Den (1501) IDs when paired with RPU quests.msg ({212} present).
+    // Self-heal stale vanilla data\quests.txt IDs when paired with RPU quests.msg
+    // across Den (1501, probe {212}), Gecko (1505, probe {606}), and Redding (1513, probe {1399}).
     {
-        MessageListItem rpuProbeItem;
-        rpuProbeItem.num = 212;
-        bool hasRpuDenQuest212 = messageListGetItem(&gQuestsMessageList, &rpuProbeItem) == 1
-            && rpuProbeItem.text != nullptr && rpuProbeItem.text[0] != '\0';
-        if (hasRpuDenQuest212 && gQuestsCount > 0) {
+        auto hasQuestMsg = [](int msgId) {
+            MessageListItem item;
+            item.num = msgId;
+            return messageListGetItem(&gQuestsMessageList, &item) == 1
+                && item.text != nullptr && item.text[0] != '\0';
+        };
+        QuestRpuMsgProbes probes;
+        probes.hasDen212 = hasQuestMsg(212);
+        probes.hasGecko606 = hasQuestMsg(606);
+        probes.hasRedding1399 = hasQuestMsg(1399);
+        if ((probes.hasDen212 || probes.hasGecko606 || probes.hasRedding1399) && gQuestsCount > 0) {
             std::vector<QuestShiftEntry> shiftEntries;
             shiftEntries.reserve(static_cast<size_t>(gQuestsCount));
             for (int index = 0; index < gQuestsCount; index++) {
@@ -3041,8 +3048,9 @@ static int questInit()
                     gQuestDescriptions[index].gvar,
                 });
             }
-            if (questTrackerRepairVanillaDenShiftIfRpuMsg(&shiftEntries, true)) {
-                debugPrint("QuestTracker: repaired vanilla Den (1501) quest ID +1 shift for RPU quests.msg\n");
+            if (questTrackerRepairVanillaShiftIfRpuMsg(&shiftEntries, probes)) {
+                debugPrint("QuestTracker: repaired vanilla quests.txt IDs for RPU quests.msg (den=%d, gecko=%d, redding=%d)\n",
+                    probes.hasDen212 ? 1 : 0, probes.hasGecko606 ? 1 : 0, probes.hasRedding1399 ? 1 : 0);
                 for (int index = 0; index < gQuestsCount; index++) {
                     gQuestDescriptions[index].description = shiftEntries[static_cast<size_t>(index)].description;
                 }

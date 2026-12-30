@@ -326,6 +326,122 @@ int main()
         CHECK(t.locationName == "Arroyo");
     }
 
+    // 7. Vanilla quests.txt + RPU quests.msg self-healing across Den (1501),
+    //    Gecko (1505, including Find Woody 616: 605->606), and Redding (1513).
+    {
+        auto makeVanillaAll3 = []() -> std::vector<QuestShiftEntry> {
+            return {
+                // Den (1501): 10 shifted entries
+                { 1501, 201, 101 },
+                { 1501, 202, 550 },
+                { 1501, 203, 551 },
+                { 1501, 204, 371 },
+                { 1501, 205, 371 },
+                { 1501, 206, 450 },
+                { 1501, 207, 454 },
+                { 1501, 208, 454 },
+                { 1501, 209, 454 },
+                { 1501, 210, 454 },
+                // Modoc (1503) & NCR (1510): must never be altered
+                { 1503, 400, 105 },
+                { 1510, 1100, 175 },
+                // Gecko (1505): 3 shifted entries (603..605 -> 604..606)
+                { 1505, 600, 82 },
+                { 1505, 603, 393 },
+                { 1505, 604, 160 },
+                { 1505, 605, 616 }, // Find Woody
+                // Redding (1513): 3 permuted entries (1400->1402, 1401->1399, 1402->1401)
+                { 1513, 1400, 292 },
+                { 1513, 1401, 332 },
+                { 1513, 1402, 380 },
+            };
+        };
+
+        // 7a. Pure vanilla quests.msg (all probes false): nothing modified.
+        {
+            auto entries = makeVanillaAll3();
+            QuestRpuMsgProbes noRpu;
+            CHECK(!questTrackerRepairVanillaShiftIfRpuMsg(&entries, noRpu));
+            CHECK(entries[15].description == 605);
+            CHECK(entries[16].description == 1400);
+        }
+
+        // 7b. Vanilla quests.txt + RPU quests.msg (all 3 probes true): repairs all 16 entries.
+        {
+            auto entries = makeVanillaAll3();
+            QuestRpuMsgProbes rpuAll { true, true, true };
+            CHECK(questTrackerRepairVanillaShiftIfRpuMsg(&entries, rpuAll));
+            // Den (1501)
+            CHECK(entries[0].description == 202);
+            CHECK(entries[1].description == 203);
+            CHECK(entries[2].description == 204);
+            CHECK(entries[9].description == 211);
+            // Unchanged cities
+            CHECK(entries[10].description == 400);
+            CHECK(entries[11].description == 1100);
+            // Gecko (1505)
+            CHECK(entries[12].description == 600);
+            CHECK(entries[13].description == 604); // GVAR 393 Super repair kit
+            CHECK(entries[14].description == 605); // GVAR 160 3-step plasma transformer
+            CHECK(entries[15].description == 606); // GVAR 616 Find Woody
+            // Redding (1513)
+            CHECK(entries[16].description == 1402); // GVAR 292
+            CHECK(entries[17].description == 1399); // GVAR 332 Excavator chip
+            CHECK(entries[18].description == 1401); // GVAR 380 Bar brawl
+
+            // Idempotent: second call must not double-shift.
+            CHECK(!questTrackerRepairVanillaShiftIfRpuMsg(&entries, rpuAll));
+            CHECK(entries[15].description == 606);
+            CHECK(entries[17].description == 1399);
+        }
+
+        // 7c. Already-RPU quests.txt: must never double-shift even when probes are true.
+        {
+            std::vector<QuestShiftEntry> rpuEntries = {
+                { 1501, 203, 550 },
+                { 1501, 204, 551 },
+                { 1501, 212, 728 },
+                { 1505, 603, 158 },
+                { 1505, 604, 393 },
+                { 1505, 605, 160 },
+                { 1505, 606, 616 },
+                { 1513, 1399, 332 },
+                { 1513, 1400, 750 },
+                { 1513, 1401, 380 },
+                { 1513, 1402, 292 },
+            };
+            QuestRpuMsgProbes rpuAll { true, true, true };
+            CHECK(!questTrackerRepairVanillaShiftIfRpuMsg(&rpuEntries, rpuAll));
+            CHECK(rpuEntries[6].description == 606);
+            CHECK(rpuEntries[7].description == 1399);
+        }
+
+        // 7d. Total conversion mod with custom GVARs: untouched even if probes happen to exist.
+        {
+            std::vector<QuestShiftEntry> tcEntries = {
+                { 1505, 603, 901 },
+                { 1505, 604, 902 },
+                { 1505, 605, 903 },
+                { 1513, 1400, 910 },
+                { 1513, 1401, 911 },
+                { 1513, 1402, 912 },
+            };
+            QuestRpuMsgProbes rpuAll { true, true, true };
+            CHECK(!questTrackerRepairVanillaShiftIfRpuMsg(&tcEntries, rpuAll));
+            CHECK(tcEntries[2].description == 605);
+            CHECK(tcEntries[3].description == 1400);
+        }
+
+        // 7e. Legacy Den-only wrapper repairs Den without touching Gecko/Redding.
+        {
+            auto entries = makeVanillaAll3();
+            CHECK(questTrackerRepairVanillaDenShiftIfRpuMsg(&entries, true));
+            CHECK(entries[1].description == 203);
+            CHECK(entries[15].description == 605);
+            CHECK(entries[16].description == 1400);
+        }
+    }
+
     std::printf("quest_tracker_test: ok\n");
     return EXIT_SUCCESS;
 }

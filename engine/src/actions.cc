@@ -2054,9 +2054,12 @@ void actionDamage(int tile, MapElevation elevation, int minDamage, int maxDamage
         }
 
         // NOTE: Uninline.
+        ScopedObjectDestroyWatch attackerWatch(attacker);
         _report_dmg(attack, nullptr);
 
-        objectDestroy(attacker, nullptr);
+        if (!attackerWatch.destroyed()) {
+            objectDestroy(attacker, nullptr);
+        }
     }
 
     gameUiEnable();

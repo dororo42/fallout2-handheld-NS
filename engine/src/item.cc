@@ -831,8 +831,10 @@ int itemGetWeight(Object* item)
         return 0;
     }
 
-    Proto* proto;
-    protoGetProto(item, &proto);
+    Proto* proto = nullptr;
+    if (protoGetProto(item, &proto) == -1 || proto == nullptr) {
+        return 0;
+    }
     int weight = proto->item.weight;
 
     // NOTE: Uninline.
@@ -891,8 +893,10 @@ int itemGetCost(Object* obj)
         return 0;
     }
 
-    Proto* proto;
-    protoGetProto(obj, &proto);
+    Proto* proto = nullptr;
+    if (protoGetProto(obj, &proto) == -1 || proto == nullptr) {
+        return 0;
+    }
 
     int cost = proto->item.cost;
 
@@ -908,10 +912,12 @@ int itemGetCost(Object* obj)
                 // NOTE: Uninline.
                 const ProtoId ammoTypeProtoId = weaponGetAmmoTypeProtoId(obj);
                 if (ammoTypeProtoId.valid()) {
-                    Proto* ammoProto;
-                    protoGetProto(ammoTypeProtoId, &ammoProto);
-
-                    cost += ammoQuantity * ammoProto->item.cost / ammoProto->item.data.ammo.quantity;
+                    Proto* ammoProto = nullptr;
+                    if (protoGetProto(ammoTypeProtoId, &ammoProto) != -1
+                        && ammoProto != nullptr
+                        && ammoProto->item.data.ammo.quantity > 0) {
+                        cost += ammoQuantity * ammoProto->item.cost / ammoProto->item.data.ammo.quantity;
+                    }
                 }
             }
         }
@@ -923,7 +929,9 @@ int itemGetCost(Object* obj)
             cost *= ammoQuantity;
             // NOTE: Uninline.
             int ammoCapacity = ammoGetCapacity(obj);
-            cost /= ammoCapacity;
+            if (ammoCapacity > 0) {
+                cost /= ammoCapacity;
+            }
         }
         break;
     default:
@@ -991,8 +999,10 @@ int itemStackCost(Object* item, int quantity)
     }
 
     if (itemGetType(item) == ITEM_TYPE_AMMO) {
-        Proto* proto;
-        protoGetProto(item, &proto);
+        Proto* proto = nullptr;
+        if (protoGetProto(item, &proto) == -1 || proto == nullptr) {
+            return 0;
+        }
 
         // Ammo stack in inventory is a bit special. It is counted in clips,
         // [quantity] is the number of clips. The ammo object itself tracks
@@ -1422,10 +1432,11 @@ int weaponGetDamage(Object* critter, HitMode hitMode)
 // 0x478570
 DamageType weaponGetDamageType(Object* critter, Object* weapon)
 {
-    Proto* proto;
-
     if (weapon != nullptr) {
-        protoGetProto(weapon, &proto);
+        Proto* proto = nullptr;
+        if (protoGetProto(weapon, &proto) == -1 || proto == nullptr || proto->item.type != ITEM_TYPE_WEAPON) {
+            return DAMAGE_TYPE_NORMAL;
+        }
 
         return proto->item.data.weapon.damageType;
     }
@@ -1440,13 +1451,14 @@ DamageType weaponGetDamageType(Object* critter, Object* weapon)
 // 0x478598
 int weaponIsTwoHanded(Object* weapon)
 {
-    Proto* proto;
-
     if (weapon == nullptr) {
         return 0;
     }
 
-    protoGetProto(weapon, &proto);
+    Proto* proto = nullptr;
+    if (protoGetProto(weapon, &proto) == -1 || proto == nullptr) {
+        return 0;
+    }
 
     return (proto->item.extendedFlags & PROTO_EXT_FLAG_IS_TWO_HANDED) != PROTO_EXT_FLAG_NONE;
 }
@@ -1470,8 +1482,10 @@ AnimationType weaponGetAnimationForHitMode(Object* weapon, HitMode hitMode)
         return ANIM_THROW_PUNCH;
     }
 
-    Proto* proto;
-    protoGetProto(weapon, &proto);
+    Proto* proto = nullptr;
+    if (protoGetProto(weapon, &proto) == -1 || proto == nullptr) {
+        return ANIM_THROW_PUNCH;
+    }
 
     int index;
     if (hitMode == HIT_MODE_LEFT_WEAPON_PRIMARY || hitMode == HIT_MODE_RIGHT_WEAPON_PRIMARY) {
@@ -1490,8 +1504,10 @@ int ammoGetCapacity(Object* ammoOrWeapon)
         return 0;
     }
 
-    Proto* proto;
-    protoGetProto(ammoOrWeapon, &proto);
+    Proto* proto = nullptr;
+    if (protoGetProto(ammoOrWeapon, &proto) == -1 || proto == nullptr) {
+        return 0;
+    }
 
     if (proto->item.type == ITEM_TYPE_AMMO) {
         return proto->item.data.ammo.quantity;
@@ -1507,8 +1523,10 @@ int ammoGetQuantity(Object* ammoOrWeapon)
         return 0;
     }
 
-    Proto* proto;
-    protoGetProto(ammoOrWeapon, &proto);
+    Proto* proto = nullptr;
+    if (protoGetProto(ammoOrWeapon, &proto) == -1 || proto == nullptr) {
+        return 0;
+    }
 
     // NOTE: Looks like the condition jumps were erased during compilation only
     // because ammo's quantity and weapon's ammo quantity coincidently stored

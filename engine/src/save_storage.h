@@ -29,6 +29,8 @@ struct Info {
 bool inspect(const std::string& path, Info& info);
 // True when the directory exists afterwards.
 bool makeDirectory(const std::string& path);
+// Creates [path] and any missing parent directories. True when it exists afterwards.
+bool makeDirectories(const std::string& path);
 // [path] and the directories under it as `makeDirectory` makes them (0755).
 // Builds before 2026-10-01 made save slots 0700: the player couldn't back
 // them up or move them (to another app id) with adb.

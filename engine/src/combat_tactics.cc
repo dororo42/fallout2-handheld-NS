@@ -2374,7 +2374,9 @@ void combatTacticsNotifyAttackImpact(const Attack* attack, bool animated)
     }
 
     bool isExplosion = (attack->attackerFlags & DAM_EXPLODE) != DAM_NONE
-        || (attack->weapon != nullptr && (weaponGetDamageType(attack->attacker, attack->weapon) == DAMAGE_TYPE_EXPLOSION || weaponIsGrenade(attack->weapon)))
+        || (attack->weapon != nullptr
+            && ProtoId(attack->weapon).objectType() == OBJ_TYPE_ITEM
+            && (weaponGetDamageType(attack->attacker, attack->weapon) == DAMAGE_TYPE_EXPLOSION || weaponIsGrenade(attack->weapon)))
         || attack->extrasLength > 0;
 
     if (isExplosion) {

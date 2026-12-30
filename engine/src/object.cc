@@ -125,7 +125,7 @@ struct ObjectDestroyWatch {
     bool destroyed = false;
 };
 
-constexpr int kMaxObjectDestroyWatches = 16;
+constexpr int kMaxObjectDestroyWatches = 32;
 static ObjectDestroyWatch gObjectDestroyWatches[kMaxObjectDestroyWatches];
 static int gObjectDestroyWatchCount = 0;
 
@@ -2371,6 +2371,10 @@ Object* objectFindById(int a1)
 // 0x48B304 obj_top_environment
 Object* objectGetOwner(Object* object)
 {
+    if (object == nullptr) {
+        return nullptr;
+    }
+
     Object* owner = object->owner;
     if (owner == nullptr) {
         return nullptr;
@@ -4283,6 +4287,7 @@ static void objectDeallocate(Object** objectPtr)
             gObjectDestroyWatches[i].destroyed = true;
         }
     }
+    combatNotifyObjectDestroyed(dying);
 
     internal_free(*objectPtr);
 

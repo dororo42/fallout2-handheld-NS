@@ -5169,18 +5169,47 @@ void attackComputeDeathFlags(Attack* attack)
 // 0x424C04
 void _apply_damage(Attack* attack, bool animated)
 {
+    if (attack == nullptr) {
+        return;
+    }
+
     Object* attacker = attack->attacker;
+    ScopedObjectDestroyWatch attackerWatch(attacker);
+    ScopedObjectDestroyWatch defenderWatch(attack->defender);
+    ScopedObjectDestroyWatch intendedTargetWatch(attack->intendedTarget);
+    ScopedObjectDestroyWatch weaponWatch(attack->weapon);
+
+    auto syncDestroyedPointers = [&]() {
+        if (attackerWatch.destroyed()) {
+            attacker = nullptr;
+            attack->attacker = nullptr;
+        }
+        if (defenderWatch.destroyed()) {
+            attack->defender = nullptr;
+        }
+        if (intendedTargetWatch.destroyed()) {
+            attack->intendedTarget = nullptr;
+        }
+        if (weaponWatch.destroyed()) {
+            attack->weapon = nullptr;
+        }
+    };
+
     bool attackerIsCritter = attacker != nullptr && FrmId(attacker).objectType() == OBJ_TYPE_CRITTER;
     bool hitUnintendedTarget = attack->defender != attack->intendedTarget;
 
     if (attackerIsCritter && (attacker->data.critter.combat.results & DAM_DEAD) == DAM_NONE) {
         _set_new_results(attacker, attack->attackerFlags);
         _damage_object(attacker, attack->attackerDamage, animated, hitUnintendedTarget, attacker);
+        syncDestroyedPointers();
+        attackerIsCritter = attacker != nullptr && FrmId(attacker).objectType() == OBJ_TYPE_CRITTER;
     }
 
     // bystanders might flee
     if (attack->intendedTarget != nullptr && hitUnintendedTarget) {
         _combatai_notify_onlookers(attack->intendedTarget);
+        syncDestroyedPointers();
+        attackerIsCritter = attacker != nullptr && FrmId(attacker).objectType() == OBJ_TYPE_CRITTER;
     }
 
     Object* defender = attack->defender;
@@ -5195,6 +5224,10 @@ void _apply_damage(Attack* attack, bool animated)
                 scriptSetFixedParam(defender->sid, attack->attackerDamage);
                 scriptSetObjects(defender->sid, attack->attacker, attack->weapon);
                 scriptExecProc(defender->sid, SCRIPT_PROC_DAMAGE);
+                syncDestroyedPointers();
+                attackerIsCritter = attacker != nullptr && FrmId(attacker).objectType() == OBJ_TYPE_CRITTER;
+                defender = attack->defender;
+                defenderIsCritter = defender != nullptr && FrmId(defender).objectType() == OBJ_TYPE_CRITTER;
             }
         }
     }
@@ -5212,17 +5245,37 @@ void _apply_damage(Attack* attack, bool animated)
 
         scriptSetObjects(defender->sid, attack->attacker, attack->weapon);
         _damage_object(defender, attack->defenderDamage, animated, hitUnintendedTarget, attacker);
-        _combatai_notify_onlookers(defender);
+        syncDestroyedPointers();
+        attackerIsCritter = attacker != nullptr && FrmId(attacker).objectType() == OBJ_TYPE_CRITTER;
+        defender = attack->defender;
 
-        if (attack->defenderDamage >= 0 && (attack->attackerFlags & DAM_HIT) != DAM_NONE) {
-            scriptSetObjects(attack->attacker->sid, nullptr, attack->defender);
+        if (defender != nullptr) {
+            _combatai_notify_onlookers(defender);
+            syncDestroyedPointers();
+            attackerIsCritter = attacker != nullptr && FrmId(attacker).objectType() == OBJ_TYPE_CRITTER;
+            defender = attack->defender;
+        }
+
+        if (attack->defenderDamage >= 0
+            && (attack->attackerFlags & DAM_HIT) != DAM_NONE
+            && attack->attacker != nullptr
+            && attack->attacker->sid != -1) {
+            scriptSetObjects(attack->attacker->sid, nullptr, defender);
             scriptSetFixedParam(attack->attacker->sid, 2);
             scriptExecProc(attack->attacker->sid, SCRIPT_PROC_COMBAT);
+            syncDestroyedPointers();
+            attackerIsCritter = attacker != nullptr && FrmId(attacker).objectType() == OBJ_TYPE_CRITTER;
+            defender = attack->defender;
+            defenderIsCritter = defender != nullptr && FrmId(defender).objectType() == OBJ_TYPE_CRITTER;
         }
     }
 
     for (int index = 0; index < attack->extrasLength; index++) {
         Object* obj = attack->extras[index];
+        if (obj == nullptr) {
+            continue;
+        }
+        ScopedObjectDestroyWatch objWatch(obj);
         if (FrmId(obj).objectType() == OBJ_TYPE_CRITTER && (obj->data.critter.combat.results & DAM_DEAD) == DAM_NONE) {
             _set_new_results(obj, attack->extrasFlags[index]);
 
@@ -5236,18 +5289,38 @@ void _apply_damage(Attack* attack, bool animated)
 
             scriptSetObjects(obj->sid, attack->attacker, attack->weapon);
             _damage_object(obj, attack->extrasDamage[index], animated, hitUnintendedTarget, attack->attacker);
+            syncDestroyedPointers();
+            attackerIsCritter = attacker != nullptr && FrmId(attacker).objectType() == OBJ_TYPE_CRITTER;
+            if (objWatch.destroyed()) {
+                attack->extras[index] = nullptr;
+                continue;
+            }
             _combatai_notify_onlookers(obj);
+            syncDestroyedPointers();
+            attackerIsCritter = attacker != nullptr && FrmId(attacker).objectType() == OBJ_TYPE_CRITTER;
+            if (objWatch.destroyed()) {
+                attack->extras[index] = nullptr;
+                continue;
+            }
 
             if (attack->extrasDamage[index] >= 0) {
-                if ((attack->attackerFlags & DAM_HIT) != DAM_NONE) {
+                if ((attack->attackerFlags & DAM_HIT) != DAM_NONE
+                    && attack->attacker != nullptr
+                    && attack->attacker->sid != -1) {
                     scriptSetObjects(attack->attacker->sid, nullptr, obj);
                     scriptSetFixedParam(attack->attacker->sid, 2);
                     scriptExecProc(attack->attacker->sid, SCRIPT_PROC_COMBAT);
+                    syncDestroyedPointers();
+                    attackerIsCritter = attacker != nullptr && FrmId(attacker).objectType() == OBJ_TYPE_CRITTER;
+                    if (objWatch.destroyed()) {
+                        attack->extras[index] = nullptr;
+                    }
                 }
             }
         }
     }
 
+    syncDestroyedPointers();
     combatTacticsNotifyAttackImpact(attack, animated);
 }
 
@@ -5328,6 +5401,8 @@ static void _damage_object(Object* target, int damage, bool animated, int hitUni
         return;
     }
 
+    ScopedObjectDestroyWatch targetWatch(target);
+
     critterAdjustHitPoints(target, -damage);
 
     if (target == gDude) {
@@ -5339,22 +5414,43 @@ static void _damage_object(Object* target, int damage, bool animated, int hitUni
     if (!hitUnintendedTarget) {
         // TODO: Not sure about this one.
         if (!objectIsPartyMember(target) || !objectIsPartyMember(damageSource)) {
-            scriptSetFixedParam(target->sid, damage);
-            scriptExecProc(target->sid, SCRIPT_PROC_DAMAGE);
+            if (target->sid != -1) {
+                scriptSetFixedParam(target->sid, damage);
+                scriptExecProc(target->sid, SCRIPT_PROC_DAMAGE);
+            }
+            if (targetWatch.destroyed()) {
+                return;
+            }
         }
     }
 
     if ((target->data.critter.combat.results & DAM_DEAD) != DAM_NONE) {
-        scriptSetObjects(target->sid, target->data.critter.combat.whoHitMe, nullptr);
-        scriptExecProc(target->sid, SCRIPT_PROC_DESTROY);
+        Object* initialWhoHitMe = target->data.critter.combat.whoHitMe;
+        ScopedObjectDestroyWatch whoHitMeWatch(initialWhoHitMe);
+
+        if (target->sid != -1) {
+            scriptSetObjects(target->sid, initialWhoHitMe, nullptr);
+            scriptExecProc(target->sid, SCRIPT_PROC_DESTROY);
+            if (targetWatch.destroyed()) {
+                return;
+            }
+        }
+
         itemDestroyAllHidden(target);
 
         if (target != gDude) {
             Object* whoHitMe = target->data.critter.combat.whoHitMe;
-            if (whoHitMe == gDude || (whoHitMe != nullptr && whoHitMe->data.critter.combat.team == gDude->data.critter.combat.team)) {
+            if (whoHitMe == initialWhoHitMe && whoHitMeWatch.destroyed()) {
+                whoHitMe = nullptr;
+            }
+            if (whoHitMe == gDude
+                || (whoHitMe != nullptr
+                    && FrmId(whoHitMe).objectType() == OBJ_TYPE_CRITTER
+                    && gDude != nullptr
+                    && whoHitMe->data.critter.combat.team == gDude->data.critter.combat.team)) {
                 bool scriptOverrides = false;
                 Script* scr;
-                if (scriptGetScript(target->sid, &scr) != -1) {
+                if (target->sid != -1 && scriptGetScript(target->sid, &scr) != -1) {
                     scriptOverrides = scr->scriptOverrides;
                 }
 
@@ -5372,6 +5468,34 @@ static void _damage_object(Object* target, int damage, bool animated, int hitUni
 
         partyMemberRemove(target);
         scriptHooks_OnDeath(target);
+    }
+}
+
+void combatNotifyObjectDestroyed(const Object* obj)
+{
+    if (obj == nullptr) {
+        return;
+    }
+
+    if (_main_ctd.attacker == obj) {
+        _main_ctd.attacker = nullptr;
+    }
+    if (_main_ctd.defender == obj) {
+        _main_ctd.defender = nullptr;
+    }
+    if (_main_ctd.intendedTarget == obj) {
+        _main_ctd.intendedTarget = nullptr;
+    }
+    if (_main_ctd.weapon == obj) {
+        _main_ctd.weapon = nullptr;
+    }
+    for (int index = 0; index < _main_ctd.extrasLength && index < 6; index++) {
+        if (_main_ctd.extras[index] == obj) {
+            _main_ctd.extras[index] = nullptr;
+        }
+    }
+    if (_combat_ending_guy == obj) {
+        _combat_ending_guy = nullptr;
     }
 }
 

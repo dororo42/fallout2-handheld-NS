@@ -78,6 +78,7 @@ bool _combat_is_shot_blocked(Object* sourceObj, int from, int to, Object* target
 int _combat_player_knocked_out_by();
 int _combat_explode_scenery(Object* a1, Object* a2);
 void _combat_delete_critter(Object* obj);
+void combatNotifyObjectDestroyed(const Object* obj);
 void _combatKillCritterOutsideCombat(Object* critter_obj, char* msg);
 
 int combatGetTargetHighlight();

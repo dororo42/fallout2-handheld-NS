@@ -4592,6 +4592,19 @@ static void opDestroyMultipleObjects(Program* program)
     int quantity = programStackPopInteger(program);
     Object* object = static_cast<Object*>(programStackPopPointer(program));
 
+    if (object == nullptr) {
+        scriptPredefinedError(program, "destroy_mult_objs", SCRIPT_ERROR_OBJECT_IS_NULL);
+        programStackPushInteger(program, 0);
+        program->flags &= ~PROGRAM_FLAG_CHILD_CALL;
+        return;
+    }
+
+    if (quantity <= 0) {
+        programStackPushInteger(program, 0);
+        program->flags &= ~PROGRAM_FLAG_CHILD_CALL;
+        return;
+    }
+
     Object* self = scriptGetSelf(program);
     bool isSelf = self == object;
 

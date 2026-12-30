@@ -312,13 +312,16 @@ bool SaveCatalog::recover(int slot)
 
 bool SaveCatalog::refresh()
 {
+    lastError_.clear();
     int total = static_cast<int>(entries.size());
-    if (!saveStorage::makeDirectory(saveRoot)) {
+    if (!saveStorage::makeDirectories(saveRoot)) {
+        lastError_ = "makeDirectories(saveRoot) failed for '" + saveRoot + "'";
         return false;
     }
 
     std::vector<std::string> names;
     if (!saveStorage::children(saveRoot, names)) {
+        lastError_ = "children(saveRoot) failed for '" + saveRoot + "'";
         return false;
     }
 
@@ -341,6 +344,7 @@ bool SaveCatalog::refresh()
     for (int slot = 0; slot < total; slot++) {
         if (interrupted[slot]) {
             if (!recover(slot)) {
+                lastError_ = "recover(slot " + std::to_string(slot + 1) + ") failed";
                 recovered = false;
             }
         } else if (slotNames[slot].empty()) {
@@ -450,7 +454,17 @@ int SaveCatalog::nextQuick(const std::function<bool(int)>& canReplace) const
 
 bool SaveCatalog::write(int slot, const std::function<bool()>& writer, bool sessionSave)
 {
-    if (slot < 0 || slot >= static_cast<int>(entries.size()) || !recover(slot)) {
+    lastError_.clear();
+    if (slot < 0 || slot >= static_cast<int>(entries.size())) {
+        lastError_ = "invalid slot index " + std::to_string(slot);
+        return false;
+    }
+    if (!saveStorage::makeDirectories(saveRoot)) {
+        lastError_ = "makeDirectories(saveRoot) failed for '" + saveRoot + "'";
+        return false;
+    }
+    if (!recover(slot)) {
+        lastError_ = "recover(slot " + std::to_string(slot + 1) + ") failed before write";
         return false;
     }
 
@@ -459,10 +473,12 @@ bool SaveCatalog::write(int slot, const std::function<bool()>& writer, bool sess
 
     saveStorage::Info info;
     if (!saveStorage::inspect(path, info) || (info.exists && !info.directory)) {
+        lastError_ = "inspect slot path failed or non-directory at '" + path + "'";
         return false;
     }
 
     if (!saveStorage::makeDirectory(transaction)) {
+        lastError_ = "makeDirectory(transaction) failed for '" + transaction + "'";
         return false;
     }
 
@@ -472,14 +488,23 @@ bool SaveCatalog::write(int slot, const std::function<bool()>& writer, bool sess
         ? saveStorage::move(path, transaction + "/previous")
         : saveStorage::writeFile(transaction + "/new", "1\n");
     if (!prepared) {
+        lastError_ = info.exists
+            ? ("failed to move previous slot '" + path + "' to transaction backup")
+            : ("failed to write transaction marker in '" + transaction + "'");
         recover(slot);
         return false;
     }
 
-    bool written = saveStorage::syncDirectory(transaction)
-        && saveStorage::syncDirectory(saveRoot)
-        && saveStorage::makeDirectory(path)
-        && writer();
+    bool written = false;
+    if (!saveStorage::syncDirectory(transaction) || !saveStorage::syncDirectory(saveRoot)) {
+        lastError_ = "syncDirectory failed before writer";
+    } else if (!saveStorage::makeDirectory(path)) {
+        lastError_ = "makeDirectory(slot) failed for '" + path + "'";
+    } else if (!writer()) {
+        lastError_ = "writer callback returned false";
+    } else {
+        written = true;
+    }
 
     // An earlier build's file copied along (a quick save's copy) isn't this
     // save's.
@@ -487,14 +512,20 @@ bool SaveCatalog::write(int slot, const std::function<bool()>& writer, bool sess
 
     Entry saved = read(slot);
     if (written && saved.identity != 0) {
-        written = saveStorage::syncTree(path)
-            && saveStorage::syncDirectory(saveRoot)
-            && saveStorage::writeFile(transaction + "/commit.tmp", "1\n")
-            && saveStorage::move(transaction + "/commit.tmp", transaction + "/committed");
-        if (written) {
+        if (!saveStorage::syncTree(path) || !saveStorage::syncDirectory(saveRoot)) {
+            lastError_ = "syncTree/syncDirectory failed for '" + path + "'";
+            written = false;
+        } else if (!saveStorage::writeFile(transaction + "/commit.tmp", "1\n")
+            || !saveStorage::move(transaction + "/commit.tmp", transaction + "/committed")) {
+            lastError_ = "failed to write/commit transaction mark in '" + transaction + "'";
+            written = false;
+        } else {
             saveStorage::syncDirectory(transaction);
         }
     } else {
+        if (written && saved.identity == 0) {
+            lastError_ = "SAVE.DAT missing or invalid after writer in '" + path + "'";
+        }
         written = false;
     }
 

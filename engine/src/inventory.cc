@@ -4268,8 +4268,31 @@ static void inventoryRenderSummary()
 
     unsigned char* windowBuffer = windowGetBuffer(gInventoryWindow);
     int pitch = inventoryLayout.windowWidth;
+    int windowHeight = inventoryLayout.windowHeight;
+    int lineHeight = fontGetLineHeight();
     int summaryX = inventoryLayout.summaryX;
     int summaryMaxX = summaryX + (INVENTORY_SUMMARY_MAX_X - INVENTORY_SUMMARY_X);
+
+    auto drawSummaryText = [&](int x, int y, const char* text, int maxWidth, Color color) {
+        if (windowBuffer == nullptr || text == nullptr || text[0] == '\0') {
+            return;
+        }
+        if (x < 0 || x >= pitch || y < 0 || y + lineHeight > windowHeight) {
+            return;
+        }
+        int clampedWidth = std::min(maxWidth, pitch - x);
+        if (clampedWidth <= 0) {
+            return;
+        }
+        fontDrawText(windowBuffer + pitch * y + x, text, clampedWidth, pitch, color);
+    };
+
+    auto drawSummaryRule = [&](int y) {
+        if (windowBuffer == nullptr || y < 0 || y >= windowHeight) {
+            return;
+        }
+        bufferDrawLine(windowBuffer, pitch, summaryX, y, summaryMaxX, y, COLOR_GREEN);
+    };
 
     unsigned char* backgroundData = inventoryFrmImage.getData();
     int backgroundWidth = inventoryFrmImage.getWidth();
@@ -4283,35 +4306,29 @@ static void inventoryRenderSummary()
     }
 
     // Render character name.
-    fontDrawText(windowBuffer + pitch * INVENTORY_SUMMARY_Y + summaryX, summary.name.c_str(), 80, pitch, COLOR_GREEN);
+    drawSummaryText(summaryX, INVENTORY_SUMMARY_Y, summary.name.c_str(), 80, COLOR_GREEN);
 
-    bufferDrawLine(windowBuffer,
-        pitch,
-        summaryX,
-        3 * fontGetLineHeight() / 2 + INVENTORY_SUMMARY_Y,
-        summaryMaxX,
-        3 * fontGetLineHeight() / 2 + INVENTORY_SUMMARY_Y,
-        COLOR_GREEN);
+    drawSummaryRule(3 * lineHeight / 2 + INVENTORY_SUMMARY_Y);
 
-    int offset = pitch * 2 * fontGetLineHeight() + pitch * INVENTORY_SUMMARY_Y + summaryX;
+    int y = INVENTORY_SUMMARY_Y + 2 * lineHeight;
     for (int index = 0; index < PRIMARY_STAT_COUNT; index++) {
-        fontDrawText(windowBuffer + offset, summary.stats[index].label.c_str(), 80, pitch, COLOR_GREEN);
-        fontDrawText(windowBuffer + offset + 24, summary.stats[index].value.c_str(), 80, pitch, COLOR_GREEN);
-        offset += pitch * fontGetLineHeight();
+        drawSummaryText(summaryX, y, summary.stats[index].label.c_str(), 80, COLOR_GREEN);
+        drawSummaryText(summaryX + 24, y, summary.stats[index].value.c_str(), 80, COLOR_GREEN);
+        y += lineHeight;
     }
 
-    offset -= pitch * 7 * fontGetLineHeight();
+    y -= 7 * lineHeight;
 
     for (int index = 0; index < 7; index += 1) {
-        fontDrawText(windowBuffer + offset + 40, summary.defense[index].label.c_str(), 80, pitch, COLOR_GREEN);
-        fontDrawText(windowBuffer + offset + 104, summary.defense[index].value.c_str(), 80, pitch, COLOR_GREEN);
-        offset += pitch * fontGetLineHeight();
+        drawSummaryText(summaryX + 40, y, summary.defense[index].label.c_str(), 80, COLOR_GREEN);
+        drawSummaryText(summaryX + 104, y, summary.defense[index].value.c_str(), 80, COLOR_GREEN);
+        y += lineHeight;
     }
 
-    bufferDrawLine(windowBuffer, pitch, summaryX, 18 * fontGetLineHeight() / 2 + 48, summaryMaxX, 18 * fontGetLineHeight() / 2 + 48, COLOR_GREEN);
-    bufferDrawLine(windowBuffer, pitch, summaryX, 26 * fontGetLineHeight() / 2 + 48, summaryMaxX, 26 * fontGetLineHeight() / 2 + 48, COLOR_GREEN);
+    drawSummaryRule(18 * lineHeight / 2 + 48);
+    drawSummaryRule(26 * lineHeight / 2 + 48);
 
-    offset += pitch * fontGetLineHeight();
+    y += lineHeight;
 
     Object* itemsInHands[2] = {
         gInventoryLeftHandItem,
@@ -4322,17 +4339,17 @@ static void inventoryRenderSummary()
     for (int index = 0; index < 2; index += 1) {
         bool weapon = itemsInHands[index] != nullptr && itemGetType(itemsInHands[index]) == ITEM_TYPE_WEAPON;
         const std::string* lines = summary.hands[index];
-        fontDrawText(windowBuffer + offset, lines[0].c_str(), itemsInHands[index] != nullptr ? 140 : 120, pitch, COLOR_GREEN);
-        fontDrawText(windowBuffer + offset + pitch * fontGetLineHeight(), lines[1].c_str(), weapon ? 140 : 120, pitch, COLOR_GREEN);
-        fontDrawText(windowBuffer + offset + 2 * pitch * fontGetLineHeight(), lines[2].c_str(), 140, pitch, COLOR_GREEN);
-        offset += 4 * pitch * fontGetLineHeight();
+        drawSummaryText(summaryX, y, lines[0].c_str(), itemsInHands[index] != nullptr ? 140 : 120, COLOR_GREEN);
+        drawSummaryText(summaryX, y + lineHeight, lines[1].c_str(), weapon ? 140 : 120, COLOR_GREEN);
+        drawSummaryText(summaryX, y + 2 * lineHeight, lines[2].c_str(), 140, COLOR_GREEN);
+        y += 4 * lineHeight;
     }
 
     if (!summary.weight.empty()) {
         if (ProtoId(_stack[0]).objectType() == OBJ_TYPE_CRITTER) {
-            fontDrawText(windowBuffer + offset + 15, summary.weight.c_str(), 120, pitch, summary.encumbered ? COLOR_RED : COLOR_GREEN);
+            drawSummaryText(summaryX + 15, y, summary.weight.c_str(), 120, summary.encumbered ? COLOR_RED : COLOR_GREEN);
         } else {
-            fontDrawText(windowBuffer + offset + 30, summary.weight.c_str(), 80, pitch, COLOR_GREEN);
+            drawSummaryText(summaryX + 30, y, summary.weight.c_str(), 80, COLOR_GREEN);
         }
     }
 

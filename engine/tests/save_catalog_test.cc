@@ -368,6 +368,35 @@ int main(int argc, char** argv)
         CHECK(storage::removeTree(saves) && storage::removeTree(saves + "-records.txt"));
     }
 
+    // Missing nested parent directories for saveRoot are created automatically
+    // (e.g. RP/RPU install before data/SAVEGAME exists), and failed writes report
+    // a diagnostic lastError() cleared on the next successful operation.
+    {
+        std::string nested = root + "-nested/deep/data/SAVEGAME";
+        CHECK(!exists(root + "-nested"));
+        SaveCatalog nestedCatalog;
+        nestedCatalog.configure(nested, 20, 10, 10);
+        CHECK(nestedCatalog.refresh());
+        CHECK(nestedCatalog.lastError().empty());
+        CHECK(exists(nested));
+
+        CHECK(!nestedCatalog.write(-1, []() { return true; }));
+        CHECK(!nestedCatalog.lastError().empty());
+
+        CHECK(!nestedCatalog.write(0, []() { return false; }));
+        CHECK(nestedCatalog.lastError().find("writer") != std::string::npos);
+
+        CHECK(!nestedCatalog.write(0, []() { return true; }));
+        CHECK(nestedCatalog.lastError().find("SAVE.DAT") != std::string::npos);
+
+        CHECK(nestedCatalog.write(0, [&]() {
+            return storage::writeFile(nested + "/SLOT01/SAVE.DAT", snapshot('Z'));
+        }));
+        CHECK(nestedCatalog.lastError().empty());
+        CHECK(read(nested + "/SLOT01/SAVE.DAT") == snapshot('Z'));
+        CHECK(storage::removeTree(root + "-nested"));
+    }
+
     if (temporary) {
         storage::removeTree(root.substr(0, root.rfind('/')));
     }
