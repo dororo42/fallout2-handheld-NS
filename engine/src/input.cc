@@ -1,4 +1,5 @@
 #include "input.h"
+#include "platform/switch/switch_platform.h"
 #include "input_event_filter.h"
 #include "dev_autotest.h"
 
@@ -1228,6 +1229,29 @@ void _GNW95_process_message()
         if (active != gProgramIsActive) inputSetWindowActive(active);
 #endif
         if (!SDL_PollEvent(&e)) break;
+#ifdef __SWITCH__
+        // Trace control/state events (skip high-frequency finger/mouse motion noise).
+        if (e.type != SDL_MOUSEMOTION && e.type != SDL_MOUSEWHEEL && e.type != SDL_FINGERMOTION && e.type != SDL_TEXTINPUT) {
+            if (e.type == SDL_WINDOWEVENT) {
+                switchBootTracef("SDL ev WINDOWEVENT sub=%d data1=%d data2=%d", (int)e.window.event, e.window.data1, e.window.data2);
+            } else if (e.type == SDL_CONTROLLERBUTTONDOWN || e.type == SDL_CONTROLLERBUTTONUP) {
+                switchBootTracef("SDL ev CTRL_BTN %s sdl_btn=%u which=%u", e.type == SDL_CONTROLLERBUTTONDOWN ? "DOWN" : "UP", (unsigned)e.cbutton.button, (unsigned)e.cbutton.which);
+            } else if (e.type == SDL_CONTROLLERDEVICEADDED || e.type == SDL_CONTROLLERDEVICEREMOVED) {
+                switchBootTracef("SDL ev CTRL_DEV type=0x%x which=%d", (unsigned)e.type, e.cdevice.which);
+            } else if (e.type == SDL_CONTROLLERAXISMOTION) {
+                if (e.caxis.axis == 0 || e.caxis.axis == 1 || e.caxis.axis == 2 || e.caxis.axis == 3) {
+                    // Skip axis spam; only trace large transitions
+                    if ((e.caxis.value > 20000) || (e.caxis.value < -20000) || (e.caxis.value > -2000 && e.caxis.value < 2000)) {
+                        // Too spammy for axes near center: skip
+                    }
+                }
+            } else if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) {
+                switchBootTracef("SDL ev KEY %s scancode=%d key=%d", e.type == SDL_KEYDOWN ? "DOWN" : "UP", (int)e.key.keysym.scancode, (int)e.key.keysym.sym);
+            } else {
+                switchBootTracef("SDL ev type=0x%x", (unsigned)e.type);
+            }
+        }
+#endif
         if (e.type == SDL_FINGERDOWN || e.type == SDL_FINGERMOTION || e.type == SDL_FINGERUP
             || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP || e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEWHEEL
             || e.type == SDL_KEYDOWN || e.type == SDL_TEXTINPUT || e.type == SDL_CONTROLLERBUTTONDOWN
@@ -1364,6 +1388,7 @@ void _GNW95_process_message()
             }
             break;
         case SDL_QUIT:
+            switchBootTracef("input: SDL_QUIT received! logging clean exit and exiting");
             touchLogExit();
             errorReportExit();
             actionLog("the game closed by the system");

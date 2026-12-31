@@ -39,33 +39,35 @@ bool switchMountAndEnterGameFolder(const char* gameFolder)
 
 void switchUnmountSd()
 {
-    fsdevUnmountDevice("sdmc");
+    // Never call fsdevUnmountDevice("sdmc") at atexit on Switch: all observed runs
+    // deadlocked inside it after clean exit, leaving an eternal black screen.
+    // libnx __appExit unmounts fsdev devices automatically on process exit.
+    return;
 }
 
 void switchBootTracef(const char* fmt, ...)
 {
-    static FILE* fp = nullptr;
     static bool inited = false;
     static unsigned long long seq = 0;
     static pthread_mutex_t mtx = PTHREAD_MUTEX_INITIALIZER;
 
     pthread_mutex_lock(&mtx);
+    const char* path = "sdmc:/switch/fallout2-handheld/logs/switch_boot.log";
     if (!inited) {
         inited = true;
-        fsdevMountSdmc();
+        // libnx __appInit already mounts sdmc: before main(); calling fsdevMountSdmc()
+        // again inside NSP-forwarder processes can hang. Rely on existing mount.
         mkdir("sdmc:/switch", 0777);
         mkdir("sdmc:/switch/fallout2-handheld", 0777);
         mkdir("sdmc:/switch/fallout2-handheld/logs", 0777);
-        // Preserve previous run's trace for comparison; start fresh for this launch.
-        rename("sdmc:/switch/fallout2-handheld/logs/switch_boot.log",
-            "sdmc:/switch/fallout2-handheld/logs/switch_boot.prev.log");
-        fp = fopen("sdmc:/switch/fallout2-handheld/logs/switch_boot.log", "wb");
-        if (fp != nullptr) {
-            fprintf(fp, "=== switch_boot.log trace start ===\n");
-            fflush(fp);
-        }
+        rename(path, "sdmc:/switch/fallout2-handheld/logs/switch_boot.prev.log");
     }
+
+    FILE* fp = fopen(path, "ab");
     if (fp != nullptr) {
+        if (seq == 0) {
+            fprintf(fp, "=== switch_boot.log live trace ===\n");
+        }
         char buf[768];
         va_list ap;
         va_start(ap, fmt);
@@ -76,9 +78,9 @@ void switchBootTracef(const char* fmt, ...)
         gettimeofday(&tv, nullptr);
         unsigned long long ms = static_cast<unsigned long long>(tv.tv_sec) * 1000ULL + static_cast<unsigned long long>(tv.tv_usec) / 1000ULL;
         fprintf(fp, "[%llu #%llu] %s\n", ms, seq++, buf);
-        fflush(fp);
-        // Best-effort flush to FatFs so directory entry size updates even on hard hang.
-        fsync(fileno(fp));
+        // Close immediately: on libnx fsdev only close commits the FAT directory
+        // entry size so external readers see bytes while process is still running.
+        fclose(fp);
     }
     pthread_mutex_unlock(&mtx);
 }

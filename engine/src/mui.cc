@@ -1,3 +1,4 @@
+#include "platform/switch/switch_platform.h"
 #include "mui.h"
 #include "mui_notify.h"
 
@@ -1361,10 +1362,12 @@ void muiRunModal(MuiScreen* screen)
             if (muiRadialIsOpen()) {
                 muiRadialClose();
             } else {
+                switchBootTracef("muiRunModal: KEY_ESCAPE -> screen->back()");
                 gModalLoopHandledBack = true;
                 screen->back();
             }
         } else if (gamepadIsActive() && !muiRadialIsOpen() && gamepadUiJustPressed(GamepadButton::B)) {
+            switchBootTracef("muiRunModal: gamepadUiJustPressed(B) -> screen->back()");
             gModalLoopHandledBack = true;
             screen->back();
         } else if (keyCode != -1) {

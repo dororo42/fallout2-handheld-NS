@@ -22,6 +22,7 @@
 #include "mui.h"
 #include "palette.h"
 #include "preferences.h"
+#include "platform/switch/switch_platform.h"
 #include "scripts.h"
 #include "settings.h"
 #include "svga.h"
@@ -1408,7 +1409,9 @@ int doPreferences(bool animated)
             paletteSetEntries(_cmap);
         }
 
+        switchBootTracef("prefs: muiPreferencesScreenRun begin (instant=%d)", !animated ? 1 : 0);
         muiPreferencesScreenRun(!animated);
+        switchBootTracef("prefs: muiPreferencesScreenRun returned OK");
 
         if (restorePalette) {
             paletteSetEntries(gPaletteBlack);
