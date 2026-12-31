@@ -413,19 +413,17 @@ bool isConnTimedOut(std::uint32_t lastActiveMs, std::uint32_t nowMs, std::uint32
 
 PinGateAction decidePinGate(bool pinMatches, bool currentlyLocked)
 {
-    // Red-phase baseline: global lock checked before PIN comparison.
-    if (currentlyLocked) {
-        return PinGateAction::RateLimited;
+    // A correct PIN always passes and resets the limiter; brute-force failures from
+    // unauthenticated peers must never lock out the legitimate owner.
+    if (pinMatches) {
+        return PinGateAction::Allow;
     }
-    return pinMatches ? PinGateAction::Allow : PinGateAction::RejectAndRecordFailure;
+    return currentlyLocked ? PinGateAction::RateLimited : PinGateAction::RejectAndRecordFailure;
 }
 
 bool isClientHeaderTimedOut(std::uint32_t acceptedMs, std::uint32_t nowMs, std::uint32_t headerTimeoutMs)
 {
-    (void)acceptedMs;
-    (void)nowMs;
-    (void)headerTimeoutMs;
-    return false;
+    return static_cast<std::uint32_t>(nowMs - acceptedMs) >= headerTimeoutMs;
 }
 
 bool parseStrictUnsignedInt(const std::string& text, int maxValue, int* outValue)
@@ -1451,6 +1449,7 @@ namespace {
         std::size_t outHeaderSent = 0;
         std::size_t outBodySent = 0;
         std::uint32_t lastActiveMs = 0;
+        std::uint32_t acceptedMs = 0;
         bool writing = false;
         bool holdsLargeSlot = false;
     };
@@ -1656,12 +1655,13 @@ namespace {
             }
 
             std::uint32_t remainingMs = 0;
-            if (authLimiter.isLocked(nowMs, &remainingMs)) {
+            const bool pinMatches = constantTimeEqual(queryParam(query, "k"), pin);
+            const PinGateAction gateAction = decidePinGate(pinMatches, authLimiter.isLocked(nowMs, &remainingMs));
+            if (gateAction == PinGateAction::RateLimited) {
                 setRateLimitedResponse(c, remainingMs);
                 return;
             }
-
-            if (!constantTimeEqual(queryParam(query, "k"), pin)) {
+            if (gateAction == PinGateAction::RejectAndRecordFailure) {
                 authLimiter.recordFailure(nowMs);
                 if (authLimiter.isLocked(nowMs, &remainingMs)) {
                     setRateLimitedResponse(c, remainingMs);
@@ -1775,6 +1775,7 @@ namespace {
                 ClientConn conn;
                 conn.fd = cfd;
                 conn.lastActiveMs = nowMs;
+                conn.acceptedMs = nowMs;
                 clients.push_back(std::move(conn));
             }
 
@@ -1784,6 +1785,10 @@ namespace {
                 bool drop = false;
 
                 if (isConnTimedOut(c.lastActiveMs, nowMs, kClientTimeoutMs)) {
+                    drop = true;
+                } else if (!c.writing && c.headerEnd == std::string::npos && isClientHeaderTimedOut(c.acceptedMs, nowMs)) {
+                    // Absolute header deadline: slow trickle connections cannot extend
+                    // their lifetime indefinitely by sending one byte every 14 seconds.
                     drop = true;
                 }
 
@@ -1827,11 +1832,13 @@ namespace {
                                         // Reject unauthenticated, rate-limited, or cross-origin uploads
                                         // before buffering up to 64 MiB or claiming the large transfer slot.
                                         std::uint32_t remMs = 0;
-                                        if (authLimiter.isLocked(nowMs, &remMs)) {
+                                        const bool pinMatches = constantTimeEqual(queryParam(c.headers.query, "k"), pin);
+                                        const PinGateAction gateAction = decidePinGate(pinMatches, authLimiter.isLocked(nowMs, &remMs));
+                                        if (gateAction == PinGateAction::RateLimited) {
                                             setRateLimitedResponse(&c, remMs);
                                             break;
                                         }
-                                        if (!constantTimeEqual(queryParam(c.headers.query, "k"), pin)) {
+                                        if (gateAction == PinGateAction::RejectAndRecordFailure) {
                                             authLimiter.recordFailure(nowMs);
                                             if (authLimiter.isLocked(nowMs, &remMs)) {
                                                 setRateLimitedResponse(&c, remMs);

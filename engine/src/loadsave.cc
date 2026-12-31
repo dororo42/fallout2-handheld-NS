@@ -2168,32 +2168,45 @@ static int lsgWriteGameFiles()
 
     backgroundSoundPause();
 
-    snprintf(_gmpath, sizeof(_gmpath), "%s\\%s", _patches, "SAVEGAME");
-    compat_mkdir_recursive(_gmpath);
-
-    snprintf(_gmpath, sizeof(_gmpath), "%s\\%s\\%s%.2d", _patches, "SAVEGAME", "SLOT", _slot_cursor + 1);
-    compat_mkdir_recursive(_gmpath);
-
-    strcat(_gmpath, "\\" PROTO_DIR_NAME);
-    compat_mkdir_recursive(_gmpath);
-
-    char* protoBasePath = _gmpath + strlen(_gmpath);
-
-    strcpy(protoBasePath, "\\" CRITTERS_DIR_NAME);
-    compat_mkdir_recursive(_gmpath);
-
-    strcpy(protoBasePath, "\\" ITEMS_DIR_NAME);
-    compat_mkdir_recursive(_gmpath);
-
-    // Ensure working patch subdirectories exist for _GameMap2Slot / _partyMemberSaveProtos.
-    {
-        char workDir[COMPAT_MAX_PATH];
-        snprintf(workDir, sizeof(workDir), "%s\\MAPS", _patches);
-        compat_mkdir_recursive(workDir);
-        snprintf(workDir, sizeof(workDir), "%s\\" PROTO_DIR_NAME "\\" CRITTERS_DIR_NAME, _patches);
-        compat_mkdir_recursive(workDir);
-        snprintf(workDir, sizeof(workDir), "%s\\" PROTO_DIR_NAME "\\" ITEMS_DIR_NAME, _patches);
-        compat_mkdir_recursive(workDir);
+    // Bounded path construction: never strcat/strcpy past COMPAT_MAX_PATH on long
+    // _patches prefixes; fail cleanly through the standard pre-open cleanup path.
+    char subPaths[5][COMPAT_MAX_PATH];
+    const int subPathLens[5] = {
+        snprintf(subPaths[0], sizeof(subPaths[0]), "%s\\%s", _patches, "SAVEGAME"),
+        snprintf(subPaths[1], sizeof(subPaths[1]), "%s\\%s\\%s%.2d", _patches, "SAVEGAME", "SLOT", _slot_cursor + 1),
+        snprintf(subPaths[2], sizeof(subPaths[2]), "%s\\%s\\%s%.2d\\" PROTO_DIR_NAME, _patches, "SAVEGAME", "SLOT", _slot_cursor + 1),
+        snprintf(subPaths[3], sizeof(subPaths[3]), "%s\\%s\\%s%.2d\\" PROTO_DIR_NAME "\\" CRITTERS_DIR_NAME, _patches, "SAVEGAME", "SLOT", _slot_cursor + 1),
+        snprintf(subPaths[4], sizeof(subPaths[4]), "%s\\%s\\%s%.2d\\" PROTO_DIR_NAME "\\" ITEMS_DIR_NAME, _patches, "SAVEGAME", "SLOT", _slot_cursor + 1),
+    };
+    char workDir[3][COMPAT_MAX_PATH];
+    const int workDirLens[3] = {
+        snprintf(workDir[0], sizeof(workDir[0]), "%s\\MAPS", _patches),
+        snprintf(workDir[1], sizeof(workDir[1]), "%s\\" PROTO_DIR_NAME "\\" CRITTERS_DIR_NAME, _patches),
+        snprintf(workDir[2], sizeof(workDir[2]), "%s\\" PROTO_DIR_NAME "\\" ITEMS_DIR_NAME, _patches),
+    };
+    bool pathFits = true;
+    for (int i = 0; i < 5; i++) {
+        if (subPathLens[i] < 0 || static_cast<size_t>(subPathLens[i]) >= sizeof(subPaths[i])) {
+            pathFits = false;
+        }
+    }
+    for (int i = 0; i < 3; i++) {
+        if (workDirLens[i] < 0 || static_cast<size_t>(workDirLens[i]) >= sizeof(workDir[i])) {
+            pathFits = false;
+        }
+    }
+    if (!pathFits) {
+        debugPrint("\nLOADSAVE: ** Patch path too long for save directory creation! **\n");
+        actionLog("save error: save directory path exceeds %d bytes for slot %d", COMPAT_MAX_PATH, _slot_cursor + 1);
+        // Backup and party prep have not run yet; only undo backgroundSoundPause().
+        backgroundSoundResume();
+        return -1;
+    }
+    for (int i = 0; i < 5; i++) {
+        compat_mkdir_recursive(subPaths[i]);
+    }
+    for (int i = 0; i < 3; i++) {
+        compat_mkdir_recursive(workDir[i]);
     }
 
     if (_SaveBackup() == -1) {

@@ -3912,7 +3912,7 @@ void attackInit(Attack* attack, Object* attacker, Object* defender, HitMode hitM
 {
     attack->attacker = attacker;
     attack->hitMode = hitMode;
-    attack->weapon = critterGetWeaponForHitMode(attacker, hitMode);
+    attack->weapon = attacker != nullptr ? critterGetWeaponForHitMode(attacker, hitMode) : nullptr;
     attack->attackHitLocation = HIT_LOCATION_TORSO;
     attack->attackerDamage = 0;
     attack->attackerFlags = DAM_NONE;
@@ -5402,8 +5402,18 @@ static void _damage_object(Object* target, int damage, bool animated, int hitUni
     }
 
     ScopedObjectDestroyWatch targetWatch(target);
+    ScopedObjectDestroyWatch damageSourceWatch(damageSource);
 
     critterAdjustHitPoints(target, -damage);
+
+    // critterAdjustHitPoints may kill target and run sfall OnDeath hooks that destroy
+    // target (or damageSource) synchronously: check before touching target again.
+    if (targetWatch.destroyed()) {
+        return;
+    }
+    if (damageSourceWatch.destroyed()) {
+        damageSource = nullptr;
+    }
 
     if (target == gDude) {
         interfaceRenderHitPoints(animated);
@@ -5420,6 +5430,9 @@ static void _damage_object(Object* target, int damage, bool animated, int hitUni
             }
             if (targetWatch.destroyed()) {
                 return;
+            }
+            if (damageSourceWatch.destroyed()) {
+                damageSource = nullptr;
             }
         }
     }
@@ -5996,7 +6009,11 @@ void _combat_anim_finished()
             _combat_outline_on();
         }
 
-        if (_scr_end_combat()) {
+        bool endCombat = _scr_end_combat();
+        // _scr_end_combat runs map combat scripts that may destroy attacker;
+        // combatNotifyObjectDestroyed already cleared _main_ctd.attacker in that case.
+        attacker = _main_ctd.attacker;
+        if (endCombat) {
             if (gDude != nullptr && (gDude->data.critter.combat.results & DAM_KNOCKED_OUT) != DAM_NONE) {
                 if (attacker == nullptr || attacker->data.critter.combat.team == gDude->data.critter.combat.team) {
                     _combat_ending_guy = gDude->data.critter.combat.whoHitMe;

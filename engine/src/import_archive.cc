@@ -24,7 +24,7 @@ namespace {
 
     constexpr size_t kBufferSize = 1024 * 1024;
     constexpr uint64_t kMaxZipDirectorySize = 64ull * 1024 * 1024;
-    constexpr size_t kMaxArchiveEntries = 1000000;
+    constexpr size_t kMaxArchiveEntries = 100000;
     constexpr uint64_t kMaxEntryUncompressedBytes = 8ull * 1024 * 1024 * 1024;
     constexpr uint64_t kMaxReadTotalBytes = 16ull * 1024 * 1024 * 1024;
 
@@ -1143,6 +1143,9 @@ namespace {
                     ok = fail(ImportArchiveError::kStopped, path);
                     break;
                 }
+            }
+            if (ok && _hasSize[index] && entryWritten != _entries[index].size) {
+                ok = fail(ImportArchiveError::kCorrupt, path + ": uncompressed size mismatch");
             }
             if (ok && !sink.end(index)) {
                 ok = fail(ImportArchiveError::kStopped, path);
