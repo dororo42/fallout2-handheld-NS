@@ -27,6 +27,7 @@
 - 推送代码到 `main` 或 `switch-port`、对相关分支提 PR，或在 Actions 页面手动运行 `Switch (NX) build`（支持 `workflow_dispatch`）即自动构建。
 - 运行完成后在该次运行的 **Artifacts** 下载 `fallout2-handheld-switch.zip`，内容见 `README-switch.txt`。
 - 产物只含开源二进制（引擎 `.nro/.nso`、跳板 exefs/control）与打包脚本/文档/SHA256，**不含游戏素材、不含任何密钥、不含 NSP 成品**。
+- 若仓库管理员在 GitHub Secrets 配置了 `PROD_KEYS_B64`（推送 `prod.keys` 的 base64，不写入 git/产物），`push` 或手动触发时 `package-nsp` job 会在 CI 内从固定 commit 源码编译 `hacBrewPack v3.05` 并产出加密好的 NSP artifact `fallout2-handheld-switch-nsp`（该 job 强制跳过 `pull_request`，密钥绝不出现在日志与 artifact 中）；未配置 Secret 时只产核心引擎与预编译段包，或用手工脚本本机打包。
 - 如需自行在电脑上调试交叉编译环境（非本 fork 常规流程），标准依赖为 devkitPro pacman 包
   `devkitA64 libnx switch-sdl2 switch-zlib switch-mesa switch-libdrm_nouveau switch-tools`，使用
   `engine/cmake/toolchain/switch.cmake` 配置 CMake 即可。

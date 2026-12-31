@@ -19,6 +19,9 @@ Fallout 2 Handheld for Nintendo Switch（初代）—— 安装与使用说明
   forwarder-exefs/                    NSP 前端跳板的预编译 ExeFS / Control 段（无需本机编译）
   pack_prebuilt_forwarder_nsp.sh      用 hacBrewPack + 你自己的 prod.keys 在本机把 NSP 打出来的小脚本
 
+若仓库配置了 GitHub Secret PROD_KEYS_B64，push 触发构建时还会额外生成 artifact：
+  fallout2-handheld-switch-nsp.zip   已加密打包好的可安装 NSP（含 .nsp、fallout2-ce.nro、README 与 SHA256）
+
 安装步骤
 --------
 1. 把 fallout2-ce.nro 放到 SD 卡的：
