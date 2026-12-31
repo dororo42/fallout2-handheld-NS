@@ -348,8 +348,24 @@ int main()
         SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
     }
 
-    gamepadExit();
-    SDL_JoystickDetachVirtual(virtualIdx);
+    // UI hint labels ignore gameplay custom remap, whereas gameplay labels reflect it.
+    {
+        int savedStyle = settings.handheld.button_style;
+        int savedSwap = settings.handheld.abxy_swap;
+        settings.handheld.button_style = 0;
+        settings.handheld.abxy_swap = false;
+        gamepadResetBindings();
+        std::u32string uiXBefore = gamepadUiHintLabel(GamepadHintButton::X);
+        std::u32string playXBefore = gamepadHintLabel(GamepadHintButton::X);
+        gamepadBindActionToPhysical(GamepadButton::X, GamepadButton::Y);
+        CHECK(gamepadUiHintLabel(GamepadHintButton::X) == uiXBefore);
+        CHECK(gamepadHintLabel(GamepadHintButton::X) != playXBefore);
+        gamepadResetBindings();
+        settings.handheld.button_style = savedStyle;
+        settings.handheld.abxy_swap = savedSwap;
+    }
+
+    gamepadExit();    SDL_JoystickDetachVirtual(virtualIdx);
     SDL_Quit();
 
     printf("p0_regressions_test: ok\n");

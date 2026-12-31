@@ -2518,21 +2518,23 @@ namespace {
         return state->count >= state->maxCount ? _URC_END_OF_STACK : _URC_NO_REASON;
     }
 
-    void writeOpenFdAll(int fd, const char* data, size_t len)
+    bool writeOpenFdAll(int fd, const char* data, size_t len)
     {
         size_t off = 0;
         while (off < len) {
             ssize_t written = write(fd, data + off, len - off);
-            if (written < 0) {
-                if (errno == EINTR) {
+            if (written <= 0) {
+                if (written < 0 && errno == EINTR) {
                     continue;
                 }
                 break;
             }
             off += static_cast<size_t>(written);
         }
+        // fsync is best-effort on emulated/FUSE filesystems; close result is what matters.
         fsync(fd);
-        close(fd);
+        int closeRc = close(fd);
+        return off == len && closeRc == 0;
     }
 
     void writeFdAll(const char* path, const char* data, size_t len)
@@ -2544,6 +2546,29 @@ namespace {
 #ifdef O_NOFOLLOW
         flags |= O_NOFOLLOW;
 #endif
+        // Write to a sibling temp file first and atomically rename() over target so a
+        // second crashing thread or power loss never leaves a half-written file.
+        // All calls below (open/write/fsync/close/rename/unlink/memcpy) are async-signal-safe.
+        size_t pathLen = 0;
+        while (path[pathLen] != '\0' && pathLen < 1200) {
+            pathLen++;
+        }
+        char tmpPath[1204];
+        if (pathLen > 0 && pathLen + 4 < sizeof(tmpPath)) {
+            memcpy(tmpPath, path, pathLen);
+            tmpPath[pathLen] = '.';
+            tmpPath[pathLen + 1] = 't';
+            tmpPath[pathLen + 2] = 'm';
+            tmpPath[pathLen + 3] = 'p';
+            tmpPath[pathLen + 4] = '\0';
+            int tmpFd = open(tmpPath, flags, 0644);
+            if (tmpFd >= 0) {
+                if (writeOpenFdAll(tmpFd, data, len) && rename(tmpPath, path) == 0) {
+                    return;
+                }
+                unlink(tmpPath);
+            }
+        }
         int fd = open(path, flags, 0644);
         if (fd < 0) {
             return;
@@ -2999,7 +3024,10 @@ namespace {
         struct sigaction sa {};
         sa.sa_sigaction = fatalSignalHandler;
         sigemptyset(&sa.sa_mask);
-        sa.sa_flags = SA_SIGINFO | SA_RESETHAND | (altStackOk ? SA_ONSTACK : 0);
+        // Without SA_RESETHAND: nested faults re-enter handler so gCrashHandling guard
+        // can chain back to saved old handler (e.g. debuggerd tombstone), instead of
+        // kernel resetting disposition to SIG_DFL before entering handler.
+        sa.sa_flags = SA_SIGINFO | (altStackOk ? SA_ONSTACK : 0);
         gHasOldSegv = (sigaction(SIGSEGV, &sa, &gOldSegv) == 0);
         gHasOldAbrt = (sigaction(SIGABRT, &sa, &gOldAbrt) == 0);
         gHasOldFpe = (sigaction(SIGFPE, &sa, &gOldFpe) == 0);
@@ -3042,8 +3070,13 @@ namespace {
             }
         }
         fclose(stream);
-        remove(path.c_str());
-        return !problem->stack.empty() || !problem->previous.empty();
+        bool parsedAny = !problem->stack.empty() || !problem->previous.empty();
+        // Only consume the pending file once useful evidence was parsed; keep corrupt
+        // or half-written files so their bytes aren't silently destroyed.
+        if (parsedAny) {
+            remove(path.c_str());
+        }
+        return parsedAny;
     }
 
 } // namespace
@@ -3295,7 +3328,8 @@ void errorReportStart()
     std::vector<std::string> previous;
     int process = 0;
     std::string reason;
-    if ((usesRunningFile() || devAutotestIsEnabled()) && readRunning(&previous, &process) && (reason = exitReason(process)) != "none") {
+    if ((usesRunningFile() || devAutotestIsEnabled()) && readRunning(&previous, &process)
+        && (reason = exitReason(process), isCrashExitReason(reason))) {
         bool realCrashCaptured = hasPendingCrash && !pendingCrash.stack.empty();
         problem.reason = (reason == "low-memory" && !realCrashCaptured) ? ErrorReason::LowMemory : ErrorReason::Crash;
         problem.detail = reason;

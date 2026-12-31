@@ -129,7 +129,7 @@ namespace {
     std::u32string hintBracketLabel(GamepadHintButton btn, const std::u32string& label)
     {
         if (gamepadIsActive()) {
-            return gamepadHintLabel(btn) + U" " + label;
+            return gamepadUiHintLabel(btn) + U" " + label;
         }
         return label;
     }

@@ -1,9 +1,14 @@
 #include "window.h"
 
+#include <string>
+#include <vector>
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "chs_font_manager.h"
+#include "cjk_charset.h"
 #include "color.h"
 #include "datafile.h"
 #include "db.h"
@@ -23,6 +28,7 @@
 #include "touch.h"
 #include "widget.h"
 #include "window_defs.h"
+#include "window_word_wrap_logic.h"
 #include "window_manager.h"
 
 // Managed window API layer.
@@ -1169,73 +1175,51 @@ void windowPrintBuf(int win, char* string, int stringLength, int width, int maxY
 // 0x4B8638
 char** windowWordWrap(char* string, int maxLength, int indent, int* substringListLengthPtr)
 {
+    if (substringListLengthPtr == nullptr) {
+        return nullptr;
+    }
+    *substringListLengthPtr = 0;
     if (string == nullptr) {
-        *substringListLengthPtr = 0;
         return nullptr;
     }
 
-    char** substringList = nullptr;
-    int substringListLength = 0;
-
-    char* start = string;
-    char* pch = string;
-    int width = indent;
-    while (*pch != '\0') {
-        width += fontGetCharacterWidth(*pch & 0xFF);
-        if (*pch != '\n' && width <= maxLength) {
-            width += fontGetLetterSpacing();
-            pch++;
-        } else {
-            while (width > maxLength) {
-                width -= fontGetCharacterWidth(*pch & 0xFF);
-                pch--;
-            }
-
-            if (*pch != '\n') {
-                while (pch != start && *pch != ' ') {
-                    pch--;
-                }
-            }
-
-            if (substringList != nullptr) {
-                substringList = (char**)internal_realloc_safe(substringList, sizeof(*substringList) * (substringListLength + 1), __FILE__, __LINE__); // "..\int\WINDOW.C", 1166
-            } else {
-                substringList = (char**)internal_malloc_safe(sizeof(*substringList), __FILE__, __LINE__); // "..\int\WINDOW.C", 1167
-            }
-
-            char* substring = (char*)internal_malloc_safe(pch - start + 1, __FILE__, __LINE__); // "..\int\WINDOW.C", 1169
-            strncpy(substring, start, pch - start);
-            substring[pch - start] = '\0';
-
-            substringList[substringListLength] = substring;
-
-            while (*pch == ' ') {
-                pch++;
-            }
-
-            width = 0;
-            start = pch;
-            substringListLength++;
+    auto measureChar = [](const char* p, int* byteLen) -> int {
+        *byteLen = 1;
+        if (*p == '\n') {
+            return 0;
         }
+        unsigned char c = static_cast<unsigned char>(*p);
+        // Keep GBK / Big5 double-byte characters together on one line.
+        if (c >= 0x81 && chsFontsActive()) {
+            CjkEncoding enc = cjkEncodingFromName(chsFontEncodingName());
+            if ((enc == CjkEncoding::Gbk || enc == CjkEncoding::Big5)
+                && p[1] != '\0'
+                && cjkCharLength(p, enc) == 2) {
+                *byteLen = 2;
+                char pair[3] = { p[0], p[1], '\0' };
+                int w = fontGetStringWidth(pair);
+                int spacing = fontGetLetterSpacing();
+                return w > spacing ? (w - spacing) : w;
+            }
+        }
+        return fontGetCharacterWidth(c) + fontGetLetterSpacing();
+    };
+
+    std::vector<std::string> lines = windowWordWrapLines(string, maxLength, indent, measureChar);
+    if (lines.empty()) {
+        return nullptr;
     }
 
-    if (start != pch) {
-        if (substringList != nullptr) {
-            substringList = (char**)internal_realloc_safe(substringList, sizeof(*substringList) * (substringListLength + 1), __FILE__, __LINE__); // "..\int\WINDOW.C", 1184
-        } else {
-            substringList = (char**)internal_malloc_safe(sizeof(*substringList), __FILE__, __LINE__); // "..\int\WINDOW.C", 1185
-        }
-
-        char* substring = (char*)internal_malloc_safe(pch - start + 1, __FILE__, __LINE__); // "..\int\WINDOW.C", 1169
-        strncpy(substring, start, pch - start);
-        substring[pch - start] = '\0';
-
-        substringList[substringListLength] = substring;
-        substringListLength++;
+    char** substringList = static_cast<char**>(internal_malloc_safe(sizeof(char*) * lines.size(), __FILE__, __LINE__));
+    int count = 0;
+    for (const std::string& line : lines) {
+        size_t len = line.size();
+        char* copy = static_cast<char*>(internal_malloc_safe(len + 1, __FILE__, __LINE__));
+        memcpy(copy, line.data(), len);
+        copy[len] = '\0';
+        substringList[count++] = copy;
     }
-
-    *substringListLengthPtr = substringListLength;
-
+    *substringListLengthPtr = count;
     return substringList;
 }
 

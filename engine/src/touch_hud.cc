@@ -2181,6 +2181,8 @@ namespace {
             trayH,
         };
         gExtraHudAvoidRects.push_back(tray);
+        // Capture touches on tray frame/padding so gaps do not fall through to map.
+        ui.region(tray);
 
         float prevA = muiLayerAlpha();
         muiSetLayerAlpha(prevA * ovSlide);
@@ -2738,6 +2740,7 @@ namespace {
                     float dx = safe.x - drawerW * (1.0f - slide);
                     MuiRect drawer = { dx, safe.y + margin, drawerW, drawerH };
                     gExtraHudAvoidRects.push_back(drawer);
+                    ui.region(drawer);
 
                     float prevA = muiLayerAlpha();
                     muiSetLayerAlpha(prevA * std::clamp(slide * 1.15f, 0.0f, 1.0f));
@@ -2832,10 +2835,13 @@ namespace {
             // =====================================================================
             drawRetroTopRightLatches(ui, safe, true, false);
 
-            float consoleW = std::clamp(safe.w * (menuStyle == 2 ? 0.90f : 0.86f), ui.dp(580.0f), ui.dp(menuStyle == 2 ? 872.0f : 804.0f));
+            float consoleLo = std::min(ui.dp(580.0f), safe.w);
+            float consoleHi = std::max(consoleLo, std::min(ui.dp(menuStyle == 2 ? 872.0f : 804.0f), std::max(ui.dp(1.0f), safe.w - margin * 2.0f)));
+            float consoleW = std::clamp(safe.w * (menuStyle == 2 ? 0.90f : 0.86f), consoleLo, consoleHi);
+            consoleW = std::min(consoleW, std::max(ui.dp(1.0f), safe.w));
             float consoleH = ui.dp(124.0f);
             MuiRect console = {
-                safe.centerX() - consoleW * 0.5f,
+                std::clamp(safe.centerX() - consoleW * 0.5f, safe.x, std::max(safe.x, safe.right() - consoleW)),
                 safe.bottom() - hintReserve - margin - consoleH,
                 consoleW,
                 consoleH,
@@ -2847,7 +2853,7 @@ namespace {
             MuiRect cIn = console.inset(ui.dp(19.0f), ui.dp(18.0f));
             float bayGap = ui.dp(7.0f);
             float auxW = ui.dp(38.0f);
-            float usableW = std::max(cIn.w - auxW - bayGap * 4.0f, ui.dp(340.0f));
+            float usableW = std::max(ui.dp(1.0f), cIn.w - auxW - bayGap * 4.0f);
             float logBayW = usableW * (menuStyle == 2 ? 0.23f : 0.27f);
             float wepBayW = usableW * (menuStyle == 2 ? 0.40f : 0.34f);
             float ledBayW = usableW * (menuStyle == 2 ? 0.14f : 0.16f);
@@ -2969,10 +2975,12 @@ namespace {
                     }
 
                     float combatRight = gUtilityDrawerOpen ? (console.right() - ui.dp(228.0f)) : wepCol.right();
-                    drawRetroCombatOverflowTray(ui, combatRight, console.y, primaryId, endCombat, tacticalView);
+                    // Anchor above modesRect (top = console.y - 38dp) just like Phone branch so
+                    // overflow tray / AutoCombat never overlap weapon mode buttons.
+                    drawRetroCombatOverflowTray(ui, combatRight, console.y - ui.dp(38.0f), primaryId, endCombat, tacticalView);
                     if (!gCombatOverflowOpen) {
                         float autoW = ui.dp(82.0f);
-                        MuiRect autoRect = { combatRight - autoW, console.y - ui.dp(42.0f), autoW, ui.dp(36.0f) };
+                        MuiRect autoRect = { combatRight - autoW, console.y - ui.dp(80.0f), autoW, ui.dp(36.0f) };
                         gElementRects[static_cast<int>(HudElementId::AutoCombat)] = autoRect;
                         buildButton(ui, HudElementId::AutoCombat, autoRect, false);
                     }
@@ -3197,6 +3205,7 @@ namespace {
                     trayH,
                 };
                 gExtraHudAvoidRects.push_back(tray);
+                ui.region(tray);
                 float prevA = muiLayerAlpha();
                 muiSetLayerAlpha(prevA * auxSlide);
                 muiSkinDrawMetalPanel(tray, ui.pixelsPerDp, true, false);

@@ -8,6 +8,7 @@
 #include <string>
 
 #include "file_tree.h"
+#include "jni_utf8.h"
 
 using fallout::FileTreeError;
 
@@ -24,16 +25,10 @@ void throwIo(JNIEnv* env, const std::string& message)
     }
 }
 
-// The app's own paths (its folders, game ids): plain text.
+// The app's own paths (its folders, game ids): standard UTF-8 (including supplementary chars).
 std::string pathOf(JNIEnv* env, jstring path)
 {
-    const char* chars = env->GetStringUTFChars(path, nullptr);
-    if (chars == nullptr) {
-        return std::string();
-    }
-    std::string text = chars;
-    env->ReleaseStringUTFChars(path, chars);
-    return text;
+    return fallout::jstringToUtf8(env, path);
 }
 
 } // namespace

@@ -40,6 +40,7 @@
 #include "random.h"
 #include "scripts.h"
 #include "settings.h"
+#include "cjk_charset.h"
 #include "sfall_script_hooks.h"
 #include "stat.h"
 #include "string_utils.h"
@@ -1444,6 +1445,7 @@ static void pipboyWindowQuestList(int selectedLocationIndex)
             const char* text = getmsg(&gQuestsMessageList, &gPipboyMessageListItem, questDescription->description);
             char formattedText[1024];
             snprintf(formattedText, sizeof(formattedText), "%d. %s", number, text);
+            formattedText[cjkDbcsSafePrefixLength(formattedText, sizeof(formattedText) - 1)] = '\0';
             number++;
 
             short beginnings[WORD_WRAP_MAX_COUNT];

@@ -13,6 +13,7 @@
 #include "animation.h"
 #include "art.h"
 #include "chs_font_manager.h"
+#include "cjk_charset.h"
 #include "color.h"
 #include "combat.h"
 #include "combat_ai.h"
@@ -37,6 +38,7 @@
 #include "kb.h"
 #include "lips.h"
 #include "map.h"
+#include "message.h"
 #include "memory.h"
 #include "mouse.h"
 #include "mui.h"
@@ -694,7 +696,7 @@ static int dialogReplyTextOffset;
 // important role.
 //
 // 0x58F4E4 destination
-static char dialogReplyText[900];
+static char dialogReplyText[MESSAGE_LIST_ITEM_FIELD_MAX_SIZE];
 
 // 0x58FF70
 static GameDialogOptionEntry dialogOptionEntries[DIALOG_OPTION_ENTRIES_CAPACITY];
@@ -1407,6 +1409,7 @@ int gameDialogSetTextReply(Program* program, int messageListId, const char* text
     dialogReplyMessageId = -4;
 
     snprintf(dialogReplyText, sizeof(dialogReplyText), "%s", text);
+    dialogReplyText[cjkDbcsSafePrefixLength(dialogReplyText, sizeof(dialogReplyText) - 1)] = '\0';
 
     gameDialogOptionEntriesLength = 0;
 
@@ -2717,8 +2720,9 @@ void _gdProcessUpdate()
             s = const_cast<char*>("Error");
         }
 
-        strncpy(dialogReplyText, s, sizeof(dialogReplyText) - 1);
-        *(dialogReplyText + sizeof(dialogReplyText) - 1) = '\0';
+        size_t replyLen = cjkDbcsSafePrefixLength(s, sizeof(dialogReplyText) - 1);
+        memcpy(dialogReplyText, s, replyLen);
+        dialogReplyText[replyLen] = '\0';
     }
 
     gameDialogRenderReply();

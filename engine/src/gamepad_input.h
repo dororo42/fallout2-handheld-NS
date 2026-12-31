@@ -57,6 +57,9 @@ float gamepadRightTrigger();
 
 void gamepadRumble(float lowFreq, float highFreq, unsigned int durationMs);
 std::u32string gamepadHintLabel(GamepadHintButton btn);
+// UI-scope hint label: UI buttons intentionally ignore custom game remap, so this
+// never looks up the gameplay remap table (unlike gamepadHintLabel).
+std::u32string gamepadUiHintLabel(GamepadHintButton btn);
 
 // Custom keymap & live button test support:
 std::u32string gamepadPhysicalLabel(GamepadButton physicalBtn);
