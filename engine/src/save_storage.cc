@@ -355,8 +355,9 @@ bool writeFileAtomic(const std::string& path, const std::string& value)
 
 bool syncDirectory(const std::string& path)
 {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__SWITCH__)
     // Files are committed one by one; directory handles vary by file system.
+    // (Switch's newlib/FatFs has no O_DIRECTORY and cannot fsync a directory.)
     return true;
 #else
     int fd = open(path.c_str(), O_RDONLY | O_DIRECTORY);
@@ -416,7 +417,11 @@ bool syncTree(const std::string& path)
 #else
     // On POSIX/Android, fsync() succeeds on a read-only descriptor, so read-only
     // files inside a save slot never cause save commits to fail with EACCES.
-    int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    int openFlags = O_RDONLY;
+#ifdef O_CLOEXEC
+    openFlags |= O_CLOEXEC;
+#endif
+    int fd = open(path.c_str(), openFlags);
     if (fd < 0) {
         return false;
     }

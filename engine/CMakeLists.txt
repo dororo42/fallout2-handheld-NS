@@ -50,6 +50,12 @@ option(FALLOUT_AUDIO_OGG "Enable OGG decoding with stb_vorbis when available" ON
 # decide (the release).
 option(FALLOUT_DIAGNOSTICS "Touch-only build: touch recorder and game journal always on" ON)
 
+# Nintendo Switch (cmake/toolchain/switch.cmake): SDL2/zlib come from the
+# devkitPro portlibs, never built from third_party/.
+if(SWITCH)
+    set(FALLOUT_VENDORED OFF CACHE BOOL "Use vendored third-party libraries" FORCE)
+endif()
+
 set(FALLOUT_STB_VORBIS_DIR "" CACHE PATH "Directory containing stb_vorbis.c")
 
 # Add option to enable AddressSanitizer before add_subdirectory(third_party/...)
@@ -561,7 +567,7 @@ set(FALLOUT_PLATFORM_SOURCES
     "src/touch_log.cc"
     "src/touch_log.h"
     "src/scan_unimplemented.cc"
-	"third_party/lodepng/lodepng.cpp"
+        "third_party/lodepng/lodepng.cpp"
 )
 
 target_sources(${EXECUTABLE_NAME} PUBLIC
@@ -630,6 +636,16 @@ if(IOS)
         "src/platform/ios/quick_toolbar.h"
         "src/platform/ios/quick_toolbar.cc"
     )
+endif()
+
+if(SWITCH)
+    target_sources(${EXECUTABLE_NAME} PUBLIC
+        "src/platform/switch/switch_platform.h"
+        "src/platform/switch/switch_platform.cc"
+    )
+    # "platform/<os>/..." includes resolve against src/ (the Android build gets
+    # this from the NDK toolchain's default include path).
+    target_include_directories(${EXECUTABLE_NAME} PRIVATE "src")
 endif()
 
 if(WIN32)
@@ -747,6 +763,45 @@ target_link_libraries(${EXECUTABLE_NAME} ${SDL2_LIBRARIES})
 target_link_libraries(${EXECUTABLE_NAME} ${SDL2_MAIN_LIBRARIES})
 target_include_directories(${EXECUTABLE_NAME} PRIVATE ${SDL2_INCLUDE_DIRS})
 
+if(SWITCH)
+    # Static link order follows portlibs/switch/lib/pkgconfig/sdl2.pc:
+    # SDL2 -> EGL (C++, mesa) -> glapi -> drm_nouveau -> libnx.
+    set(_dkp "$ENV{DEVKITPRO}")
+    target_include_directories(${EXECUTABLE_NAME} PRIVATE "${_dkp}/libnx/include")
+    target_link_libraries(${EXECUTABLE_NAME}
+        -lm
+        -L"${_dkp}/libnx/lib" -lnx
+        -L"${_dkp}/portlibs/switch/lib"
+        -lEGL -lGLESv2 -lglapi -ldrm_nouveau
+    )
+    if(NOT MSVC)
+        # libEGL/mesa are C++; the game links with the C++ driver anyway, but
+        # keep the dependency explicit for the plain-C build of third_party.
+        target_link_options(${EXECUTABLE_NAME} PRIVATE "-lstdc++")
+    endif()
+
+    # Package: NACP (title metadata) -> NSO -> NRO (homebrew executable).
+    set(SWITCH_APP_TITLE "Fallout 2 Handheld" CACHE STRING "NACP title")
+    set(SWITCH_APP_AUTHOR "haha2345 / fallout2-ce" CACHE STRING "NACP author")
+    set(SWITCH_APP_ICON "${CMAKE_CURRENT_SOURCE_DIR}/os/switch/icon.jpg" CACHE FILEPATH "NRO icon (256x256 JPEG)")
+
+    add_custom_command(TARGET ${EXECUTABLE_NAME} POST_BUILD
+        COMMAND "${_dkp}/tools/bin/nacptool" --create
+            "${SWITCH_APP_TITLE}" "${SWITCH_APP_AUTHOR}" "${PROJECT_VERSION}"
+            "${CMAKE_BINARY_DIR}/${EXECUTABLE_NAME}.nacp"
+        COMMAND "${_dkp}/tools/bin/elf2nso" "$<TARGET_FILE:${EXECUTABLE_NAME}>"
+            "${CMAKE_BINARY_DIR}/${EXECUTABLE_NAME}.nso"
+        COMMAND "${_dkp}/tools/bin/elf2nro" "$<TARGET_FILE:${EXECUTABLE_NAME}>"
+            "${CMAKE_BINARY_DIR}/${EXECUTABLE_NAME}.nro"
+            "--nacp=${CMAKE_BINARY_DIR}/${EXECUTABLE_NAME}.nacp"
+            $<$<BOOL:${SWITCH_APP_ICON}>:--icon=${SWITCH_APP_ICON}>
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/os/switch/README-switch.txt"
+            "${CMAKE_BINARY_DIR}/README-switch.txt"
+        VERBATIM
+    )
+endif()
+
 # The game's import on Android reads the archive the player chose
 # (src/import_archive.cc): .zip itself (zlib; Deflate64 through zlib's
 # contrib/infback9), .7z, .rar and .tar through libarchive (liblzma for .7z).
@@ -793,7 +848,7 @@ if(FALLOUT_VENDORED AND (NOT IOS) AND (NOT WIN32) AND (NOT CMAKE_SYSTEM_NAME MAT
     endif()
 endif()
 
-if((NOT ANDROID) AND (NOT IOS) AND (NOT CMAKE_SYSTEM_NAME MATCHES "Emscripten"))
+if((NOT ANDROID) AND (NOT IOS) AND (NOT SWITCH) AND (NOT CMAKE_SYSTEM_NAME MATCHES "Emscripten"))
     add_executable(ce-dat-tool
         "tools/dat_tool.cc"
         "tools/dat_archive.cc"
@@ -879,7 +934,7 @@ if((NOT ANDROID) AND (NOT IOS) AND (NOT CMAKE_SYSTEM_NAME MATCHES "Emscripten"))
     endif()
 endif()
 
-if((NOT ANDROID) AND (NOT IOS) AND (NOT CMAKE_SYSTEM_NAME MATCHES "Emscripten"))
+if((NOT ANDROID) AND (NOT IOS) AND (NOT SWITCH) AND (NOT CMAKE_SYSTEM_NAME MATCHES "Emscripten"))
     if(WIN32)
         add_executable(mapper-ce WIN32)
     else()

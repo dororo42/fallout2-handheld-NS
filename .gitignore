@@ -16,6 +16,7 @@ releases/*.rar
 # Signing material, credentials & local properties (never commit)
 .android-signing/
 *.keystore
+*.keys
 *.jks
 *.p12
 *.pfx
@@ -55,3 +56,12 @@ __pycache__/
 *.pyc
 .DS_Store
 .wrangler/
+# Switch forwarder local build outputs (prod.keys / title.keys ignored via *.keys)
+switch/nsp-work/
+switch/forwarder/build/
+switch/forwarder/hbl.nsp
+switch/forwarder/hbl.nso
+switch/forwarder/hbl.npdm
+switch/forwarder/hbl.nro
+switch/forwarder/hbl.nacp
+switch/forwarder/hbl.elf

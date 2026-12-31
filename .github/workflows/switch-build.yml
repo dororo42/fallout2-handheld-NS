@@ -1,0 +1,182 @@
+name: Switch (NX) build
+
+permissions:
+  contents: read
+
+# Cross-compiles the handheld engine to a Nintendo Switch homebrew (.nro/.nso)
+# with the official devkitPro devkitA64 image, and prebuilds the NSP forwarder
+# ExeFS/Control sections so users only need hacBrewPack + their OWN prod.keys
+# locally to pack an NSP (keys never enter CI or artifacts).
+# Nothing copyrighted is shipped: artifacts contain open-source binaries only.
+
+on:
+  push:
+    branches: [switch-port, main]
+    paths:
+      - "engine/**"
+      - "switch/**"
+      - ".github/workflows/switch-build.yml"
+  pull_request:
+    branches: [switch-port, main]
+    paths:
+      - "engine/**"
+      - "switch/**"
+      - ".github/workflows/switch-build.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkita64:latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Allow container git safe.directory
+        # Container jobs run git as a different uid from the checkout owner; without
+        # safe.directory git refuses to read .git (CMake git version & forwarder make).
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Configure
+        working-directory: engine
+        run: |
+          cmake -B out/build/switch -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain/switch.cmake \
+            -DFALLOUT_DIAGNOSTICS=OFF .
+
+      - name: Build engine NRO / NSO
+        working-directory: engine
+        run: cmake --build out/build/switch --parallel "$(nproc)"
+
+      - name: Build NSP forwarder payload (make)
+        working-directory: switch/forwarder
+        # RELEASE=1 skips `git describe` in Makefile (clean deterministic version).
+        run: |
+          make clean
+          make -j"$(nproc)" RELEASE=1
+
+      - name: Package
+        run: |
+          set -eu
+          mkdir -p dist/forwarder-exefs/exefs dist/forwarder-exefs/control
+          cp engine/out/build/switch/fallout2-ce.nro dist/fallout2-ce.nro
+          cp engine/out/build/switch/fallout2-ce.nso dist/fallout2-ce.nso
+          cp engine/os/switch/README-switch.txt dist/README-switch.txt
+
+          # Non-empty sanity checks (upload-artifact itself creates the .zip on the
+          # host, so no `zip` binary and no bash-only ${VAR::7} needed inside `sh`).
+          test -s dist/fallout2-ce.nro
+          test -s dist/fallout2-ce.nso
+
+          cp switch/forwarder/hbl.nso dist/forwarder-exefs/exefs/main
+          cp switch/forwarder/hbl.npdm dist/forwarder-exefs/exefs/main.npdm
+          "${DEVKITPRO}/tools/bin/nacptool" --create "Fallout 2 Handheld" "haha2345 / fallout2-ce" "1.4.0" \
+            dist/forwarder-exefs/control/control.nacp --titleid=01F2A11CE7F2A100
+          cp engine/os/switch/icon.jpg dist/forwarder-exefs/control/icon_AmericanEnglish.dat
+          cp switch/pack_prebuilt_forwarder_nsp.sh dist/pack_prebuilt_forwarder_nsp.sh
+          chmod +x dist/pack_prebuilt_forwarder_nsp.sh
+
+          (cd dist && sha256sum fallout2-ce.nro fallout2-ce.nso \
+            forwarder-exefs/exefs/main forwarder-exefs/exefs/main.npdm \
+            forwarder-exefs/control/control.nacp > SHA256SUMS.txt)
+          printf 'commit=%s\n' "$GITHUB_SHA" > dist/BUILD-INFO.txt
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fallout2-handheld-switch
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
+  package-nsp:
+    name: Pack installable NSP forwarder (secret-gated, push/dispatch only)
+    needs: build
+    runs-on: ubuntu-24.04
+    # Security: never expose PROD_KEYS_B64 to pull_request runs.
+    if: github.event_name != 'pull_request'
+    steps:
+      - name: Download prebuilt engine and forwarder sections
+        uses: actions/download-artifact@v4
+        with:
+          name: fallout2-handheld-switch
+          path: core-dist
+
+      - name: Verify prebuilt artifact checksums
+        working-directory: core-dist
+        shell: bash
+        run: sha256sum -c SHA256SUMS.txt
+
+      - name: Build hacBrewPack v3.05 from pinned source
+        shell: bash
+        run: |
+          set -euo pipefail
+          HBP_DIR="$RUNNER_TEMP/hacBrewPack-src"
+          git clone --depth 1 --branch v3.05 https://github.com/rlaphoenix/hacBrewPack "$HBP_DIR"
+          cd "$HBP_DIR"
+          test "$(git rev-parse HEAD)" = "745b16ecfc9ce055743067d200572204cb2aac6c"
+          cp config.mk.template config.mk
+          # Serial make: mbedtls 2.6.1 library Makefile is not parallel-safe.
+          make
+          test -x ./hacbrewpack
+
+      - name: Pack NSP using ephemeral keys file (never in artifacts)
+        shell: bash
+        env:
+          PROD_KEYS_B64: ${{ secrets.PROD_KEYS_B64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PROD_KEYS_B64:-}" ]; then
+            echo "PROD_KEYS_B64 secret is not set; skipping NSP packing (core NRO artifact is still available)."
+            exit 0
+          fi
+          umask 077
+          KEYS_TMP="$(mktemp)"
+          WORK_DIR="$RUNNER_TEMP/hbp-work"
+          cleanup() {
+            rm -f "$KEYS_TMP"
+            rm -rf "$WORK_DIR"
+            rm -f "$RUNNER_TEMP/hbp.log"
+          }
+          trap cleanup EXIT INT TERM
+
+          printf '%s' "$PROD_KEYS_B64" | base64 --decode > "$KEYS_TMP"
+          test -s "$KEYS_TMP"
+          mkdir -p "$WORK_DIR/out" "$WORK_DIR/nca" "$WORK_DIR/tmp" "$WORK_DIR/backup"
+
+          if ! "$RUNNER_TEMP/hacBrewPack-src/hacbrewpack" -k "$KEYS_TMP" \
+              --exefsdir core-dist/forwarder-exefs/exefs \
+              --controldir core-dist/forwarder-exefs/control \
+              --noromfs --nologo --keygeneration "${KEYGENERATION:-8}" \
+              --nspdir "$WORK_DIR/out" \
+              --ncadir "$WORK_DIR/nca" \
+              --tempdir "$WORK_DIR/tmp" \
+              --backupdir "$WORK_DIR/backup" > "$RUNNER_TEMP/hbp.log" 2>&1; then
+            echo "::error::hacBrewPack failed to build NSP"
+            # Only print non-key diagnostic lines; cleanup removes log and keys immediately.
+            grep -viE 'key|[0-9a-fA-F]{32,}' "$RUNNER_TEMP/hbp.log" | tail -n 25 >&2 || true
+            exit 1
+          fi
+
+          NSP_FILE="$(find "$WORK_DIR/out" -maxdepth 1 -type f -name '*.nsp' | head -n 1)"
+          if [ -z "$NSP_FILE" ] || [ ! -s "$NSP_FILE" ]; then
+            echo "::error::Expected NSP output missing or empty"
+            exit 1
+          fi
+
+          mkdir -p nsp-dist
+          cp "$NSP_FILE" nsp-dist/Fallout2-Handheld-Forwarder-01F2A11CE7F2A100.nsp
+          cp core-dist/fallout2-ce.nro nsp-dist/fallout2-ce.nro
+          cp core-dist/README-switch.txt nsp-dist/README-switch.txt
+          (cd nsp-dist && sha256sum Fallout2-Handheld-Forwarder-01F2A11CE7F2A100.nsp fallout2-ce.nro > SHA256SUMS.txt)
+          ls -lh nsp-dist
+
+      - name: Upload NSP artifact
+        if: hashFiles('nsp-dist/*.nsp') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: fallout2-handheld-switch-nsp
+          path: nsp-dist/
+          if-no-files-found: error
+          retention-days: 14
