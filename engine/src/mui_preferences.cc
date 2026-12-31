@@ -1,3 +1,4 @@
+#include "platform/switch/switch_platform.h"
 #include "mui.h"
 #include "mui_screens.h"
 
