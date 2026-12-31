@@ -60,8 +60,8 @@ exFAT/FAT32 卡非常慢；电脑 USB3 读卡器解压拷贝一两分钟即可�
 
 四、可选：安装 NSP 前端到 HOME 菜单（或直接用 Sphaira 创建转发器）
 ------------------------------------------------------------------
-方式 A（NSP 前端图标，全内存）：把配套 NSP 包里的 Fallout2-Handheld-Forwarder-01F2A11CE7F2A100.nsp
-  拷到 SD 卡，用 DBI 或 Awoo Installer 安装到 HOME 菜单。安装后 SD 卡上仍必须保留 sdmc:/switch/fallout2-ce.nro。
+方式 A（推荐、真机已验证的 NSP 前端图标）：在 https://nsp-forwarder.n8.io/?advanced 把目标路径设为 sdmc:/switch/fallout2-ce.nro 生成标准 NSP，
+  用 DBI 安装到 HOME 菜单（仓库自改的 nx-hbloader 派生 NSP 跳板实机有 pre-main 黑屏，暂不推荐安装）。更新引擎只需替换 SD 上的 sdmc:/switch/fallout2-ce.nro。
 方式 B（Sphaira 本机转发器，零密钥）：在 Sphaira 文件浏览器打开 sdmc:/switch/fallout2-ce.nro 运行，
   或使用 Sphaira 的「创建转发器」功能为 HOME 菜单建图标（Sphaira 1.1.5 建议 Core Mode 保持 3 (Default)）。
 
@@ -73,7 +73,8 @@ exFAT/FAT32 卡非常慢；电脑 USB3 读卡器解压拷贝一两分钟即可�
 
 六、操作、中文与已知限制
 ------------------------
-  - 触控 HUD、双轮盘、手柄移动沿用安卓掌机版；ABXY 若方向不习惯，在「掌机与 Mod 控制中心」切换 Xbox/Switch 布局。
+  - 触控 HUD、双轮盘沿用掌机版。手柄在 Switch 版默认已开启「互换 A/B 与 X/Y（Switch Layout）」（abxy_swap=1）与 Switch 提示图标：物理 A=确认/攻击、物理 B=返回/取消；若旧 fallout2.cfg 已存 abxy_swap=0，请在「掌机与 Mod 控制中心 → 操控手柄」把该开关打开一次。
+  - 参考上游 Switch 方案，主菜单顶层按返回不会直接退出游戏；退出请用主菜单「更多」里的显式退出按钮（退出时卡卸载导致的黑屏已修复）。
   - 中文 UI（ce.dat 的 MiSans 字体与 ce.msg）与游戏 CHS 文本同源；首次进入主菜单请确认中文显示正常。
   - 屏幕键盘为 SDL2 英文 ASCII 布局：可输入英文角色名/存档名，暂不支持屏幕键盘直接输入中文姓名。
   - 震动暂不可用；无安卓 OTA 更新与内置压缩包导入界面，游戏数据按上文手动放置。

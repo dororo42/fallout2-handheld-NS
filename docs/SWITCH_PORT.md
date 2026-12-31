@@ -48,6 +48,13 @@
 - 遵守仓库根目录 `AGENTS.md`：显式 `git add <path>`，不用 `git add .` / `git add -A`；绝不 force-push `main`。
 - 所有编译构建走 GitHub Actions，不在本地跑编译；Switch 专属改动放在 `#ifdef __SWITCH__` 守卫或 `engine/src/platform/switch/`、`engine/os/switch/` 下，避免影响安卓/桌面构建（CI 同时验证安卓 NDK 编译与 C++/Java 单元测试）。
 
+## 5. 实机验证结论与启动/按键要点（2026-12-31 更新）
+
+- **NSP 启动**：仓库 `switch/forwarder/` 自改的 `nx-hbloader` 派生跳板（同进程 CodeMemory 加载内嵌 NRO）在实机上卡在内部 NRO `main()` 之前（纯黑屏、`main` 第一行日志都没执行到）。**已真机验证可用的是官方标准生成器 [nsp-forwarder.n8.io](https://nsp-forwarder.n8.io/?advanced)（TooTallNate `nsp-forwarder`）**：目标路径填 `sdmc:/switch/fallout2-ce.nro` 生成 NSP 安装后，从 HOME 启动正常；更新引擎只需覆盖 SD 上的 `sdmc:/switch/fallout2-ce.nro`。
+- **手柄原生映射与黑屏根因**：Switch 版默认开启 `abxy_swap=1`、`button_style=1`（`settings.h` `__SWITCH__` 分支），因为 SDL 在 Switch 手柄上按 Xbox 位置映射（物理 A 变成 `SDL_CONTROLLER_BUTTON_B`）。若 `abxy_swap=0` 留在旧 `fallout2.cfg` 中，物理 A 会被当成返回键导致点【设定/新游戏】触发退出。
+- **退出卸载与主菜单防误退**：移除了 `atexit` 里的 `fsdevUnmountDevice`（实测死锁在黑屏退不出）；并按上游 `ryandeering/fallout2-ce-switch` 的 Switch 规则在主菜单 `__SWITCH__` 下禁用 Esc/顶层返回直接退出（保留「更多」抽屉里的显式退出按钮）；补上了 `muiPreferencesScreenRun` 漏掉的手柄 B 返回。
+- **远程排障工具**：Switch 装 TooTallNate 的 `sys-autopilot`（常驻 sysmodule，端口 `4150`）后，即使前台游戏卡黑屏也能远程抓屏和拉 SD 日志（`logs/session_latest.log`、`logs/switch_boot.log`、`logs/switch_phase.txt`）。访问局域网地址请绕过本机 HTTP 代理（如 `curl --noproxy '*'`）。
+
 ## 5. 已知限制与真机待验证清单
 
 已知限制：
