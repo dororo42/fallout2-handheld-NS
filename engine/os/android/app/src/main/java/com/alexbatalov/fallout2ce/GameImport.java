@@ -120,12 +120,25 @@ final class GameImport {
             return entries;
         }
 
-        // One query per folder (the DocumentFile helpers ask per property).
-        private void listChildren(String documentId, String prefix, List<Entry> entries) throws IOException {
-            if (cancelCheck != null && cancelCheck.isCancelled()) {
-                throw new CancelledException();
+        private static final class WalkNode {
+            final String documentId;
+            final String prefix;
+            final int depth;
+
+            WalkNode(String documentId, String prefix, int depth) {
+                this.documentId = documentId;
+                this.prefix = prefix;
+                this.depth = depth;
             }
-            Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, documentId);
+        }
+
+        // Iterative depth-first traversal (one query per folder, original pre-order
+        // preserved by pushing child folders in reverse) guarded against provider
+        // documentId cycles, excessive depth and unbounded entry counts.
+        private void listChildren(String documentId, String prefix, List<Entry> entries) throws IOException {
+            FolderWalkGuard guard = new FolderWalkGuard();
+            java.util.ArrayDeque<WalkNode> stack = new java.util.ArrayDeque<>();
+            stack.push(new WalkNode(documentId, prefix, 0));
             String[] projection = {
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                 DocumentsContract.Document.COLUMN_DISPLAY_NAME,
@@ -133,34 +146,47 @@ final class GameImport {
                 DocumentsContract.Document.COLUMN_SIZE,
             };
 
-            List<String[]> folders = new ArrayList<>();
-            try (Cursor cursor = resolver.query(children, projection, null, null, null)) {
-                if (cursor == null) {
-                    throw new IOException("can't list " + prefix);
+            while (!stack.isEmpty()) {
+                if (cancelCheck != null && cancelCheck.isCancelled()) {
+                    throw new CancelledException();
                 }
-                while (cursor.moveToNext()) {
-                    if (cancelCheck != null && cancelCheck.isCancelled()) {
-                        throw new CancelledException();
+                WalkNode node = stack.pop();
+                if (!guard.enterFolder(node.documentId, node.depth)) {
+                    throw new IOException("folder cycle or depth limit exceeded at " + node.prefix);
+                }
+                Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, node.documentId);
+                List<String[]> folders = new ArrayList<>();
+                try (Cursor cursor = resolver.query(children, projection, null, null, null)) {
+                    if (cursor == null) {
+                        throw new IOException("can't list " + node.prefix);
                     }
-                    String id = cursor.getString(0);
-                    String name = cursor.getString(1);
-                    String mime = cursor.getString(2);
-                    long size = cursor.isNull(3) ? 0 : cursor.getLong(3);
-                    if (id == null || name == null || name.isEmpty()
-                            || name.equals(".") || name.equals("..")
-                            || name.indexOf('/') >= 0 || name.indexOf('\\') >= 0) {
-                        continue;
-                    }
-                    if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
-                        folders.add(new String[] { id, prefix + name + "/" });
-                    } else {
-                        entries.add(new Entry(prefix + name, size, id, false, false));
+                    while (cursor.moveToNext()) {
+                        if (cancelCheck != null && cancelCheck.isCancelled()) {
+                            throw new CancelledException();
+                        }
+                        String id = cursor.getString(0);
+                        String name = cursor.getString(1);
+                        String mime = cursor.getString(2);
+                        long size = cursor.isNull(3) ? 0 : cursor.getLong(3);
+                        if (id == null || name == null || name.isEmpty()
+                                || name.equals(".") || name.equals("..")
+                                || name.indexOf('/') >= 0 || name.indexOf('\\') >= 0) {
+                            continue;
+                        }
+                        if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
+                            folders.add(new String[] { id, node.prefix + name + "/" });
+                        } else {
+                            if (!guard.addFileEntry()) {
+                                throw new IOException("folder entry count exceeds " + FolderWalkGuard.MAX_ENTRIES);
+                            }
+                            entries.add(new Entry(node.prefix + name, size, id, false, false));
+                        }
                     }
                 }
-            }
-
-            for (String[] folder : folders) {
-                listChildren(folder[0], folder[1], entries);
+                for (int i = folders.size() - 1; i >= 0; i--) {
+                    String[] folder = folders.get(i);
+                    stack.push(new WalkNode(folder[0], folder[1], node.depth + 1));
+                }
             }
         }
 
