@@ -1681,7 +1681,11 @@ int scriptExecProc(int sid, ScriptProc proc)
         programInterpret(program, -1);
 
         // Some objects destroy themselves in their start procedure, which runs when the script is initialized above.
-        // In that case, the script is in an invalid state to run the proc beelow.
+        // scriptRemove() can free the ScriptListExtent block or shift another script into this slot,
+        // so the cached Script* must be re-resolved by sid and verified to belong to this program.
+        if (scriptGetScript(sid, &script) == -1 || script->program != program) {
+            return 0;
+        }
         if ((program->flags & (PROGRAM_FLAG_FATAL_ERROR | PROGRAM_FLAG_CHILD_CALL | PROGRAM_FLAG_CHILD_SPAWN)) != 0) {
             return 0;
         }
@@ -1716,8 +1720,12 @@ int scriptExecProc(int sid, ScriptProc proc)
 
     // HOOK_STDPROCEDURE
     if (scriptHooks_StdProcedure(proc, self, source, target, fixedParam, false)) {
-        script->action = 0;
-        script->source = nullptr;
+        // The hook may have removed/destroyed the script; re-resolve before clearing fields.
+        Script* hookScript = nullptr;
+        if (scriptGetScript(sid, &hookScript) != -1 && hookScript->program == program) {
+            hookScript->action = 0;
+            hookScript->source = nullptr;
+        }
         return -1;
     }
 

@@ -12,10 +12,10 @@ import java.util.Locale;
 // canonical "chs" or "cht" value.
 final class GameLanguage {
     private static final String[] SIMPLIFIED = {
-        "chs", "chinese", "simplified", "simplified-chinese", "zh", "zh-cn", "zh-hans"
+        "chs", "chinese", "simplified", "simplified-chinese", "schinese", "zh", "zh-cn", "zh-hans"
     };
     private static final String[] TRADITIONAL = {
-        "cht", "traditional", "traditional-chinese", "zh-tw", "zh-hk", "zh-mo", "zh-hant"
+        "cht", "traditional", "traditional-chinese", "tchinese", "zh-tw", "zh-hk", "zh-mo", "zh-hant"
     };
 
     private static final int MAX_CONFIG_BYTES = 1024 * 1024;
@@ -81,6 +81,7 @@ final class GameLanguage {
         case "chinese":
         case "simplified":
         case "simplified-chinese":
+        case "schinese":
         case "zh":
         case "zh-cn":
         case "zh-hans":
@@ -88,6 +89,7 @@ final class GameLanguage {
         case "cht":
         case "traditional":
         case "traditional-chinese":
+        case "tchinese":
         case "zh-tw":
         case "zh-hk":
         case "zh-mo":

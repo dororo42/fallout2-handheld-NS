@@ -442,6 +442,84 @@ int main()
         }
     }
 
+    // Failed-terminal completionOverride = 2: closed but NOT completed, never in Active/Completed.
+    {
+        QuestTrackerState state;
+        QuestDefInput active = makeDef(0, 1500, 100, 10, 1, 2, 1, "A", "Active quest");
+        QuestDefInput failed = makeDef(1, 1501, 200, 11, 1, 3, 4, "B", "Failed quest");
+        failed.questKey = 9001;
+        failed.completionOverride = 2;
+        QuestDefInput comp = makeDef(2, 1502, 300, 12, 1, 2, 2, "C", "Done quest");
+        std::vector<QuestDefInput> defs = { active, failed, comp };
+        state.syncBaseline(defs);
+        CHECK(state.getItems(QuestFilterTab::Active).size() == 1);
+        CHECK(state.getItems(QuestFilterTab::Completed).size() == 1);
+        CHECK(state.getItems(QuestFilterTab::All).size() == 2);
+        CHECK(state.togglePin(9001) == QuestPinToggleResult::InvalidOrCompleted);
+        CHECK(!state.isPinned(9001));
+
+        // Transition from active to failed must not emit completion toast or completion result.
+        QuestTrackerState state2;
+        failed.gvarValue = 1;
+        failed.completionOverride = -1;
+        QuestDefInput f1 = failed;
+        f1.questKey = 9002;
+        state2.syncBaseline({f1});
+        CHECK(state2.getItems(QuestFilterTab::Active).size() == 1);
+        QuestDefInput f2 = f1;
+        f2.gvarValue = 4;
+        f2.completionOverride = 2;
+        QuestPollResult res = state2.pollTransitions({f2});
+        CHECK(!res.anyCompleted);
+        CHECK(state2.getItems(QuestFilterTab::Active).empty());
+        CHECK(state2.getItems(QuestFilterTab::Completed).empty());
+        QuestTransitionToast t {};
+        while (state2.popToast(&t)) {
+            CHECK(!t.isCompleted);
+        }
+    }
+
+    // Coalesced toast for same GVAR must prefer completion and set anyCompleted.
+    {
+        QuestTrackerState state;
+        QuestDefInput a = makeDef(0, 6310, 1, 631, 1, 2, 1, "Modoc", "Ghost farm");
+        QuestDefInput b = makeDef(1, 6310, 2, 631, 2, 3, 1, "Modoc", "Slag message");
+        state.syncBaseline({a, b});
+        QuestTransitionToast t {};
+        while (state.popToast(&t)) {}
+        a.gvarValue = 2;
+        b.gvarValue = 2;
+        QuestPollResult res = state.pollTransitions({a, b});
+        CHECK(res.anyCompleted);
+        CHECK(state.getItems(QuestFilterTab::Completed).size() == 1);
+        CHECK(state.getItems(QuestFilterTab::Active).size() == 1);
+        bool sawCompletedToast = false;
+        while (state.popToast(&t)) {
+            if (t.isCompleted) sawCompletedToast = true;
+        }
+        CHECK(sawCompletedToast);
+    }
+
+    // Meta INI BOM tolerance, strict uint32/int range checks and nextSeq non-wrap.
+    {
+        CHECK(QuestTrackerState::parsePlayerLevelFromMetaIni("\xEF\xBB\xBF[handheld_save]\nplayer_level=7\n") == 7);
+        CHECK(QuestTrackerState::parsePlayerLevelFromMetaIni("[handheld_save]\nplayer_level=4294967297\n") == -1);
+        CHECK(QuestTrackerState::parsePlayerLevelFromMetaIni("[handheld_save]\nplayer_level=1\n") == 1);
+
+        QuestTrackerState state;
+        CHECK(state.deserializeMetaIni("\xEF\xBB\xBF[quest_tracker]\nnext_seq=5\npinned=\n"));
+        CHECK(state.deserializeMetaIni("[quest_tracker]\nnext_seq=4294967297\npinned=\n"));
+        CHECK(state.serializeMetaIni().find("next_seq=0\n") == std::string::npos);
+
+        QuestDefInput d = makeDef(0, 1, 2, 3, 1, 2, 1, "L", "D");
+        state.syncBaseline({d});
+        const std::string hugeSeqIni =
+            "[quest_tracker]\nnext_seq=1\npinned=\n\n"
+            "[quest_states]\n" + std::to_string(state.getItems(QuestFilterTab::All)[0].questKey) + "=4294967295,0,0\n";
+        CHECK(state.deserializeMetaIni(hugeSeqIni));
+        CHECK(state.serializeMetaIni().find("next_seq=0\n") == std::string::npos);
+    }
+
     std::printf("quest_tracker_test: ok\n");
     return EXIT_SUCCESS;
 }

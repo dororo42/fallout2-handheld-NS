@@ -1,4 +1,5 @@
 #include "paths.h"
+#include "../../jni_utf8.h"
 
 #include <jni.h>
 #include <stdint.h>
@@ -81,45 +82,6 @@ namespace {
         return env->NewString(reinterpret_cast<const jchar*>(utf16.data()), static_cast<jsize>(utf16.size()));
     }
 
-    // GetStringUTFChars returns modified UTF-8 (supplementary code points are
-    // encoded as surrogate pairs). Read UTF-16 via GetStringChars and encode
-    // standard UTF-8 cleanly.
-    std::string jstringToUtf8(JNIEnv* env, jstring value)
-    {
-        std::string result;
-        const jchar* chars = env->GetStringChars(value, nullptr);
-        if (chars == nullptr) {
-            return result;
-        }
-        jsize length = env->GetStringLength(value);
-        result.reserve(static_cast<size_t>(length));
-        for (jsize index = 0; index < length; index++) {
-            unsigned int cp = chars[index];
-            if (cp >= 0xD800 && cp <= 0xDBFF && index + 1 < length
-                && chars[index + 1] >= 0xDC00 && chars[index + 1] <= 0xDFFF) {
-                cp = 0x10000 + ((cp - 0xD800) << 10) + (chars[++index] - 0xDC00);
-            } else if (cp >= 0xD800 && cp <= 0xDFFF) {
-                cp = 0xFFFD;
-            }
-            if (cp < 0x80) {
-                result += static_cast<char>(cp);
-            } else if (cp < 0x800) {
-                result += static_cast<char>(0xC0 | (cp >> 6));
-                result += static_cast<char>(0x80 | (cp & 0x3F));
-            } else if (cp < 0x10000) {
-                result += static_cast<char>(0xE0 | (cp >> 12));
-                result += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
-                result += static_cast<char>(0x80 | (cp & 0x3F));
-            } else {
-                result += static_cast<char>(0xF0 | (cp >> 18));
-                result += static_cast<char>(0x80 | ((cp >> 12) & 0x3F));
-                result += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
-                result += static_cast<char>(0x80 | (cp & 0x3F));
-            }
-        }
-        env->ReleaseStringChars(value, chars);
-        return result;
-    }
 
     // MainActivity's [method]: a path, or empty.
     std::string activityPath(const char* method)

@@ -21,6 +21,7 @@
 #include "color.h"
 #include "combat.h"
 #include "combat_ai.h"
+#include "combat_tactics_logic.h"
 #include "content_config.h"
 #include "critter.h"
 #include "dbox.h"
@@ -1652,7 +1653,7 @@ int inventoryGetInvenApCost()
         quickPockets = perkGetRank(gDude, PERK_QUICK_POCKETS);
     }
 
-    return std::max(inventoryApCost - quickPocketsApCostReduction * quickPockets, 0);
+    return combatTacticsQuickMedApCost(quickPockets, inventoryApCost, quickPocketsApCostReduction);
 }
 
 void inventorySetInvenApCost(int cost)
@@ -3896,22 +3897,39 @@ Object* objectGetCarriedObjectByProtoId(Object* obj, const ProtoId& protoId)
     return nullptr;
 }
 
-// 0x471CDC
-int objectGetCarriedQuantityByProtoId(Object* object, const ProtoId& protoId)
+static int objectGetCarriedQuantityByProtoIdDepth(Object* object, const ProtoId& protoId, int depth)
 {
+    if (object == nullptr || depth > 16) {
+        return 0;
+    }
     int quantity = 0;
 
     Inventory* inventory = &(object->data.inventory);
+    if (inventory->length <= 0 || inventory->items == nullptr) {
+        return 0;
+    }
     for (int index = 0; index < inventory->length; index++) {
         InventoryItem* inventoryItem = &(inventory->items[index]);
-        if (ProtoId(inventoryItem->item) == protoId) {
+        Object* child = inventoryItem->item;
+        if (child == nullptr) {
+            continue;
+        }
+        if (ProtoId(child) == protoId) {
             quantity += inventoryItem->quantity;
         }
-
-        quantity += objectGetCarriedQuantityByProtoId(inventoryItem->item, protoId);
+        // Only containers can hold items; skip non-container recursion and cap depth.
+        if (itemGetType(child) == ITEM_TYPE_CONTAINER) {
+            quantity += objectGetCarriedQuantityByProtoIdDepth(child, protoId, depth + 1);
+        }
     }
 
     return quantity;
+}
+
+// 0x471CDC
+int objectGetCarriedQuantityByProtoId(Object* object, const ProtoId& protoId)
+{
+    return objectGetCarriedQuantityByProtoIdDepth(object, protoId, 0);
 }
 
 // Renders character's summary of SPECIAL stats, equipped armor bonuses,

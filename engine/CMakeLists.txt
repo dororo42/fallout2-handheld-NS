@@ -298,6 +298,8 @@ set(FALLOUT_ENGINE_SOURCES
     "src/obj_types.h"
     "src/object.cc"
     "src/object.h"
+    "src/object_destroy_watch.cc"
+    "src/object_destroy_watch.h"
     "src/ogg_decoder.cc"
     "src/ogg_decoder.h"
     "src/opcode_context.cc"
@@ -384,6 +386,8 @@ set(FALLOUT_ENGINE_SOURCES
     "src/window_manager.h"
     "src/window.cc"
     "src/window.h"
+    "src/window_word_wrap_logic.cc"
+    "src/window_word_wrap_logic.h"
     "src/word_wrap.cc"
     "src/word_wrap.h"
     "src/dev_autotest.cc"
@@ -1117,36 +1121,50 @@ if(UNIX AND NOT ANDROID AND NOT IOS AND NOT CMAKE_SYSTEM_NAME MATCHES "Emscripte
     add_test(NAME mui_retro_ui_test
         COMMAND mui_retro_ui_test "${CMAKE_CURRENT_SOURCE_DIR}/files/ce.dat")
 
-    add_custom_target(ce_unit_tests
-        DEPENDS
-            mui_retro_ui_test
-            save_catalog_test
-            sound_tempo_test
-            file_tree_test
-            platform_compat_test
-            dfile_test
-            mui_screen_plan_test
-            autosave_ring_test
-            gamepad_math_test
-            combat_tactics_logic_test
-            crash_archive_policy_test
-            diagnostic_sanitizer_test
-            exploration_ux_policy_test
-            cheat_controller_test
-            sfall_global_vars_test
-            sfall_filesystem_test
-            sfall_db_vfs_test
-            message_dbcs_test
-            quest_tracker_test
-            lan_save_transfer_test
-            cjk_charset_test
-            cjk_font_coverage_test
-            chinese_ui_localization_test
-            cjk_font_pack_test
-            game_language_test
-            p0_regressions_test
-            handheld_invariants_property_test
-            quest_guidance_test
-            quest_guidance_benchmark
+    ce_add_test(object_destroy_watch_test "src/object_destroy_watch.cc")
+    ce_add_test(window_word_wrap_test "src/window_word_wrap_logic.cc")
+    ce_add_test(jni_utf8_test)
+
+    set(CE_UNIT_TEST_TARGETS
+        mui_retro_ui_test
+        save_catalog_test
+        sound_tempo_test
+        file_tree_test
+        platform_compat_test
+        dfile_test
+        mui_screen_plan_test
+        autosave_ring_test
+        gamepad_math_test
+        combat_tactics_logic_test
+        crash_archive_policy_test
+        diagnostic_sanitizer_test
+        exploration_ux_policy_test
+        cheat_controller_test
+        sfall_global_vars_test
+        sfall_filesystem_test
+        sfall_db_vfs_test
+        message_dbcs_test
+        quest_tracker_test
+        lan_save_transfer_test
+        cjk_charset_test
+        cjk_font_coverage_test
+        chinese_ui_localization_test
+        cjk_font_pack_test
+        game_language_test
+        p0_regressions_test
+        handheld_invariants_property_test
+        quest_guidance_test
+        quest_guidance_benchmark
+        object_destroy_watch_test
+        window_word_wrap_test
+        jni_utf8_test
     )
+
+    # Never let NDEBUG compile out test assertions (and their side-effect calls)
+    # even if a developer configures a Release build tree locally.
+    foreach(ce_test_target IN LISTS CE_UNIT_TEST_TARGETS)
+        target_compile_options(${ce_test_target} PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-UNDEBUG>)
+    endforeach()
+
+    add_custom_target(ce_unit_tests DEPENDS ${CE_UNIT_TEST_TARGETS})
 endif()

@@ -38,6 +38,8 @@ final class FeedbackManager {
     private static volatile int cachedOutboxCount = 0;
     private static final AtomicBoolean flushScheduled = new AtomicBoolean(false);
     private static final AtomicBoolean submitting = new AtomicBoolean(false);
+    // Serializes in-process outbox enqueue/prune and flush across startup flusher and submit worker threads.
+    private static final Object OUTBOX_LOCK = new Object();
 
     private FeedbackManager() {
     }
@@ -180,8 +182,11 @@ final class FeedbackManager {
         if (outbox == null || endpoints.isEmpty()) {
             return;
         }
-        FeedbackClient.OutboxFlushResult res = FeedbackClient.flushOutbox(outbox, endpoints, false);
-        cachedOutboxCount = res.remaining;
+        FeedbackClient.OutboxFlushResult res;
+        synchronized (OUTBOX_LOCK) {
+            res = FeedbackClient.flushOutbox(outbox, endpoints, false);
+            cachedOutboxCount = res.remaining;
+        }
         if (res.sent > 0) {
             Log.i(TAG, "Flushed " + res.sent + " offline feedback item(s); remaining=" + res.remaining);
         }
@@ -192,8 +197,10 @@ final class FeedbackManager {
             return;
         }
         try {
-            FeedbackClient.enqueueOutbox(outbox, gzip, System.currentTimeMillis());
-            cachedOutboxCount = FeedbackClient.countOutboxFiles(outbox);
+            synchronized (OUTBOX_LOCK) {
+                FeedbackClient.enqueueOutbox(outbox, gzip, System.currentTimeMillis());
+                cachedOutboxCount = FeedbackClient.countOutboxFiles(outbox);
+            }
         } catch (IOException e) {
             Log.w(TAG, "Failed to persist feedback outbox", e);
         }

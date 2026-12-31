@@ -1024,17 +1024,17 @@ namespace {
         float btnGap = ui.dp(8.0f);
         float btnW = (card.w - pad * 2.0f - btnGap * 2.0f) / 3.0f;
         float btnY = card.bottom() - footerH - ui.dp(8.0f);
-        if (ui.button("nearby.confirm", { card.x + pad, btnY, btnW, footerH }, gamepadHintLabel(GamepadHintButton::A) + U" " + ceText(1327, "Confirm"), MuiButtonStyle::Primary)) {
+        if (ui.button("nearby.confirm", { card.x + pad, btnY, btnW, footerH }, gamepadUiHintLabel(GamepadHintButton::A) + U" " + ceText(1327, "Confirm"), MuiButtonStyle::Primary)) {
             _gsound_red_butt_press(-1, 0);
             triggerSelected(false);
             return;
         }
-        if (ui.button("nearby.look", { card.x + pad + btnW + btnGap, btnY, btnW, footerH }, gamepadHintLabel(GamepadHintButton::X) + U" " + ceText(1310, "Look"), MuiButtonStyle::Normal)) {
+        if (ui.button("nearby.look", { card.x + pad + btnW + btnGap, btnY, btnW, footerH }, gamepadUiHintLabel(GamepadHintButton::X) + U" " + ceText(1310, "Look"), MuiButtonStyle::Normal)) {
             _gsound_med_butt_press(-1, 0);
             triggerSelected(true);
             return;
         }
-        if (ui.button("nearby.close", { card.x + pad + (btnW + btnGap) * 2.0f, btnY, btnW, footerH }, gamepadHintLabel(GamepadHintButton::B) + U" " + ceText(1326, "Back"), MuiButtonStyle::Normal)) {
+        if (ui.button("nearby.close", { card.x + pad + (btnW + btnGap) * 2.0f, btnY, btnW, footerH }, gamepadUiHintLabel(GamepadHintButton::B) + U" " + ceText(1326, "Back"), MuiButtonStyle::Normal)) {
             _gsound_red_butt_press(-1, 0);
             back();
             return;

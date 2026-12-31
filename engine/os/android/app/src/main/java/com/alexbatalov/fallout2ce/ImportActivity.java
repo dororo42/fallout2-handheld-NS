@@ -325,7 +325,7 @@ public class ImportActivity extends Activity {
                     showChoice(chosen, e.roots);
                 });
                 return;
-            } catch (IOException | RuntimeException e) {
+            } catch (IOException | RuntimeException | OutOfMemoryError e) {
                 releaseSource(source);
                 Log.w(TAG, "can't use " + uri, e);
                 String text = problemText(e, name);
@@ -387,7 +387,7 @@ public class ImportActivity extends Activity {
             try {
                 found = GameImport.find(source, replacing, root);
                 plan = found != null ? GameImport.plan(found, gameFolder(), !replacing) : null;
-            } catch (IOException | RuntimeException e) {
+            } catch (IOException | RuntimeException | OutOfMemoryError e) {
                 releaseSource(source);
                 Log.w(TAG, "can't use " + root, e);
                 String text = problemText(e, null);
@@ -504,7 +504,7 @@ public class ImportActivity extends Activity {
             } catch (GameImport.CancelledException e) {
                 postUi(() -> showError(getString(replacing ? R.string.import_replace_cancelled : R.string.import_cancelled)));
                 return;
-            } catch (IOException | RuntimeException e) {
+            } catch (IOException | RuntimeException | OutOfMemoryError e) {
                 Log.w(TAG, "copy failed", e);
                 String text = problemText(e, null);
                 // Not the archive's nor the phone's (their texts say what to
@@ -1000,7 +1000,7 @@ public class ImportActivity extends Activity {
                     progress.setIndeterminate(false);
                     progress.setFraction(total > 0 ? (float) done / total : 0.0f);
                 }));
-            } catch (IOException | RuntimeException e) {
+            } catch (IOException | RuntimeException | OutOfMemoryError e) {
                 Log.w(TAG, "saves import failed", e);
                 String text = problemText(e, null);
                 postUi(() -> showError(text));
@@ -1061,7 +1061,7 @@ public class ImportActivity extends Activity {
                         progress.setFraction(total > 0 ? (float) done / total : 0.0f);
                     }));
                 }
-            } catch (IOException | RuntimeException e) {
+            } catch (IOException | RuntimeException | OutOfMemoryError e) {
                 Log.w(TAG, "saves export failed", e);
                 String text = getString(R.string.import_failed, e.getMessage());
                 postUi(() -> showError(text));

@@ -120,35 +120,6 @@ static int gObjectFindTile = 0;
 // 0x519638 find_ptr
 static ObjectListNode* gObjectFindLastObjectListNode = nullptr;
 
-struct ObjectDestroyWatch {
-    const Object* obj = nullptr;
-    bool destroyed = false;
-};
-
-constexpr int kMaxObjectDestroyWatches = 32;
-static ObjectDestroyWatch gObjectDestroyWatches[kMaxObjectDestroyWatches];
-static int gObjectDestroyWatchCount = 0;
-
-ScopedObjectDestroyWatch::ScopedObjectDestroyWatch(const Object* obj)
-{
-    if (obj != nullptr && gObjectDestroyWatchCount < kMaxObjectDestroyWatches) {
-        slot_ = gObjectDestroyWatchCount++;
-        gObjectDestroyWatches[slot_] = { obj, false };
-    }
-}
-
-ScopedObjectDestroyWatch::~ScopedObjectDestroyWatch()
-{
-    if (slot_ >= 0 && slot_ == gObjectDestroyWatchCount - 1) {
-        gObjectDestroyWatches[slot_] = { nullptr, false };
-        gObjectDestroyWatchCount--;
-    }
-}
-
-bool ScopedObjectDestroyWatch::destroyed() const
-{
-    return slot_ >= 0 && gObjectDestroyWatches[slot_].destroyed;
-}
 
 // 0x51963C preload_list
 static int* gObjectFids = nullptr;
@@ -4282,11 +4253,7 @@ static void objectDeallocate(Object** objectPtr)
     }
 
     const Object* dying = *objectPtr;
-    for (int i = 0; i < gObjectDestroyWatchCount; i++) {
-        if (gObjectDestroyWatches[i].obj == dying) {
-            gObjectDestroyWatches[i].destroyed = true;
-        }
-    }
+    notifyObjectWatchDestroyed(dying);
     combatNotifyObjectDestroyed(dying);
 
     internal_free(*objectPtr);

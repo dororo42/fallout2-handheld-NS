@@ -5,6 +5,11 @@
 
 namespace fallout {
 
+bool isCrashExitReason(const std::string& reason)
+{
+    return !reason.empty() && reason != "none";
+}
+
 namespace {
 
     constexpr const char* kPrefixes[] = {

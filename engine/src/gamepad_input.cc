@@ -1042,6 +1042,26 @@ GamepadButton gamepadPollRebindCapturedButton()
     return captured;
 }
 
+std::u32string gamepadUiHintLabel(GamepadHintButton btn)
+{
+    switch (btn) {
+    case GamepadHintButton::A:
+        return gamepadPhysicalLabel(GamepadButton::A);
+    case GamepadHintButton::B:
+        return gamepadPhysicalLabel(GamepadButton::B);
+    case GamepadHintButton::X:
+        return gamepadPhysicalLabel(GamepadButton::X);
+    case GamepadHintButton::Y:
+        return gamepadPhysicalLabel(GamepadButton::Y);
+    case GamepadHintButton::LB:
+        return gamepadPhysicalLabel(GamepadButton::LB);
+    case GamepadHintButton::RB:
+        return gamepadPhysicalLabel(GamepadButton::RB);
+    default:
+        return gamepadHintLabel(btn);
+    }
+}
+
 std::u32string gamepadHintLabel(GamepadHintButton btn)
 {
     syncCustomRemapTable();

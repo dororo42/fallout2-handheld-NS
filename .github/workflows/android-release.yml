@@ -40,10 +40,14 @@ jobs:
             echo "::error::Invalid release tag '${TAG}'. Expected strict vMAJOR.MINOR.PATCH (e.g. v1.1.0)."
             exit 1
           fi
+          if (( ${#BASH_REMATCH[1]} > 5 || ${#BASH_REMATCH[2]} > 2 || ${#BASH_REMATCH[3]} > 3 )); then
+            echo "::error::Release tag '${TAG}' component has too many digits."
+            exit 1
+          fi
           MAJOR=$((10#${BASH_REMATCH[1]}))
           MINOR=$((10#${BASH_REMATCH[2]}))
           PATCH=$((10#${BASH_REMATCH[3]}))
-          if (( MINOR >= 100 || PATCH >= 1000 || (MAJOR == 0 && MINOR == 0 && PATCH == 0) )); then
+          if (( MAJOR > 20000 || MINOR >= 100 || PATCH >= 1000 || (MAJOR == 0 && MINOR == 0 && PATCH == 0) )); then
             echo "::error::Release tag '${TAG}' out of supported versionCode range."
             exit 1
           fi
@@ -116,6 +120,7 @@ jobs:
             com.alexbatalov.fallout2ce.FeedbackClientCompatibilityTestMain
 
           (cd engine/os/android && bash ./gradlew --no-daemon testDebugUnitTest -PEXCLUDE_NATIVE_LIBS=true)
+          (cd engine && python3 -B tests/script_serialization_test.py)
 
       - name: Decode release signing secrets to temporary directory
         id: signing

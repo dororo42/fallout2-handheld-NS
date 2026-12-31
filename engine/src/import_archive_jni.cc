@@ -13,6 +13,7 @@
 
 #include "import_archive.h"
 #include "save_composition.h"
+#include "jni_utf8.h"
 
 using fallout::ImportArchive;
 using fallout::ImportArchiveError;
@@ -419,15 +420,7 @@ JNIEXPORT jstring JNICALL Java_com_alexbatalov_fallout2ce_SaveComposition_native
 {
     try {
         auto text = [env](jstring value) {
-            std::string result;
-            if (value != nullptr) {
-                const char* chars = env->GetStringUTFChars(value, nullptr);
-                if (chars != nullptr) {
-                    result = chars;
-                    env->ReleaseStringUTFChars(value, chars);
-                }
-            }
-            return result;
+            return fallout::jstringToUtf8(env, value);
         };
 
         std::vector<fallout::SaveCompatibilityChange> changes;

@@ -1854,10 +1854,6 @@ int questGuidanceEvalCompletionOverride(
     if (gActiveProfile == QuestGuidanceProfile::Fo2Vanilla && q.rpuOnly) {
         return 0;
     }
-    if (q.completedCond.isEmpty()) {
-        return 0;
-    }
-
     QuestEvalCallbacks callbacks {};
     callbacks.userData = nullptr;
     callbacks.getGvar = cbGetGvar;
@@ -1880,15 +1876,15 @@ int questGuidanceEvalCompletionOverride(
     ctx.inCombat = isInCombat();
 
     const auto& pool = gQuestDb.exprPool();
-    if (evalExprFromPool(pool, q.completedCond, ctx, false)) {
-        return 1;
-    }
-    const int gvarVal = (gvar >= 0 && gvar < gGameGlobalVarsLength) ? gGameGlobalVars[gvar] : 0;
-    if (!q.failedCond.isEmpty() && gvarVal >= completedVal && evalExprFromPool(pool, q.failedCond, ctx, false)) {
-        // Keep failed quests whose failure value is >= vanilla completedVal closed so they don't clog Active.
-        return 1;
-    }
-    return -1;
+    const bool hasCompletedCond = !q.completedCond.isEmpty();
+    const bool completedMatched = hasCompletedCond && evalExprFromPool(pool, q.completedCond, ctx, false);
+    const bool hasFailedCond = !q.failedCond.isEmpty();
+    // A failed quest is terminally closed (override 2: neither Active nor Completed),
+    // regardless of whether completed_cond is empty or gvar value vs completedVal.
+    const bool failedMatched = (!completedMatched && hasFailedCond)
+        ? evalExprFromPool(pool, q.failedCond, ctx, false)
+        : false;
+    return questGuidanceDecideCompletionOverride(hasCompletedCond, completedMatched, hasFailedCond, failedMatched);
 }
 
 void questGuidanceUpdateFrame(bool forceImmediate)

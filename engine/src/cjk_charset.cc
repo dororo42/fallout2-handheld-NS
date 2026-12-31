@@ -94,6 +94,7 @@ namespace {
         }
 
         const unsigned char* cursor = bytes;
+        int multiByteCount = 0;
         bool valid = true;
         while (*cursor >= 0x80) {
             char32_t cp = 0;
@@ -102,14 +103,21 @@ namespace {
                 valid = false;
                 break;
             }
+            multiByteCount++;
             cursor += length;
         }
+        // A lone 3-byte UTF-8 sequence immediately followed by an ASCII byte can be two
+        // GBK characters (trail byte 0x40..0x7E). Require >= 2 UTF-8 multi-byte chars
+        // in the contiguous non-ASCII run; cache result for the whole [start, stop)
+        // interval (any valid UTF-8 start inside it shares the chain to stop, and a
+        // run with < 2 chars has < 2 chars for every interior start as well).
+        bool runIsUtf8 = valid && multiByteCount >= 2;
         if (cache != nullptr) {
             cache->start = bytes;
             cache->stop = cursor;
-            cache->valid = valid;
+            cache->valid = runIsUtf8;
         }
-        return valid;
+        return runIsUtf8;
     }
 
     int decodeNext(const char* text, CjkEncoding encoding, char32_t* codepoint, Utf8RunCache* utf8RunCache = nullptr)
@@ -287,6 +295,9 @@ std::string cjkEncodeString(const std::u32string& text, CjkEncoding encoding)
         if (encoded != 0) {
             result.push_back(static_cast<char>(encoded >> 8));
             result.push_back(static_cast<char>(encoded & 0xFF));
+        } else {
+            // Never silently drop unmapped characters (e.g. emoji in GBK input).
+            result.push_back('?');
         }
     }
     return result;

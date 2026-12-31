@@ -440,7 +440,7 @@ namespace {
             }
         }
 
-        if (right - left < ui.dp(420.0f)) {
+        if (right - left < ui.dp(420.0f) || safe.bottom() - top < ui.dp(200.0f)) {
             return safe;
         }
 
@@ -563,12 +563,17 @@ namespace {
         };
 
         float colGap = ui.dp(10.0f);
-        float crtWidth = std::clamp(body.w * 0.29f, ui.dp(120.0f), body.h * 185.0f / 235.0f);
-        float columnWidth = (body.w - crtWidth - colGap * 2.0f) * 0.5f;
+        // std::clamp requires lo <= hi (UB otherwise): guarantee ordered bounds on short panels.
+        float bodyH = std::max(0.0f, body.h);
+        float minCrtW = ui.dp(80.0f);
+        float maxCrtW = std::max(minCrtW, bodyH * 185.0f / 235.0f);
+        float crtWidth = std::clamp(body.w * 0.29f, minCrtW, maxCrtW);
+        crtWidth = std::min(crtWidth, std::max(0.0f, body.w - colGap * 2.0f));
+        float columnWidth = std::max(0.0f, (body.w - crtWidth - colGap * 2.0f) * 0.5f);
 
-        MuiRect leftCol = { body.x, body.y, columnWidth, body.h };
-        MuiRect crtPanel = { leftCol.right() + colGap, body.y, crtWidth, body.h };
-        MuiRect rightCol = { crtPanel.right() + colGap, body.y, columnWidth, body.h };
+        MuiRect leftCol = { body.x, body.y, columnWidth, bodyH };
+        MuiRect crtPanel = { leftCol.right() + colGap, body.y, crtWidth, bodyH };
+        MuiRect rightCol = { crtPanel.right() + colGap, body.y, columnWidth, bodyH };
 
         // Draw center recessed CRT panel with the target creature's authentic Fallout 2
         // called-shot anatomy diagram (*NA.FRM) — never overlaid with a hardcoded humanoid!
@@ -610,7 +615,7 @@ namespace {
 
         // Build the 8 cards (4 left, 4 right) and track which location is focused/active.
         float rowGap = ui.dp(6.0f);
-        float rowHeight = std::min((body.h - rowGap * 3.0f) / 4.0f, ui.dp(64.0f));
+        float rowHeight = std::max(ui.dp(8.0f), std::min((bodyH - rowGap * 3.0f) / 4.0f, ui.dp(64.0f)));
         float topY = body.y + (body.h - rowHeight * 4.0f - rowGap * 3.0f) * 0.5f;
 
         std::array<MuiRect, kCalledShotTargetCount> cardRects;

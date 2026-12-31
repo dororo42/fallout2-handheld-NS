@@ -710,4 +710,38 @@ public class GameFilesTest {
         // 4 chunks fill 1 MiB; the 5th triggers early abort instead of reading all 12 chunks.
         assertEquals(5, chunksDelivered[0]);
     }
+
+    @Test
+    public void stagingSinkRejectsShortStreamAgainstDeclaredSize() throws Exception {
+        File target = temporary.newFolder("game");
+        GameImport.Entry entry = new GameImport.Entry("data/test.dat", 1000L, "h1", false, false);
+        Map<GameImport.Entry, String> pathOf = new LinkedHashMap<>();
+        pathOf.put(entry, entry.path);
+        Map<String, String> installed = new LinkedHashMap<>();
+        GameFiles.Progress progress = (done, total, path) -> { };
+
+        GameFiles.StagingSink shortSink = new GameFiles.StagingSink(target, installed, pathOf, 1000L, progress);
+        shortSink.begin(entry);
+        byte[] partial = new byte[600];
+        Arrays.fill(partial, (byte) 'x');
+        shortSink.data(partial, partial.length);
+        try {
+            shortSink.end(entry);
+            fail("expected IOException when source delivers fewer bytes than declared size");
+        } catch (IOException expected) {
+            // expected
+        } finally {
+            shortSink.abandon();
+        }
+        assertTrue("short file must not be staged", shortSink.staged.isEmpty());
+
+        // Full-size stream succeeds and stages the file.
+        GameFiles.StagingSink fullSink = new GameFiles.StagingSink(target, installed, pathOf, 1000L, progress);
+        fullSink.begin(entry);
+        byte[] full = new byte[1000];
+        Arrays.fill(full, (byte) 'y');
+        fullSink.data(full, full.length);
+        fullSink.end(entry);
+        assertEquals(Arrays.asList(entry.path), fullSink.staged);
+    }
 }

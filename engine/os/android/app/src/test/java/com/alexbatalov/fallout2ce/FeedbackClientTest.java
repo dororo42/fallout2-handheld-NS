@@ -13,6 +13,7 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -197,6 +198,30 @@ public class FeedbackClientTest {
             assertTrue(good.receivedHeaders.get(0).toLowerCase(Locale.US).contains("content-encoding: gzip"));
             assertTrue(good.receivedBodies.get(0).contains("0x8202"));
             assertTrue(good.receivedBodies.get(0).contains("闪退测试"));
+        }
+    }
+
+    @Test
+    public void endpointManifestAndFailoverCapAttemptCount() throws Exception {
+        StringBuilder sb = new StringBuilder("{\"endpoints\":[");
+        for (int i = 0; i < 20; i++) {
+            if (i > 0) sb.append(",");
+            sb.append("\"https://relay-").append(i).append(".workers.dev/v1/feedback\"");
+        }
+        sb.append("]}");
+        List<String> parsed = FeedbackClient.parseEndpointsManifestJson(sb.toString(), false);
+        assertTrue("manifest endpoints must be capped (got " + parsed.size() + ")", parsed.size() <= 4 && !parsed.isEmpty());
+
+        try (LoopbackFeedbackServer failing = new LoopbackFeedbackServer()) {
+            failing.statusCode.set(502);
+            failing.responseJson = "{\"ok\":false,\"error\":\"upstream_down\"}";
+            List<String> many = new ArrayList<>();
+            for (int i = 0; i < 12; i++) {
+                many.add(failing.url() + "?mirror=" + i);
+            }
+            byte[] gz = FeedbackClient.gzipBytes("{\"test\":1}".getBytes(StandardCharsets.UTF_8));
+            FeedbackClient.submitWithFailover(many, gz, true);
+            assertTrue("failover tried too many endpoints: " + failing.hitCount.get(), failing.hitCount.get() <= 4);
         }
     }
 
