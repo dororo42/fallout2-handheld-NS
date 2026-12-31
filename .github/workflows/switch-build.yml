@@ -92,6 +92,16 @@ jobs:
           cp releases/handheld_overlay/mods/*.ini dist/SD-Overlay/switch/fallout2-handheld/mods/
           (cd dist/SD-Overlay && find . -type f ! -name SHA256SUMS.txt -exec sha256sum {} + > SHA256SUMS.txt)
 
+          # Minimal on-screen triage probe NRO for black-screen diagnostics (2s host cross-build)
+          aarch64-none-elf-gcc -O2 -g -I"${DEVKITPRO}/libnx/include" -I"${DEVKITPRO}/portlibs/switch/include" \
+            -D__SWITCH__ -specs="${DEVKITPRO}/libnx/switch.specs" \
+            switch/probe/f2_probe.c -o dist/f2_probe.elf \
+            -L"${DEVKITPRO}/portlibs/switch/lib" -L"${DEVKITPRO}/libnx/lib" \
+            -Wl,--start-group -lSDL2 -lEGL -lGLESv2 -lglapi -ldrm_nouveau -lnx -lz -lm -lstdc++ -Wl,--end-group
+          "${DEVKITPRO}/tools/bin/elf2nro" dist/f2_probe.elf dist/f2-probe.nro
+          rm -f dist/f2_probe.elf
+          test -s dist/f2-probe.nro
+
           (cd dist && sha256sum fallout2-ce.nro fallout2-ce.nso \
             forwarder-exefs/exefs/main forwarder-exefs/exefs/main.npdm \
             forwarder-exefs/control/control.nacp > SHA256SUMS.txt)
