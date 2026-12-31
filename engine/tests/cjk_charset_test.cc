@@ -89,9 +89,10 @@ int main()
         CHECK(cjkDecodeString(collision.c_str(), CjkEncoding::Gbk) == U"你\u9144\u4E02");
     }
     // DBCS-aware truncation drops a lone lead byte at the cut point.
-    CHECK(cjkDbcsSafePrefixLength("A\xB0\x7DB", 2) == 1);
-    CHECK(cjkDbcsSafePrefixLength("A\xB0\x7DB", 3) == 3);
-    CHECK(cjkDbcsSafePrefixLength("A\xB0\x7DB", 10) == 4);
+    const char mixed[] = { 'A', static_cast<char>(0xB0), static_cast<char>(0x7D), 'B', '\0' };
+    CHECK(cjkDbcsSafePrefixLength(mixed, 2) == 1);
+    CHECK(cjkDbcsSafePrefixLength(mixed, 3) == 3);
+    CHECK(cjkDbcsSafePrefixLength(mixed, 10) == 4);
 
     // Unmappable non-ASCII codepoints (e.g. emoji in GBK) become '?' rather than vanishing.
     CHECK(cjkEncodeString(U"\U0001F600", CjkEncoding::Gbk) == "?");
