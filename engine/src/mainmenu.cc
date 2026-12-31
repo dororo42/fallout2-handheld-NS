@@ -904,7 +904,12 @@ MainMenuOption mainMenuWindowHandleEvents()
             }
         }
 
+#ifdef __SWITCH__
+        // Upstream Switch rule: no Esc-to-quit from root menu; only explicit quit.
+        if (_game_user_wants_to_quit == GAME_QUIT_REQUEST_EXIT) {
+#else
         if (keyCode == KEY_ESCAPE || _game_user_wants_to_quit == GAME_QUIT_REQUEST_EXIT) {
+#endif
             rc = MainMenuOption::Exit;
 
             // NOTE: Uninline.

@@ -70,7 +70,14 @@ namespace {
                 moreDrawerToggleMs = SDL_GetTicks();
                 return;
             }
+#ifdef __SWITCH__
+            // Like upstream ryandeering/fallout2-ce-switch (feature/6 disable Esc in main
+            // menu): Back/Esc on the root title menu must never quit the game. Only the
+            // explicit Exit button inside the More drawer quits on Switch.
+            choice = MainMenuOption::Invalid;
+#else
             choice = MainMenuOption::Exit;
+#endif
         }
 
         MainMenuOption choice = MainMenuOption::Invalid;
