@@ -15,12 +15,16 @@ const MAX_BODY_BYTES = 256 * 1024;
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const RATE_LIMIT_MAX = 5;
 
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Content-Encoding, X-F2-App, X-F2-Key",
-  "Access-Control-Max-Age": "86400",
+// Native Android HttpURLConnection clients do not send Origin and do not use CORS.
+// Omitting Access-Control-Allow-Origin and rejecting browser cross-origin requests
+// prevents arbitrary web pages from relaying spam through visitors' browsers
+// (which would bypass per-IP throttling with distinct real IPs).
+const RESPONSE_HEADERS = {
+  "Content-Type": "application/json; charset=utf-8",
+  "Cache-Control": "no-store",
 };
+
+const MAX_RATE_BUCKETS = 5000;
 
 // Best-effort isolate-level sliding window limiter.
 const ipBuckets = new Map();
@@ -28,21 +32,32 @@ const ipBuckets = new Map();
 function jsonResponse(status, payload) {
   return new Response(JSON.stringify(payload), {
     status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-      ...CORS_HEADERS,
-    },
+    headers: { ...RESPONSE_HEADERS },
   });
+}
+
+function isTrustedGoogleScriptUrl(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol !== "https:") return false;
+    const h = u.hostname.toLowerCase();
+    return h === "script.google.com" || h === "script.googleusercontent.com" || h.endsWith(".script.googleusercontent.com");
+  } catch {
+    return false;
+  }
 }
 
 function checkRateLimit(ip, nowMs) {
   const key = ip || "unknown";
-  if (ipBuckets.size > 2000) {
+  if (ipBuckets.size >= MAX_RATE_BUCKETS) {
     for (const [k, stamps] of ipBuckets.entries()) {
       const fresh = stamps.filter((t) => nowMs - t < RATE_LIMIT_WINDOW_MS);
       if (fresh.length === 0) ipBuckets.delete(k);
       else ipBuckets.set(k, fresh);
+    }
+    while (ipBuckets.size >= MAX_RATE_BUCKETS && ipBuckets.size > 0) {
+      const oldestKey = ipBuckets.keys().next().value;
+      ipBuckets.delete(oldestKey);
     }
   }
   const existing = ipBuckets.get(key) || [];
@@ -237,13 +252,27 @@ async function deliverViaGas(env, email) {
       throw new Error(`gas_redirect_missing_location_${resp.status}`);
     }
     const echoUrl = new URL(location, gasUrl).toString();
+    if (!isTrustedGoogleScriptUrl(echoUrl)) {
+      throw new Error("gas_untrusted_redirect_host");
+    }
     resp = await fetch(echoUrl, { method: "GET", redirect: "follow" });
   }
   if (!resp.ok) {
     throw new Error(`gas_http_${resp.status}`);
   }
+  if (resp.url) {
+    if (!isTrustedGoogleScriptUrl(resp.url)) {
+      throw new Error("gas_untrusted_final_host");
+    }
+  }
   const text = await resp.text();
-  if (text && text.includes('"ok":false')) {
+  let parsed = null;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error("gas_invalid_json_response");
+  }
+  if (!parsed || parsed.ok !== true) {
     throw new Error("gas_rejected");
   }
   return "gas";
@@ -328,8 +357,13 @@ export default {
     const url = new URL(request.url);
     const method = request.method.toUpperCase();
 
+    // Native app traffic never sends Origin or OPTIONS preflights. Refuse browser
+    // cross-origin requests outright so web pages cannot relay mail via visitors.
     if (method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: CORS_HEADERS });
+      return jsonResponse(403, { ok: false, error: "cross_origin_forbidden" });
+    }
+    if (request.headers.get("Origin")) {
+      return jsonResponse(403, { ok: false, error: "cross_origin_forbidden" });
     }
 
     if (method === "GET" && (url.pathname === "/health" || url.pathname === "/")) {

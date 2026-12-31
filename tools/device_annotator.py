@@ -29,6 +29,7 @@ import subprocess
 import sys
 import threading
 import urllib.parse
+import uuid
 import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -518,7 +519,116 @@ class AnnotatorHandler(BaseHTTPRequestHandler):
         raw = self.rfile.read(length)
         return json.loads(raw.decode("utf-8"))
 
+    def _is_loopback_host_value(self, host_value: str) -> bool:
+        v = host_value.strip().lower()
+        if not v or ":" not in v:
+            return False
+        host_part, _, port_part = v.rpartition(":")
+        return host_part in ("127.0.0.1", "localhost") and port_part == str(self.server.server_port)
+
+    def _guard_request(self, is_post: bool) -> bool:
+        if not self._is_loopback_host_value(self.headers.get("Host", "")):
+            self._send_json({"error": "Forbidden host"}, HTTPStatus.FORBIDDEN)
+            return False
+        if is_post:
+            origin = self.headers.get("Origin")
+            if origin:
+                pu = urllib.parse.urlparse(origin)
+                origin_ok = (
+                    pu.scheme in ("http", "https")
+                    and (pu.hostname or "").lower() in ("127.0.0.1", "localhost")
+                    and (pu.port is None or pu.port == self.server.server_port)
+                )
+                if not origin_ok:
+                    self._send_json({"error": "Forbidden origin"}, HTTPStatus.FORBIDDEN)
+                    return False
+            ctype = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+            if ctype != "application/json":
+                self._send_json({"error": "Content-Type must be application/json"}, HTTPStatus.UNSUPPORTED_MEDIA_TYPE)
+                return False
+        return True
+
     def do_GET(self) -> None:
+        if not self._guard_request(is_post=False):
+            return
+        self._handle_get()
+
+    def do_POST(self) -> None:
+        if not self._guard_request(is_post=True):
+            return
+        try:
+            self._handle_post()
+        except (ValueError, TypeError, KeyError, OverflowError) as exc:
+            try:
+                self._send_json({"error": f"Bad request: {exc}"}, HTTPStatus.BAD_REQUEST)
+            except OSError:
+                pass
+        except Exception as exc:
+            try:
+                self._send_json({"error": f"Internal error: {exc}"}, HTTPStatus.INTERNAL_SERVER_ERROR)
+            except OSError:
+                pass
+
+    @staticmethod
+    def _parse_export_id(value: Any) -> str:
+        export_id = str(value or "")
+        if not re.match(r"^feedback_[0-9]{8}_[0-9]{6}_[0-9a-f]{8}$", export_id):
+            raise ValueError("Invalid exportId")
+        return export_id
+
+    def _resolve_export_raw_src(self, item: Dict[str, Any], idx: int) -> Tuple[str, Path]:
+        if not isinstance(item, dict):
+            raise ValueError("item must be an object")
+        fname = ""
+        shot_id = item.get("id")
+        if shot_id:
+            with STATE_LOCK:
+                session = load_session()
+            for s in session.get("shots", []):
+                if s.get("id") == shot_id and s.get("filename"):
+                    fname = str(s["filename"])
+                    break
+        if not fname:
+            fname = str(item.get("filename") or f"shot_{idx}.png")
+        if (
+            not fname
+            or fname in (".", "..")
+            or Path(fname).name != fname
+            or "/" in fname
+            or "\\" in fname
+            or ".." in fname
+        ):
+            raise ValueError("Invalid shot filename")
+        raw_src = SHOTS_DIR / fname
+        if raw_src.is_symlink() or raw_src.resolve().parent != SHOTS_DIR.resolve():
+            raise ValueError("Shot file escapes shots directory")
+        return fname, raw_src
+
+    @staticmethod
+    def _decode_annotation_png(item: Dict[str, Any]) -> Optional[bytes]:
+        ann_data_url = str(item.get("annotatedDataUrl") or "")
+        m = re.match(r"^data:image/png;base64,(.+)$", ann_data_url, flags=re.DOTALL)
+        if not m:
+            return None
+        try:
+            return base64.b64decode(m.group(1), validate=True)
+        except Exception as exc:
+            raise ValueError(f"Invalid base64 PNG data: {exc}") from exc
+
+    @staticmethod
+    def _write_json_atomic(path: Path, obj: Any) -> None:
+        tmp = path.with_name(path.name + ".tmp")
+        try:
+            tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=2), encoding="utf-8")
+            os.replace(tmp, path)
+        finally:
+            if tmp.exists():
+                try:
+                    tmp.unlink()
+                except OSError:
+                    pass
+
+    def _handle_get(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
 
@@ -568,7 +678,7 @@ class AnnotatorHandler(BaseHTTPRequestHandler):
 
         self._send_json({"error": "Not found"}, HTTPStatus.NOT_FOUND)
 
-    def do_POST(self) -> None:
+    def _handle_post(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
 
@@ -716,45 +826,49 @@ class AnnotatorHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/export/begin":
-            ts_dir = EXPORTS_DIR / dt.datetime.now().strftime("feedback_%Y%m%d_%H%M%S")
-            ts_dir.mkdir(parents=True, exist_ok=True)
-            export_id = ts_dir.name
-            meta = {
-                "exportId": export_id,
-                "exportDir": ts_dir.resolve().as_posix(),
-                "sessionNote": str(body.get("sessionNote") or "").strip(),
-                "items": [],
-            }
-            (ts_dir / ".export_state.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+            with STATE_LOCK:
+                EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
+                ts_dir = None
+                export_id = ""
+                for _ in range(20):
+                    candidate = f"feedback_{dt.datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:8]}"
+                    candidate_dir = EXPORTS_DIR / candidate
+                    try:
+                        candidate_dir.mkdir(parents=False, exist_ok=False)
+                    except FileExistsError:
+                        continue
+                    ts_dir = candidate_dir
+                    export_id = candidate
+                    break
+                if ts_dir is None:
+                    raise RuntimeError("Unable to allocate unique export directory")
+                meta = {
+                    "exportId": export_id,
+                    "exportDir": ts_dir.resolve().as_posix(),
+                    "sessionNote": str(body.get("sessionNote") or "").strip(),
+                    "items": [],
+                }
+                self._write_json_atomic(ts_dir / ".export_state.json", meta)
             self._send_json({"ok": True, "exportId": export_id, "exportDir": meta["exportDir"]})
             return
 
         if path == "/api/export/shot":
-            export_id = str(body.get("exportId") or "")
-            if not re.match(r"^feedback_[0-9_]+$", export_id):
-                self._send_json({"error": "Invalid exportId"}, HTTPStatus.BAD_REQUEST)
-                return
+            export_id = self._parse_export_id(body.get("exportId"))
             ts_dir = EXPORTS_DIR / export_id
             state_path = ts_dir / ".export_state.json"
-            if not state_path.is_file():
-                self._send_json({"error": "Export session not found"}, HTTPStatus.NOT_FOUND)
-                return
+            raw_index = body.get("index")
+            if type(raw_index) is not int or not (1 <= raw_index <= 100000):
+                raise ValueError("index must be an integer in [1, 100000]")
+            idx = raw_index
             item = body.get("item") or {}
-            idx = int(body.get("index") or 1)
-            fname = str(item.get("filename") or f"shot_{idx}.png")
-            raw_src = SHOTS_DIR / fname
+            fname, raw_src = self._resolve_export_raw_src(item, idx)
+            ann_bytes = self._decode_annotation_png(item)
             slug = sanitize_filename(item.get("screenTag") or item.get("title") or Path(fname).stem, f"shot_{idx}")
             raw_dst = ts_dir / f"{idx:02d}_{slug}_raw{raw_src.suffix if raw_src.is_file() else '.png'}"
             ann_dst = ts_dir / f"{idx:02d}_{slug}_annotated.png"
-            if raw_src.is_file():
-                shutil.copy2(raw_src, raw_dst)
-            ann_data_url = str(item.get("annotatedDataUrl") or "")
-            m = re.match(r"^data:image/png;base64,(.+)$", ann_data_url, flags=re.DOTALL)
-            if m:
-                ann_dst.write_bytes(base64.b64decode(m.group(1)))
-            elif raw_src.is_file():
-                shutil.copy2(raw_src, ann_dst)
+
             saved_rec = {
+                "index": idx,
                 "id": item.get("id", ""),
                 "title": item.get("title", ""),
                 "screenTag": item.get("screenTag", ""),
@@ -768,36 +882,38 @@ class AnnotatorHandler(BaseHTTPRequestHandler):
                 "annotations": item.get("annotations", []),
             }
             with STATE_LOCK:
+                if not state_path.is_file():
+                    self._send_json({"error": "Export session not found"}, HTTPStatus.NOT_FOUND)
+                    return
                 meta = json.loads(state_path.read_text(encoding="utf-8"))
-                meta["items"].append(saved_rec)
-                state_path.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+                if raw_src.is_file():
+                    shutil.copy2(raw_src, raw_dst)
+                if ann_bytes is not None:
+                    ann_dst.write_bytes(ann_bytes)
+                elif raw_src.is_file():
+                    shutil.copy2(raw_src, ann_dst)
+                kept = [it for it in meta.get("items", []) if int(it.get("index", -1)) != idx]
+                kept.append(saved_rec)
+                kept.sort(key=lambda it: int(it.get("index", 0)))
+                meta["items"] = kept
+                self._write_json_atomic(state_path, meta)
             self._send_json({"ok": True, "index": idx, "annotatedPath": saved_rec["annotatedPath"]})
             return
 
         if path == "/api/export/finish":
-            export_id = str(body.get("exportId") or "")
-            if not re.match(r"^feedback_[0-9_]+$", export_id):
-                self._send_json({"error": "Invalid exportId"}, HTTPStatus.BAD_REQUEST)
-                return
+            export_id = self._parse_export_id(body.get("exportId"))
             ts_dir = EXPORTS_DIR / export_id
             state_path = ts_dir / ".export_state.json"
-            if not state_path.is_file():
-                self._send_json({"error": "Export session not found"}, HTTPStatus.NOT_FOUND)
-                return
             with STATE_LOCK:
+                if not state_path.is_file():
+                    self._send_json({"error": "Export session not found"}, HTTPStatus.NOT_FOUND)
+                    return
                 meta = json.loads(state_path.read_text(encoding="utf-8"))
-                try:
-                    state_path.unlink()
-                except OSError:
-                    pass
-            saved_files = meta["items"]
-            session_note = meta.get("sessionNote", "")
-            md_text = build_export_markdown(ts_dir.resolve(), {"sessionNote": session_note}, saved_files)
-            md_path = ts_dir / "feedback_request.md"
-            md_path.write_text(md_text, encoding="utf-8")
-            json_path = ts_dir / "feedback_request.json"
-            json_path.write_text(
-                json.dumps(
+                saved_files = sorted(meta.get("items", []), key=lambda it: int(it.get("index", 0)))
+                session_note = meta.get("sessionNote", "")
+                # Build everything in memory first; only commit files and drop state on full success.
+                md_text = build_export_markdown(ts_dir.resolve(), {"sessionNote": session_note}, saved_files)
+                json_text = json.dumps(
                     {
                         "exportedAt": dt.datetime.now().isoformat(timespec="seconds"),
                         "exportDir": ts_dir.resolve().as_posix(),
@@ -806,10 +922,21 @@ class AnnotatorHandler(BaseHTTPRequestHandler):
                     },
                     ensure_ascii=False,
                     indent=2,
-                ),
-                encoding="utf-8",
-            )
-            ai_prompt = build_ai_prompt(ts_dir.resolve(), md_path.resolve(), saved_files, session_note)
+                )
+                ai_prompt = build_ai_prompt(ts_dir.resolve(), (ts_dir / "feedback_request.md").resolve(), saved_files, session_note)
+
+                md_path = ts_dir / "feedback_request.md"
+                json_path = ts_dir / "feedback_request.json"
+                md_tmp = ts_dir / "feedback_request.md.tmp"
+                json_tmp = ts_dir / "feedback_request.json.tmp"
+                md_tmp.write_text(md_text, encoding="utf-8")
+                json_tmp.write_text(json_text, encoding="utf-8")
+                os.replace(md_tmp, md_path)
+                os.replace(json_tmp, json_path)
+                try:
+                    state_path.unlink()
+                except OSError:
+                    pass
             self._send_json({
                 "ok": True,
                 "exportDir": ts_dir.resolve().as_posix(),
@@ -826,28 +953,26 @@ class AnnotatorHandler(BaseHTTPRequestHandler):
             if not isinstance(items, list) or not items:
                 self._send_json({"error": "没有可导出的截图"}, HTTPStatus.BAD_REQUEST)
                 return
-            ts_dir = EXPORTS_DIR / dt.datetime.now().strftime("feedback_%Y%m%d_%H%M%S")
-            ts_dir.mkdir(parents=True, exist_ok=True)
+            ts_dir = EXPORTS_DIR / f"feedback_{dt.datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:8]}"
+            ts_dir.mkdir(parents=True, exist_ok=False)
             saved_files: List[Dict[str, Any]] = []
 
             for idx, item in enumerate(items, 1):
-                fname = str(item.get("filename") or f"shot_{idx}.png")
-                raw_src = SHOTS_DIR / fname
+                fname, raw_src = self._resolve_export_raw_src(item, idx)
+                ann_bytes = self._decode_annotation_png(item)
                 slug = sanitize_filename(item.get("screenTag") or item.get("title") or Path(fname).stem, f"shot_{idx}")
                 raw_dst = ts_dir / f"{idx:02d}_{slug}_raw{raw_src.suffix if raw_src.is_file() else '.png'}"
                 ann_dst = ts_dir / f"{idx:02d}_{slug}_annotated.png"
 
                 if raw_src.is_file():
                     shutil.copy2(raw_src, raw_dst)
-
-                ann_data_url = str(item.get("annotatedDataUrl") or "")
-                m = re.match(r"^data:image/png;base64,(.+)$", ann_data_url, flags=re.DOTALL)
-                if m:
-                    ann_dst.write_bytes(base64.b64decode(m.group(1)))
+                if ann_bytes is not None:
+                    ann_dst.write_bytes(ann_bytes)
                 elif raw_src.is_file():
                     shutil.copy2(raw_src, ann_dst)
 
                 saved_files.append({
+                    "index": idx,
                     "id": item.get("id", ""),
                     "title": item.get("title", ""),
                     "screenTag": item.get("screenTag", ""),
