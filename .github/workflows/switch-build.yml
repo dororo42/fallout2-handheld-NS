@@ -1,0 +1,55 @@
+name: Switch (NX) build
+
+# Cross-compiles the handheld engine to a Nintendo Switch homebrew (.nro/.nso)
+# with the official devkitPro devkitA64 image. Nothing copyrighted is shipped:
+# the artifact only contains the open-source engine binary and a README.
+
+on:
+  push:
+    branches: [switch-port, main]
+    paths:
+      - "engine/**"
+      - ".github/workflows/switch-build.yml"
+  pull_request:
+    branches: [switch-port, main]
+    paths:
+      - "engine/**"
+      - ".github/workflows/switch-build.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkita64:latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure
+        working-directory: engine
+        run: |
+          cmake -B out/build/switch -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain/switch.cmake \
+            -DFALLOUT_DIAGNOSTICS=OFF .
+
+      - name: Build
+        working-directory: engine
+        run: cmake --build out/build/switch --parallel "$(nproc)"
+
+      - name: Package
+        run: |
+          set -e
+          mkdir -p dist
+          cp engine/out/build/switch/fallout2-ce.nro dist/
+          cp engine/out/build/switch/fallout2-ce.nso dist/
+          cp engine/os/switch/README-switch.txt dist/
+          cd dist
+          zip -r "../fallout2-handheld-switch-${GITHUB_SHA::7}.zip" .
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fallout2-handheld-switch
+          path: fallout2-handheld-switch-*.zip
+          if-no-files-found: error
