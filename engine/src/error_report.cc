@@ -114,6 +114,8 @@ namespace {
     {
 #ifdef __ANDROID__
         return !devAutotestIsEnabled();
+#elif defined(__SWITCH__)
+        return true;
 #else
         return false;
 #endif
@@ -123,6 +125,10 @@ namespace {
     {
 #ifdef __ANDROID__
         return androidLogsFolder();
+#elif defined(__SWITCH__)
+        // Absolute path on SD so terminate/session flushes still land in the game
+        // folder's logs/ even while xfile.cc temporarily chdir()s elsewhere.
+        return std::string("sdmc:/switch/fallout2-handheld/logs");
 #else
         return std::string();
 #endif

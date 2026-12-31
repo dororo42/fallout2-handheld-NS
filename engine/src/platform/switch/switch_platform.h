@@ -12,8 +12,9 @@
 namespace fallout {
 
 // Mounts the SD card (sdmc:) and makes the game folder the working directory.
-// The folder is created when missing so the first launch can drop a marker
-// file the player can find. Returns true when the game folder is the cwd.
+// The folder is created when missing (an empty folder just fails later in game
+// init with a missing master.dat message and a session log).
+// Returns true when the game folder is the cwd.
 bool switchMountAndEnterGameFolder(const char* gameFolder = "sdmc:/switch/fallout2-handheld");
 
 // Unmounts the SD card. Call right before the process exits; skipping it can

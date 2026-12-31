@@ -1,5 +1,6 @@
 #include <switch.h>
 #include <string.h>
+#include <stdio.h>
 #include <fcntl.h>
 #include <unistd.h>
 
@@ -308,6 +309,23 @@ static void getCodeMemoryCapability(void)
     }
 }
 
+// Fatal setup errors that are usually caused by user file placement (missing NRO on SD
+// or SD mount failure): show a readable on-screen explanation (libnx console font is
+// ASCII-only) and exit cleanly to HOME after 10s instead of an opaque fatal error code.
+static void exitWithSetupNotice(const char *line1, const char *line2)
+{
+    consoleInit(NULL);
+    printf("\n\n  Fallout 2 Handheld - Switch forwarder\n\n");
+    if (line1) printf("  %s\n", line1);
+    if (line2) printf("  %s\n", line2);
+    printf("\n  Expected file on SD card:\n");
+    printf("    sdmc:/switch/fallout2-ce.nro\n\n");
+    printf("  Exiting to HOME menu in 10 seconds...\n");
+    consoleUpdate(NULL);
+    svcSleepThread(10ULL * 1000ULL * 1000ULL * 1000ULL);
+    svcExitProcess();
+}
+
 void loadNro(void)
 {
 
@@ -376,11 +394,11 @@ void loadNro(void)
 
     rc = fsdevMountSdmc();
     if (R_FAILED(rc))
-        diagAbortWithResult(MAKERESULT(Module_HomebrewLoader, 404));
+        exitWithSetupNotice("ERROR: Failed to mount SD card.", "Check that a FAT32/exFAT microSD card is inserted.");
 
     int fd = open(g_nextNroPath, O_RDONLY);
     if (fd < 0)
-        diagAbortWithResult(MAKERESULT(Module_HomebrewLoader, 3));
+        exitWithSetupNotice("ERROR: Cannot open fallout2-ce.nro on SD card.", "Copy fallout2-ce.nro to SD folder /switch/.");
 
     // Reset NRO path to load hbmenu by default next time.
     g_nextNroPath[0] = '\0';
