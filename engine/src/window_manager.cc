@@ -1,3 +1,4 @@
+#include "platform/switch/switch_platform.h"
 #include "window_manager.h"
 
 #include <string.h>
@@ -1560,7 +1561,10 @@ bool showMessageBox(const char* text)
     SDL_Cursor* cursor = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_ARROW);
     SDL_SetCursor(cursor);
     SDL_ShowCursor(SDL_ENABLE);
-    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, nullptr, text, nullptr);
+    switchBootTracef("showMessageBox BEGIN text='%s'", text ? text : "(null)");
+    int mbRc = SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, nullptr, text, nullptr);
+    switchBootTracef("showMessageBox END rc=%d err=%s", mbRc, SDL_GetError());
+    (void)mbRc;
     SDL_ShowCursor(SDL_DISABLE);
     SDL_SetCursor(prev);
     SDL_FreeCursor(cursor);

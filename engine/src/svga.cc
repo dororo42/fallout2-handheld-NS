@@ -1,3 +1,4 @@
+#include "platform/switch/switch_platform.h"
 #include "svga.h"
 
 #include <limits.h>
@@ -196,9 +197,12 @@ int _GNW95_init_mode_ex(int width, int height, int bpp)
         height /= scale;
     }
 
+    switchBootTracef("svga: init_window params w=%d h=%d scale=%d mode=%d", width, height, scale, (int)settings.screen.windowed);
     if (_GNW95_init_window(width, height, settings.screen.windowed, scale) == -1) {
+        switchBootTracef("svga: init_window FAILED");
         return -1;
     }
+    switchBootTracef("svga: init_window OK");
 
     if (directDrawInit(width, height, bpp) == -1) {
         return -1;
@@ -275,11 +279,14 @@ int _GNW95_init_window(int width, int height, WindowMode mode, int scale)
         windowWidth = webViewportWidth();
         windowHeight = webViewportHeight();
 #endif
+        switchBootTracef("svga: SDL_CreateWindow w=%d h=%d flags=%x", windowWidth, windowHeight, (unsigned)windowFlags);
         gSdlWindow = SDL_CreateWindow(gProgramWindowTitle, SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, windowWidth, windowHeight, windowFlags);
 
         if (gSdlWindow == nullptr) {
+            switchBootTracef("svga: SDL_CreateWindow FAILED: %s", SDL_GetError());
             return -1;
         }
+        switchBootTracef("svga: SDL_CreateWindow OK");
 
         if (!createRenderer(width, height)) {
             destroyRenderer();
@@ -597,23 +604,33 @@ bool screenIsExclusiveFullscreen()
 
 static bool createRenderer(int width, int height)
 {
+    switchBootTracef("svga: createRenderer begin w=%d h=%d", width, height);
     gSdlRenderer = SDL_CreateRenderer(gSdlWindow, -1, SDL_RENDERER_ACCELERATED);
     if (gSdlRenderer == nullptr) {
+        switchBootTracef("svga: accelerated renderer failed: %s", SDL_GetError());
         gSdlRenderer = SDL_CreateRenderer(gSdlWindow, -1, 0);
     }
     if (gSdlRenderer == nullptr) {
+        switchBootTracef("svga: createRenderer FAILED: %s", SDL_GetError());
         return false;
     }
-
+    SDL_RendererInfo rinfo;
+    if (SDL_GetRendererInfo(gSdlRenderer, &rinfo) == 0) {
+        switchBootTracef("svga: renderer created name=%s flags=%x", rinfo.name ? rinfo.name : "?", (unsigned)rinfo.flags);
+    }
     if (SDL_RenderSetLogicalSize(gSdlRenderer, width, height) != 0) {
+        switchBootTracef("svga: RenderSetLogicalSize FAILED: %s", SDL_GetError());
         return false;
     }
 
     // CE: UI texture has alpha channel to let world layer show through.
+    switchBootTracef("svga: creating streaming texture");
     gSdlTexture = SDL_CreateTexture(gSdlRenderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, width, height);
     if (gSdlTexture == nullptr) {
+        switchBootTracef("svga: CreateTexture FAILED: %s", SDL_GetError());
         return false;
     }
+    switchBootTracef("svga: createRenderer OK");
 
     SDL_SetTextureBlendMode(gSdlTexture, SDL_BLENDMODE_BLEND);
     // New texture has undefined content.

@@ -1,3 +1,4 @@
+#include "platform/switch/switch_platform.h"
 #include "mui.h"
 #include "mui_screens.h"
 
@@ -2974,7 +2975,9 @@ namespace {
         }
 
         if (action == FilesAction::LanQrSaves) {
+            switchBootTracef("prefs: runFilesAction LanQrSaves BEGIN");
             muiLanSaveTransferRun();
+            switchBootTracef("prefs: runFilesAction LanQrSaves END");
             return;
         }
 
@@ -4175,8 +4178,10 @@ void muiPreferencesScreenRun(bool inGame)
     muiPush(&screen);
 
     while (!screen.finished) {
+        switchBootHeartbeat("pref:loop_top");
         sharedFpsLimiter.mark();
 
+        switchBootHeartbeat("pref:before_input");
         int keyCode = inputGetInput();
         if (keyCode == KEY_ESCAPE || gamepadUiJustPressed(GamepadButton::B)) {
             screen.back();
@@ -4187,12 +4192,17 @@ void muiPreferencesScreenRun(bool inGame)
         }
 
         devAutotestTick();
+        switchBootHeartbeat("pref:before_render");
         renderPresent();
+        switchBootHeartbeat("pref:after_render");
 
+        switchBootHeartbeat("pref:before_pending");
         screen.runPending();
+        switchBootHeartbeat("pref:after_pending");
 
         sharedFpsLimiter.throttle();
     }
+    switchBootHeartbeat("pref:finished");
 
     muiRemove(&screen);
 }

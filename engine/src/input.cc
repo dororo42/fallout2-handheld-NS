@@ -1,3 +1,4 @@
+#include "platform/switch/switch_platform.h"
 #include "input.h"
 #include "dev_autotest.h"
 
@@ -1228,6 +1229,22 @@ void _GNW95_process_message()
         if (active != gProgramIsActive) inputSetWindowActive(active);
 #endif
         if (!SDL_PollEvent(&e)) break;
+#ifdef __SWITCH__
+        // Trace only discrete input/lifecycle events (no axis/motion spam so SD stays fast).
+        if (e.type == SDL_WINDOWEVENT) {
+            switchBootTracef("SDL ev WINDOWEVENT sub=%d data1=%d data2=%d", (int)e.window.event, e.window.data1, e.window.data2);
+        } else if (e.type == SDL_CONTROLLERBUTTONDOWN || e.type == SDL_CONTROLLERBUTTONUP) {
+            switchBootTracef("SDL ev CTRL_BTN %s sdl_btn=%u", e.type == SDL_CONTROLLERBUTTONDOWN ? "DOWN" : "UP", (unsigned)e.cbutton.button);
+        } else if (e.type == SDL_JOYBUTTONDOWN || e.type == SDL_JOYBUTTONUP) {
+            switchBootTracef("SDL ev JOY_BTN %s jbtn=%u", e.type == SDL_JOYBUTTONDOWN ? "DOWN" : "UP", (unsigned)e.jbutton.button);
+        } else if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) {
+            if (!e.key.repeat) {
+                switchBootTracef("SDL ev KEY %s scancode=%d key=%d", e.type == SDL_KEYDOWN ? "DOWN" : "UP", (int)e.key.keysym.scancode, (int)e.key.keysym.sym);
+            }
+        } else if (e.type == SDL_QUIT || e.type == SDL_APP_TERMINATING || e.type == SDL_APP_WILLENTERBACKGROUND || e.type == SDL_APP_DIDENTERFOREGROUND || (e.type >= SDL_USEREVENT && e.type < SDL_LASTEVENT)) {
+            switchBootTracef("SDL ev type=0x%x", (unsigned)e.type);
+        }
+#endif
         if (e.type == SDL_FINGERDOWN || e.type == SDL_FINGERMOTION || e.type == SDL_FINGERUP
             || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP || e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEWHEEL
             || e.type == SDL_KEYDOWN || e.type == SDL_TEXTINPUT || e.type == SDL_CONTROLLERBUTTONDOWN
@@ -1364,6 +1381,7 @@ void _GNW95_process_message()
             }
             break;
         case SDL_QUIT:
+            switchBootTracef("input: SDL_QUIT received! logging clean exit and exiting");
             touchLogExit();
             errorReportExit();
             actionLog("the game closed by the system");

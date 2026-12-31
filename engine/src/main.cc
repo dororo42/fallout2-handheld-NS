@@ -1,3 +1,4 @@
+#include "platform/switch/switch_platform.h"
 #include "main.h"
 
 #include <algorithm>
@@ -102,33 +103,44 @@ static bool commandLineDevSkipOpeningMovies = false;
 // 0x48099C
 int falloutMain(int argc, char** argv)
 {
+    switchBootTracef("falloutMain: enter");
     if (!autorunMutexCreate()) {
+        switchBootTracef("falloutMain: autorunMutexCreate failed");
         return 1;
     }
-
+    switchBootTracef("falloutMain: before falloutInit");
     if (!falloutInit(argc, argv)) {
+        switchBootTracef("falloutMain: falloutInit FAILED");
         return 1;
     }
+    switchBootTracef("falloutMain: falloutInit OK");
 
     mainParseCommandLineArguments(argc, argv);
 
     // CE: A previous run that ended unexpectedly is told in the main menu
     // (error_report.h).
     errorReportStart();
+    switchBootTracef("falloutMain: errorReportStart OK");
 
     // SFALL: Allow to skip intro movies
     int skipOpeningMovies = settings.ui.skip_opening_movies;
     if (skipOpeningMovies < 1 && !commandLineDevSkipOpeningMovies) {
+        switchBootTracef("falloutMain: MOVIE_IPLOGO begin");
         gameMoviePlay(MOVIE_IPLOGO, GameMovieFlags::FadeIn);
+        switchBootTracef("falloutMain: MOVIE_INTRO begin");
         gameMoviePlay(MOVIE_INTRO, GameMovieFlags::None);
+        switchBootTracef("falloutMain: MOVIE_CREDITS begin");
         gameMoviePlay(MOVIE_CREDITS, GameMovieFlags::None);
+        switchBootTracef("falloutMain: opening movies all end");
     } else {
         // If the splash is shown but opening movies are skipped, fade it out
         // before the main menu starts its normal fade-in.
         paletteFadeTo(gPaletteBlack);
     }
 
+    switchBootTracef("falloutMain: before mainMenuWindowInit");
     if (mainMenuWindowInit() == 0) {
+        switchBootTracef("falloutMain: mainMenuWindowInit OK, entering main menu loop");
         bool done = false;
         while (!done) {
             keyboardReset();
@@ -155,6 +167,7 @@ int falloutMain(int argc, char** argv)
             } else {
                 mainMenuRc = mainMenuWindowHandleEvents();
             }
+            switchBootTracef("mainMenu: mainMenuWindowHandleEvents returned rc=%d", (int)mainMenuRc);
             mouseHideCursor();
 
             switch (mainMenuRc) {
@@ -164,13 +177,19 @@ int falloutMain(int argc, char** argv)
                 gameMoviePlay(MOVIE_CREDITS, GameMovieFlags::None);
                 break;
             case MainMenuOption::NewGame: {
+                switchBootTracef("mainMenu: case NewGame begin");
                 mainMenuBeginSubscreen();
-                // CE: `--dev-new-game` starts with default character.
-                if (devNewGame || characterSelectorOpen() == 2) {
+                switchBootTracef("mainMenu: characterSelectorOpen begin");
+                bool devDefChar = devNewGame;
+                int charSelRc = devDefChar ? 2 : characterSelectorOpen();
+                switchBootTracef("mainMenu: characterSelectorOpen returned %d", charSelRc);
+                if (devNewGame || charSelRc == 2) {
                     mainMenuFinishSubscreen();
 
                     if (!devNewGame) {
+                        switchBootTracef("mainMenu: MOVIE_ELDER begin");
                         gameMoviePlay(MOVIE_ELDER, GameMovieFlags::StopMusic);
+                        switchBootTracef("mainMenu: MOVIE_ELDER end");
                     }
                     randomSeedPrerandom(-1);
 
@@ -187,7 +206,9 @@ int falloutMain(int argc, char** argv)
                     }
 
                     char* mapNameCopy = compat_strdup(mapName != nullptr ? mapName : _mainMap);
+                    switchBootTracef("mainMenu: _main_load_new map='%s' begin", mapNameCopy ? mapNameCopy : "?");
                     _main_load_new(mapNameCopy);
+                    switchBootTracef("mainMenu: _main_load_new OK");
                     free(mapNameCopy);
 
                     // SFALL: AfterNewGameStartHook.
@@ -257,9 +278,13 @@ int falloutMain(int argc, char** argv)
                 gameMoviePlay(MOVIE_INTRO, GameMovieFlags::PauseMusic);
                 break;
             case MainMenuOption::Options: {
+                switchBootTracef("mainMenu: case Options begin");
                 mainMenuBeginSubscreen();
-                doPreferences(true);
+                switchBootTracef("mainMenu: doPreferences(true) begin");
+                int optRc = doPreferences(true);
+                switchBootTracef("mainMenu: doPreferences returned %d, cancelSubscreen", optRc);
                 mainMenuCancelSubscreen();
+                switchBootTracef("mainMenu: case Options done, returning to menu loop");
                 break;
             }
             case MainMenuOption::Credits:
@@ -275,6 +300,7 @@ int falloutMain(int argc, char** argv)
                 break;
             case MainMenuOption::Exit:
             case MainMenuOption::Invalid:
+                switchBootTracef("mainMenu: case Exit/Invalid -> done=true (clean exit)");
                 done = true;
                 mainMenuWindowHide(true);
                 mainMenuWindowFree();

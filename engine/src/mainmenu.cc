@@ -1,3 +1,4 @@
+#include "platform/switch/switch_platform.h"
 #include "mainmenu.h"
 
 #include <algorithm>
@@ -848,6 +849,7 @@ MainMenuOption mainMenuWindowHandleEvents()
 
     MainMenuOption rc = MainMenuOption::Invalid;
     while (rc == MainMenuOption::Invalid) {
+        switchBootHeartbeat("mm:loop_top");
         if (gMainMenuExitRequested) {
             gMainMenuExitRequested = false;
             _game_user_wants_to_quit = GAME_QUIT_REQUEST_EXIT;
@@ -855,7 +857,9 @@ MainMenuOption mainMenuWindowHandleEvents()
 
         sharedFpsLimiter.mark();
 
+        switchBootHeartbeat("mm:before_input");
         int keyCode = inputGetInput();
+        switchBootHeartbeat("mm:after_input");
 
         for (MainMenuButton buttonIndex = MAIN_MENU_BUTTON_FIRST; buttonIndex < MAIN_MENU_BUTTON_COUNT; buttonIndex++) {
             int buttonKeyCode = mainMenuButtonSpecs[buttonIndex].keyCode;
@@ -926,10 +930,13 @@ MainMenuOption mainMenuWindowHandleEvents()
         }
 
         devAutotestTick();
+        switchBootHeartbeat("mm:before_render");
         renderPresent();
+        switchBootHeartbeat("mm:after_render");
         sharedFpsLimiter.throttle();
     }
 
+    switchBootHeartbeat("mm:exited");
     if (oldCursorIsHidden) {
         mouseHideCursor();
     }

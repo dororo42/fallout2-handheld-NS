@@ -1,3 +1,4 @@
+#include "platform/switch/switch_platform.h"
 #include "character_selector.h"
 
 #include <stdio.h>
@@ -194,7 +195,9 @@ int characterSelectorOpen()
             break;
         }
 
+        switchBootHeartbeat("cs:before_input");
         int keyCode = inputGetInput();
+        switchBootHeartbeat("cs:after_input");
 
         switch (keyCode) {
         case KEY_MINUS:
@@ -266,7 +269,9 @@ int characterSelectorOpen()
         }
 
         devAutotestTick();
+        switchBootHeartbeat("cs:before_render");
         renderPresent();
+        switchBootHeartbeat("cs:after_render");
         sharedFpsLimiter.throttle();
     }
 

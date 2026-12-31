@@ -1,3 +1,4 @@
+#include "platform/switch/switch_platform.h"
 #include "lan_save_transfer.h"
 
 #include <zlib.h>
@@ -2027,14 +2028,18 @@ namespace {
 
 void muiLanSaveTransferRun()
 {
+    switchBootHeartbeat("lan:before_startServer");
     LanSaveTransferScreen screen;
     screen.startServer();
+    switchBootHeartbeat("lan:after_startServer");
     muiPush(&screen);
 
     while (!screen.finished) {
+        switchBootHeartbeat("lan:loop_top");
         sharedFpsLimiter.mark();
 
         int keyCode = inputGetInput();
+        switchBootHeartbeat("lan:after_input");
         if (keyCode == KEY_ESCAPE || gamepadUiJustPressed(GamepadButton::B)) {
             screen.back();
         }
@@ -2042,9 +2047,13 @@ void muiLanSaveTransferRun()
             screen.finished = true;
         }
 
+        switchBootHeartbeat("lan:pollNetwork");
         screen.pollNetwork();
+        switchBootHeartbeat("lan:after_pollNetwork");
         devAutotestTick();
+        switchBootHeartbeat("lan:renderPresent");
         renderPresent();
+        switchBootHeartbeat("lan:after_render");
         sharedFpsLimiter.throttle();
     }
 
