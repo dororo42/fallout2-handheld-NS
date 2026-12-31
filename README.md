@@ -96,6 +96,79 @@
 
 ---
 
+## Nintendo Switch 版（大气层 Atmosphere 自制系统）
+
+本仓库已将 Nintendo Switch 移植与掌机主线合入同一 `main` 分支：**所有 Switch 引擎交叉编译与 NSP 打包均在 GitHub Actions 完成，无需也不建议在本地编译**。
+
+### 1. 产物分工（先分清 3 个包，操作顺序不乱）
+
+| 包 | 来源 | 内容 | 作用与放法 |
+|---|---|---|---|
+| **项目 SD 覆盖包**（按大气层 SD 根目录结构） | GitHub Actions `Switch (NX) build` 产物组装，或直接取组装好的 zip | `switch/fallout2-ce.nro`（引擎主程序）、`switch/fallout2-handheld/` 下的 `ce.dat/`（MiSans 字体 + 掌机中文 UI + 任务引导，项目自有资产）、`ddraw.ini`、`handheld_guide.txt`、`mods/mods_order.txt` 与 `mods/*.ini` | **不含游戏本体**。直接解压到 **SD 卡根目录**（覆盖同名配置文件，不会碰你的 `master.dat`/`critter.dat`） |
+| **可安装 NSP 前端包**（可选） | GitHub Actions `Switch (NX) build` 的 `fallout2-handheld-switch-nsp` artifact（需仓库配置 `PROD_KEYS_B64` Secret）或本地用 `switch/pack_prebuilt_forwarder_nsp.sh` 打包 | `Fallout2-Handheld-Forwarder-01F2A11CE7F2A100.nsp` + `fallout2-ce.nro` | `.nsp` 用 **DBI / Awoo Installer** 安装到 HOME 菜单（不是直接解压到 SD 目录）；安装后仍会运行 SD 卡上的 `sdmc:/switch/fallout2-ce.nro` |
+| **完整游戏目录**（用户自备） | 你合法拥有的游戏文件夹或压缩包 | `master.dat`、`critter.dat`、`data/`、`sound/`、`fallout2.cfg` 等 | 放到 **`sdmc:/switch/fallout2-handheld/`** 下（引擎启动后会 `chdir` 到此目录） |
+
+> **基线版本提醒**：引擎与 `mods_order.txt` 针对 **HF 1.6.2D（RPU 2.4.34 + 拓展 mod）** 调校。若你的游戏包是**中文简体原版《辐射 2》**（`language=CHS`、带 `data/Text/CHS/`、无 `rpu.dat`），引擎同样可以直接运行它（掌机中文 UI、MiSans 字体与中文本体文字），`mods_order.txt` 会自动跳过 `mods/` 中不存在的 HF `.dat`；但它不包含 HF 的 RPU/拓展队友内容，也不需要（不能强行混用）HF 专用的 `zz_hf162d_handheld_fix.dat`。
+
+### 2. 「放游戏数据」具体方法（推荐用电脑读卡器，几千个小文件解压最快）
+
+**为什么不建议在 Switch 端解压游戏 zip**：原版/HF 游戏目录有上千个 `data/`、`text/` 小文件，在 Switch 上用 homebrew 解压到 exFAT/FAT32 SD 卡非常慢且容易卡；用 USB3 读卡器在电脑上解压拷贝通常一两分钟完成。
+
+1. **关 Switch 机或安全退出 SD 卡访问**（大气层设置 → 托管 SD 卡 / 关机后拔卡，避免 FatFs 脏挂载损坏存档），把 SD 卡插进电脑读卡器（macOS/Linux 挂载 SD 卡分区，Windows 直接打开盘符，根目录可见 `Nintendo/`、`atmosphere/`、`switch/` 文件夹）。
+2. **把游戏本体文件拷进游戏目录**（目标目录固定为 SD 卡上的 `switch/fallout2-handheld/`）：
+   - 如果你的游戏压缩包**外面套了一层顶层文件夹**（例如解压后是 `Fallout 2/master.dat`、`Fallout 2/data/`），请进入这层文件夹，把它**里面的全部内容**（`master.dat`、`critter.dat`、`data/`、`sound/`、`fallout2.cfg` 等）复制到 SD 卡的 `switch/fallout2-handheld/` 下；
+   - **正确示例**：`sdmc:/switch/fallout2-handheld/master.dat` 存在；
+   - **错误示例**：`sdmc:/switch/fallout2-handheld/Fallout 2/master.dat`（多套一层目录会导致引擎找不到 `master.dat`！）。
+   - 游戏目录里的 `Fallout2.exe`、`ddraw.dll`、`f2_res.dll` 等 Windows 程序 CE 引擎不会加载，保留在文件夹里也不影响运行（也可手动删掉节省空间）。
+3. **把项目 SD 覆盖包解压到 SD 卡根目录**（选择「覆盖/替换同名文件」）：
+   - 覆盖后确认以下关键文件就位：
+     - `sdmc:/switch/fallout2-ce.nro`（引擎 NRO，NSP 前端也默认从这里读取它）
+     - `sdmc:/switch/fallout2-handheld/ce.dat/fonts/cjk/MiSans-Medium.ttf`（中文字体）
+     - `sdmc:/switch/fallout2-handheld/mods/mods_order.txt`（由 `mods_order_handheld.txt` 重命名而来）
+     - `sdmc:/switch/fallout2-handheld/ddraw.ini` 与 `sdmc:/switch/fallout2-handheld/handheld_guide.txt`
+4. **若你使用的是真正的 HF 1.6.2D 合并游戏目录**（`mods/` 内有 `rpu.dat` 等 HF 模组），再补上 HF 专用掌机修复层：
+   - 将 `zz_hf162d_handheld_fix.dat` 放到 `sdmc:/switch/fallout2-handheld/mods/zz_hf162d_handheld_fix.dat`；
+   - 该文件不在 git 仓库中托管（含派生脚本），可用 Python 脚本指向你自己的 HF 目录一键生成（纯 Python 数据脚本，不需要编译器）：
+     ```bash
+     python3 tools/audit_hf162d.py --game-dir "<你的 HF 1.6.2D 游戏目录>" --build-fix-only
+     ```
+     生成的 `releases/zz_hf162d_handheld_fix.dat` 拷入上述 `mods/` 即可。若是**不含 HF 模组的中文原版游戏目录，请勿放入 HF 专用修复包**。
+
+### 3. 不用拔卡：通过局域网 WebDAV 把包下载到 Switch
+
+如果你不想拔 SD 卡，也可以在电脑上起一个 WebDAV 服务指向存放压缩包的目录，然后在 Switch 上用支持 WebDAV/HTTP 的工具拉取：
+
+- **电脑端**：确认 WebDAV 监听所有网卡（不是只监听 `127.0.0.1`）且防火墙放行对应端口。先用另一台设备或手机浏览器访问 `http://<电脑局域网IP>:<端口>/`，能看到目录列表即正常（WebDAV 标准响应码为 `207 Multi-Status`）。
+- **Switch 端**：连同一 Wi-Fi（Switch 设置 → 互联网 → 测试连接看本机 IP 网段要和电脑一致）。
+  - **传 zip 到 SD**：用支持 WebDAV 文件管理的 homebrew 或 DBI / FTP 工具把 zip 下载到 SD 卡；NSP 用 **DBI 或 Awoo Installer** 从 SD 安装（NSP 不需要也不能靠解压放进目录运行）。
+  - **Sphaira 用户**：也可以直接用 Sphaira 文件浏览器找到 `sdmc:/switch/fallout2-ce.nro` 打开运行，或用 Sphaira 的「创建转发器」为 NRO 在 HOME 菜单创建图标（Sphaira 1.1.5 及修复版建议 Core Mode 保持 **3 (Default)**）。若希望获得完整应用内存，推荐下文「Title Takeover」或安装好的 NSP 前端启动。
+
+### 4. 启动方式（强烈建议用全内存模式）
+
+《辐射 2》整合包加载地图和语音资源较大，**尽量用完整应用内存模式启动**，不要用内存受限的「相册 applet 模式」：
+
+1. **方式 A（零安装，最省事）——Title Takeover**：在 HOME 菜单**按住 R 键**（或按 L/R 组合，视大气层配置）启动任意一个已安装游戏进入 hbmenu，在 `switch/` 目录运行 `fallout2-ce.nro`。此时 hbmenu 处于全内存模式。
+2. **方式 B（HOME 菜单图标）——安装本项目的 NSP 前端**：用 DBI / Awoo Installer 安装 `Fallout2-Handheld-Forwarder-01F2A11CE7F2A100.nsp`，从 HOME 菜单新图标启动（自动拉起 `sdmc:/switch/fallout2-ce.nro`，游戏正常退出后回到 HOME）。注意：用 NSP 前端时 `fallout2-ce.nro` 的文件名和位置必须严格是 `sdmc:/switch/fallout2-ce.nro`（放错位置屏幕会给出提示并 10 秒后回 HOME）。
+3. **方式 C（Sphaira 直接启动）**：在 Sphaira 文件管理器中打开 `sdmc:/switch/fallout2-ce.nro`。
+
+### 5. 操作、中文与限制
+
+- **手柄/触控**：沿用安卓掌机版的触控 HUD、双轮盘、手柄移动与轮盘交互；手柄 ABXY 默认可能为 Nintendo 物理布局，若按键方向不习惯可在「掌机与 Mod 控制中心」切换 Xbox / Switch（ABXY↔BAYX）布局。
+- **中文**：界面中文（`ce.dat` 的 MiSans 字体与 `ce.msg`）与游戏 `chs` 文本均走安卓同一代码路径。首次进入主菜单请确认中文正常显示。
+- **已知差异**：屏幕键盘为 SDL2 英文 ASCII 键盘（角色名/存档名暂不能直接用屏幕键盘输中文）；手柄震动暂不可用；无安卓 OTA 在线更新与内置压缩包导入界面。
+
+### 6. 存档与排障日志（反馈问题时发这些文件）
+
+- 存档与配置都保存在 `sdmc:/switch/fallout2-handheld/` 内（`SAVEGAME`/`SLOT*`、`fallout2.cfg`、`mods/mods_order.txt`），与电脑版格式兼容。
+- **会话日志**：`sdmc:/switch/fallout2-handheld/logs/session_latest.log`（以及轮转的 `session_prev.log`）——Switch 版已开启会话日志写入 SD 卡。
+- **操作日志**：`sdmc:/switch/fallout2-handheld/actions.log`（上一轮为 `actions.log.old`）。
+- **`std::terminate` 崩溃报告**：`sdmc:/switch/fallout2-handheld/logs/crash_latest.log`。
+- 注意：Switch 静态 NRO 无信号级崩溃捕获（`SA_SIGINFO`/`sigaltstack` 不支持），若是段错误硬崩退回 HOME，`crash_latest.log` 可能不存在，此时请提供 `logs/session_latest.log`（末尾停在何处）和 `actions.log`。
+
+详细技术说明见 [`docs/SWITCH_PORT.md`](docs/SWITCH_PORT.md)。
+
+---
+
 ## 从源码构建
 
 ### 1. 克隆仓库

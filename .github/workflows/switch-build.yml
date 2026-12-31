@@ -15,12 +15,14 @@ on:
     paths:
       - "engine/**"
       - "switch/**"
+      - "releases/**"
       - ".github/workflows/switch-build.yml"
   pull_request:
     branches: [switch-port, main]
     paths:
       - "engine/**"
       - "switch/**"
+      - "releases/**"
       - ".github/workflows/switch-build.yml"
   workflow_dispatch:
 
@@ -76,6 +78,19 @@ jobs:
           cp engine/os/switch/icon.jpg dist/forwarder-exefs/control/icon_AmericanEnglish.dat
           cp switch/pack_prebuilt_forwarder_nsp.sh dist/pack_prebuilt_forwarder_nsp.sh
           chmod +x dist/pack_prebuilt_forwarder_nsp.sh
+
+          # SD-card overlay tree laid out relative to sdmc:/ (unzip to SD root).
+          # Contains ONLY project files (engine NRO, bundled ce.dat UI/font assets,
+          # releases handheld ini overlay); NO copyrighted game data and NO NSP.
+          mkdir -p dist/SD-Overlay/switch/fallout2-handheld/mods
+          cp engine/out/build/switch/fallout2-ce.nro dist/SD-Overlay/switch/fallout2-ce.nro
+          cp engine/os/switch/README-switch.txt dist/SD-Overlay/switch/README-Fallout2-Handheld-Switch.txt
+          cp -r engine/files/ce.dat dist/SD-Overlay/switch/fallout2-handheld/ce.dat
+          cp releases/handheld_overlay/ddraw.ini dist/SD-Overlay/switch/fallout2-handheld/ddraw.ini
+          cp releases/handheld_overlay/handheld_guide.txt dist/SD-Overlay/switch/fallout2-handheld/handheld_guide.txt
+          cp releases/mods_order_handheld.txt dist/SD-Overlay/switch/fallout2-handheld/mods/mods_order.txt
+          cp releases/handheld_overlay/mods/*.ini dist/SD-Overlay/switch/fallout2-handheld/mods/
+          (cd dist/SD-Overlay && find . -type f -exec sha256sum {} + > SHA256SUMS.txt)
 
           (cd dist && sha256sum fallout2-ce.nro fallout2-ce.nso \
             forwarder-exefs/exefs/main forwarder-exefs/exefs/main.npdm \
