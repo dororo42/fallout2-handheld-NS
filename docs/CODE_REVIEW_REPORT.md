@@ -265,7 +265,7 @@
 #### C-12 🟡 局域网传档 PIN 全局锁定优先于正确 PIN（无认证/跨站 DoS）与请求头慢连接占满槽位
 - 位置：`lan_save_transfer.cc:1641-1655`、`:1813-1825`（锁定判断先于 PIN 比较）、`:1739-1782`（`lastActiveMs` 每收 1 字节即续期，无请求头绝对期限，`clients` 上限 6）。
 - 修复：
-  - 在 `lanTransferDetail`（纯逻辑区，已进 `lan_save_transfer_test`）新增 `enum class PinGateResult { Allow, Locked429, RejectAndCountFailure }` 与 `decidePinGate(bool pinMatches, bool currentlyLocked)`：PIN 匹配恒返回 `Allow`（调用方随后 `recordSuccess()`）；不匹配且锁定返回 `Locked429`（不计失败不延长锁）；不匹配未锁定返回 `RejectAndCountFailure`（计失败并拒绝）。两个 PIN 检查点统一调用它（PIN 比较需先算 `constantTimeEqual` 再调 `decidePinGate`）。
+  - 在 `lanTransferDetail`（纯逻辑区，已进 `lan_save_transfer_test`）新增 `enum class PinGateAction { Allow, RateLimited, RejectAndRecordFailure }` 与 `decidePinGate(bool pinMatches, bool currentlyLocked)`：PIN 匹配恒返回 `Allow`（调用方随后 `recordSuccess()`）；不匹配且锁定返回 `RateLimited`（不计失败不延长锁）；不匹配未锁定返回 `RejectAndRecordFailure`（计失败并拒绝）。两个 PIN 检查点统一调用它（PIN 比较需先算 `constantTimeEqual` 再调 `decidePinGate`）。
   - 慢连接头期限：在 `lanTransferDetail` 新增 wrap-safe 纯函数 `isClientHeaderTimedOut(std::uint32_t acceptedMs, std::uint32_t nowMs, std::uint32_t headerTimeoutMs = 10000u)`，在 `ClientConn` 记录接入时刻，对请求头尚未解析完成的连接额外检查该绝对头期限（不依赖滑动 `lastActiveMs`），到期即关闭连接。注意回绕安全与 `acceptedMs` 初始化一致性。
 - 验证：`lan_save_transfer_test.cc` 测 `decidePinGate` 三态与锁定期正确 PIN 可解锁；`isClientHeaderTimedOut` 普通/边界/`uint32_t` 回绕差值测试。
 
@@ -312,14 +312,14 @@
 - 位置：`engine/src/window.cc:1170-1240`；`chs_font_manager.cc:592-605`（`chsGetCharacterWidthImpl` 对非空格字节返回 `wordSpacing + letterSpacing` 而 `window.cc` 又加一次 `fontGetLetterSpacing()`，且 `chsGetStringWidthImpl` 用 `characterAdvance` 口径不同）；调用方 `dialog.cc:332-340`（`_printStr`）、`movie.cc:746`、`windowWrapLine*` 系列。
 - Python 逐语句实证：`"abc\ndef"`、`maxLength=200` 输出 `['abc', '', '', ...]` 无限循环；无空格中文与超宽长词同样无限空串循环。
 - 修复：
-  - 新建纯逻辑模块 `engine/src/word_wrap_logic.h` / `.cc`：函数 `std::vector<std::string> wrapTextToLines(const char* text, int maxWidth, int indent, const std::function<int(const char*, int* byteLen)>& charWidth)`。算法对每个字符通过回调取得 `{width, byteLen}`（调用方传入避免劈开 GBK/Big5 双字节字节的字节步长），循环按「当前行起点 `pos` 严格前进」不变量推进：
+  - 新建纯逻辑模块 `engine/src/window_word_wrap_logic.h` / `.cc`：函数 `std::vector<std::string> wrapTextToLines(const char* text, int maxWidth, int indent, const std::function<int(const char*, int* byteLen)>& charWidth)`。算法对每个字符通过回调取得 `{width, byteLen}`（调用方传入避免劈开 GBK/Big5 双字节字节的字节步长），循环按「当前行起点 `pos` 严格前进」不变量推进：
     - 遇换行符：取 `[lineStart, nlPos)` 为一行（去除末尾空格），`pos = nlPos + 1`，确保消费 `\n`；
     - 普通行：从 `lineStart` 累加字符宽度至下一字符超 `maxWidth` 或到 `\0`/`\n`，记录最后字符边界 `fitEnd` 与行内最后一个空格位置 `lastSpace`（及空格前切点 `spaceBreak`）；
     - 若存在合法空格切点 `spaceBreak > lineStart` 则在该处断行（去掉行尾空格、跳过下一行开头空格），否则在 `fitEnd` 硬断行；若连一个完整字符都放不下（`fitEnd == lineStart`），强制推进 1 个完整字符（保证必终止且永不产出死循环空串）；
     - `indent` 仅参与首行宽度预算（与原 `width = indent` 初始一致），`text` 为空或无剩余字符时正确收尾。
-  - `window.cc` 的 `windowWordWrap` 改为调用 `wrapTextToLines` 并把结果用 `internal_malloc_safe` 分配为原有 `char**`（`windowFreeWordList` 释放方式完全不变）；字符回调用 `fontGetCharacterWidth` 测单字节宽，字节步长根据当前 `chsFontsActive()`（或现有 DBCS 字符长度接口）对 GBK/Big5 lead byte 取 2，确保不劈汉字。
+  - `window.cc` 的 `windowWordWrap` 改为调用 `windowWordWrapLines` 并把结果用 `internal_malloc_safe` 分配为原有 `char**`（`windowFreeWordList` 释放方式完全不变）；字符回调用 `fontGetCharacterWidth` 测单字节宽，字节步长根据当前 `chsFontsActive()`（或现有 DBCS 字符长度接口）对 GBK/Big5 lead byte 取 2，确保不劈汉字。
   - `chsGetCharacterWidthImpl`：空格返回 `wordSpacing`；非 ASCII 字节返回 `std::max(1, wordSpacing)`（半宽每字节、两字节约全宽，不重复含 `letterSpacing`）；ASCII 返回 `getGlyph(byte)->advance`（无 `letterSpacing`，对齐 stock `interfaceFontGetCharacterWidthImpl` 契约）。
-- 验证（TDD 新增纯单测 `word_wrap_logic_test` 加入 `ce_unit_tests`）：
+- 验证（TDD 新增纯单测 `window_word_wrap_test` 加入 `ce_unit_tests`）：
   - 含 `\n` 多行（含连续 `\n`、末尾 `\n`、以 `\n` 开头）全部有限返回且无无限空串；
   - 无空格英文长词按宽度硬断且拼接还原所有非空格字符；
   - 模拟 GBK 双字节回调下中文长句不产生半字切片、总消费字节与输入一致、空行不产生死循环；
@@ -426,7 +426,7 @@
 | 任务库生成与数据一致性 | `python3 -B tools/build_quest_guidance_db.py --verify-bundled`（只读校验，不写产物） | `tools-check` 同步执行（如需） |
 | Worker JS | `node tools/feedback_relay_worker/worker_test.mjs`（纯脚本无构建） | `ci.yml` `tools-check` 执行 |
 | Web Python 与脚本序列化 | `python3 engine/tests/script_serialization_test.py`、`(cd engine && python3 -B -m unittest discover -s os/web -p 'test_*.py')` | `ci.yml` `cpp-tests`；`android-release.yml` 补脚本序列化 |
-| C++ 纯逻辑与新增纯模块单测（29+ 项） | 不本机编译 | PR 阶段先推「接口骨架/现状 + 失败测试」在 `cpp-tests`（ASan+UBSan，Debug）跑出**红灯**并记录 run；随后推实现修复 commit 跑出**绿灯**；新增 `object_destroy_watch_test`、`word_wrap_logic_test`、`jni_utf8_test` 加入 `ce_unit_tests` |
+| C++ 纯逻辑与新增纯模块单测（29+ 项） | 不本机编译 | PR 阶段先推「接口骨架/现状 + 失败测试」在 `cpp-tests`（ASan+UBSan，Debug）跑出**红灯**并记录 run；随后推实现修复 commit 跑出**绿灯**；新增 `object_destroy_watch_test`、`window_word_wrap_test`、`jni_utf8_test` 加入 `ce_unit_tests` |
 | Java JUnit 与 3 个 `*TestMain` | 不本机跑 `javac`/Gradle | PR 阶段在 `android-jvm-tests` 跑出新增测试**红灯**，修复后跑**绿灯** |
 | 全量引擎 C++ NDK 编译与链接 | 不本机跑 NDK/CMake 构建 | `ci.yml` 新增 `android-native-compile` job 对每次 PR/push 跑 `./gradlew assembleDebug -PabiFilters=arm64-v8a` |
 
@@ -436,11 +436,48 @@
 - 提交规范（`ub-mode`）：小而有序的显式路径 `git add <具体文件>`（绝不 `git add .` / `-A`，绝不提交 `handoffs/`、签名材料或本机路径），每条 commit 说明 **why / what changed / how verified**；提交前跑 `git diff --check` 与密钥/路径扫描。
 - `handoffs/` 交接套件严格只存本地，由 `.gitignore` 排除，不进入任何 commit 或远端。
 
-### 5.3 红/绿验证结果回填区
+### 5.3 实测红/绿验证结果（真实记录）
 
-> 以下将在各批 CI 与本地测试完成后回填真实 run ID、失败用例与通过结果。
+#### 本地红灯与绿灯（Python / Node，无编译）
 
-- Python 本地红灯：（待回填）
-- Python / Node 本地绿灯：（待回填）
-- C++ / Java CI 红灯 run：（待回填）
-- C++ / Java / Android Native Compile CI 绿灯 run：（待回填）
+- **Python 红灯**：新增 `tools/tests/test_tools_hardening.py`（13 项）后，未改实现前运行 `python3 -B -m unittest discover -s tools/tests -p 'test_*.py'` 输出 `Ran 13 tests ... FAILED (failures=8, errors=3)`（11 项失败/错误全部命中预期原因：Host 检查返回 200 而非 403、绝对路径 filename 导出返回 200 而非 400、`exportId` 同秒碰撞、`index=0` 未拒绝、`finish` 异常直接 TCP 断连 `RemoteDisconnected` 且状态文件被删、`strict` 参数不存在、重复键未抛 `ValueError`、`verify_ce_dat_asset_parity` 缺失等）。
+- **Worker 红灯**：`node tools/feedback_relay_worker/worker_test.mjs` 在实现前输出 2 项失败（`OPTIONS` 预检返回 204 且 `ACAO: *`；GAS 返回 200 HTML 时 Worker 返回 `200 {"ok":true,...,"backend":"gas"}`）。
+- **Python / Node 绿灯**：修复后 13/13 Python 测试 `OK`、Worker 测试 `All worker tests passed`；`build_quest_guidance_db.py --verify-bundled` 输出 PASS（157 项任务 0 警告，157/157 三语提示齐全且 0 缺字，说明 strict 校验与原子写未改变任何合法产物字节）。
+
+#### GitHub Actions CI 红灯（TDD 先证失败）
+
+- **红灯 PR**：`https://github.com/dororo42/fallout2-handheld-NS/pull/1`（Draft PR，base `dororo42/fallout2-handheld-NS:main`）。
+- **红灯 CI run**：`52920540116`（提交 `0ade36d`，含测试与保持现状语义的模块接口骨架）。
+  - `Tools & Version Hygiene`：**通过**（证明 CI 上的 Python/Node/bundled 测试正常）。
+  - `Android ARM64 Native Engine Build`（新增门禁）：**通过**（证明骨架与 `object.cc`/`input.cc` 接线在 NDK 下完整编译链接）。
+  - `C++ & Web Unit Tests`：**失败，13/32 项 C++ 测试运行时断言失败**（零编译错误、零 Sanitizer 错误）——失败项恰为：`save_catalog_test`、`combat_tactics_logic_test`、`cheat_controller_test`、`message_dbcs_test`、`quest_tracker_test`、`lan_save_transfer_test`、`cjk_charset_test`、`game_language_test`、`p0_regressions_test`、`quest_guidance_test`、`object_destroy_watch_test`（打印 `depth 60 expected destroyed=1`）、`window_word_wrap_test`、`jni_utf8_test`；其余 19 项原测试全部通过（未破坏既有功能基线）。
+  - `Android JVM Tests`：Gradle `testDebugUnitTest` 编译通过并运行，新增 3 个目标测试全部 `AssertionError` 失败：`FeedbackClientTest.endpointManifestAndFailoverCapAttemptCount`、`GameFilesTest.stagingSinkRejectsShortStreamAgainstDeclaredSize`、`GameSavesTest.journalReplayAfterMovesCompletedKeepsNewSave`（123 tests completed, 3 failed, 1 skipped；符合预期的红灯）。
+
+#### GitHub Actions CI 绿灯（修复后全量通过）
+
+- **最终绿灯 CI run**：`52923293721`（提交 `f2225f15a9626e2914cf0da4fd174abb3f4b9479`），全部 4 个 job **`success`**：
+  | Job | Job ID | 结果 | 关键输出 |
+  |---|---|---|---|
+  | C++ & Web Unit Tests | `163848302633` | ✅ success | **32/32 tests passed (100%)**（ASan+UBSan Debug）；`script_serialization_test.py` PASS（2328 + 608 用例）；`os/web` Python 测试 21 项通过 |
+  | Android JVM Tests | `163848303071` | ✅ success | Gradle `testDebugUnitTest` BUILD SUCCESSFUL（含全部新增 JUnit 测试）；3 个独立 `javac` `*TestMain`（含 `GameLanguageTestMain: ok` 新增 `schinese`/`tchinese` 断言）全部通过 |
+  | Tools & Version Hygiene | `163848303031` | ✅ success | VERSION 一致与语法检查、`tools/tests` unittest、bundled 任务库离线校验、Node Worker 测试全部通过 |
+  | Android ARM64 Native Engine Build | `163848303148` | ✅ success | `./gradlew assembleDebug -PabiFilters=arm64-v8a`（NDK 27.3.13750724 + CMake 3.22.1）完整编译链接全部引擎 C++ 源码与 `libfallout2-import.so` |
+
+- 新增测试目标全部通过：`object_destroy_watch_test`、`window_word_wrap_test`、`jni_utf8_test`（连同原有 29 项共 **32 项** C++ 测试，全部带 `-UNDEBUG`，且 3 个文件共 225 处 `assert` 已改为副作用保留的 `CHECK`）。
+
+## 六、执行日志（`ub-mode` Keep a Log）
+
+1. **克隆与环境**：默认本机 `127.0.0.1:10800` 代理隧道超时，按用户建议改用局域网代理 `http://192.168.2.153:16492` 成功克隆并写入该仓库本地 git 配置；核对 `AGENTS.md` 与 `engine/AGENTS.md` 以及用户全局纪律（编译构建只在 GitHub Actions，不在本机手工编译；不发布版本时不递增版本号、不打 tag）。
+2. **审查与独立复核**：7 领域并行子代理初审约 75 项发现；主线程逐条核对源码/调用链，并用 Python 模拟 `windowWordWrap` 指针推进（证实 `\n`、无空格长词、GBK 中文三种输入都死循环空串分配）、模拟存档日志重放与覆盖槽位重叠、按 Python `gbk`/`big5` 标准表核对编码，据此**推翻**了 `ApplyLoadout` 标志污染误报（`item.cc:495` 已清 `OBJECT_EQUIPPED`），**校准**了 `objectGetCarriedQuantityByProtoId` 的 `ObjectData` struct/union 定级。
+3. **评估成文**：先提交 `docs/CODE_REVIEW_REPORT.md`（commit `c0cbf1a`）。
+4. **批次 A（Python/Worker）本地红绿**：先写测试跑出 11/13 失败 + Worker 2 失败，再实现修复至本地全绿，提交 `329230f`。
+5. **CI / CMake 门禁与 TDD 红灯**：新增 `android-native-compile`（补原 CI 从不编译全引擎 native 的盲区）、`tools-check` 运行 Python/Worker/bundled 测试、`-UNDEBUG` 与 `assert`->`CHECK`；写入 C++/Java 失败测试及保持现状语义的接口骨架，提交 `1b6a19f`、`08596ac`、`0ade36d` 并推送分支、开 Draft PR 跑出红灯 `52920540116`。
+6. **修复实现与有序提交**：分 4 个内聚提交实现 Java、纯逻辑、引擎生命周期/边界、UI/JNI/崩溃黑盒修复（`dc3edba`、`ed746ca`、`3b68fc8`、`d821f50`）。CI 迭代过程中每次失败均拉日志一次性定位根因后单点修复，无盲目试错：
+   - `52921855028`：watch 友元声明缺失 + `ProblemDialog` 局部变量名与 lambda 形参同名（commit `1baacde` 修复）；
+   - `52922246113`：整串合法 UTF-8 测试串绕过流内嗅探的测试夹具问题、30% 阈值测试期望笔误、`p0` lambda 内 CHECK 返回类型 UB、`paths.cc` 子目录 include 路径（commit `594d4d2` 修复，同时 JVM 测试已转绿）；
+   - `52922709486`：全引擎 NDK 编译已转绿、31/32 C++ 通过，仅剩测试字面量 `"A\xB0\x7DB"` 触发 C++ `\x` 贪婪十六进制解析（commit `f2225f1` 改为显式字节数组并全仓扫描同类写法）；
+   - `52923293721`：**全绿通过**。
+7. **已知验证边界（诚实声明）**：
+   - 本次未递增 `VERSION`、未打 tag、未发布 APK/Release；远端仓库未配置 `ANDROID_RELEASE_KEYSTORE_*` 签名 secrets（属预期，发布不在本次范围内）。
+   - HUD 触控热区/重叠/ID 前缀、VATS 小高度布局、任务引导失败态文案展示等真机交互项已通过 CI 编译与纯逻辑/不变量测试，但按 `engine/AGENTS.md` 约定，**真机画面与手感仍需后续实机抽查确认**（候选修复状态，不冒充已完成真机验证）。
+   - 第四节列出的「后续专项」（如信号内 `_Unwind_Backtrace` 改无锁 FP 遍历、每线程 altstack、LAN ZIP 后台 worker 化、爆炸 `Attack` 全活动实例销毁同步表、装备预设两入口原子合并与回滚、RPU 新增任务行五元组补插、`COMPAT_MAX_PATH` 260 全局扩容等）已给出明确方案，建议作为下一专项推进。
