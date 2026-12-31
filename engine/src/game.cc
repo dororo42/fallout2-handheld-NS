@@ -1,3 +1,4 @@
+#include "platform/switch/switch_platform.h"
 #include "game.h"
 #include "platform/git_version.h"
 
@@ -168,36 +169,53 @@ int gameInitWithOptions(const char* windowTitle, bool isMapper, int font, Window
 {
     char path[COMPAT_MAX_PATH];
 
+    switchBootTracef("ginit: gameMemoryInit begin");
     if (gameMemoryInit() == -1) {
+        switchBootTracef("ginit: gameMemoryInit FAILED");
         return -1;
     }
+    switchBootTracef("ginit: gameMemoryInit OK");
 
     // Sfall config should be initialized before game config, since it can
     // override it's file name.
+    switchBootTracef("ginit: sfallConfigInit begin");
     sfallConfigInit(argc, argv);
+    switchBootTracef("ginit: sfallConfigInit OK");
 
     // SFALL: Execute all code that should be executed BEFORE game init
+    switchBootTracef("ginit: sfallOnBeforeGameInit begin");
     sfallOnBeforeGameInit();
+    switchBootTracef("ginit: sfallOnBeforeGameInit OK");
 
+    switchBootTracef("ginit: settingsInit begin");
     settingsInit(isMapper, argc, argv);
+    switchBootTracef("ginit: settingsInit OK lang='%s' res=%dx%d mode=%d", settings.system.language.c_str(), settings.screen.resolution_x, settings.screen.resolution_y, (int)settings.screen.windowed);
 
-    debugModeInit(settings.debug.mode.c_str());
+    switchBootTracef("ginit: debugModeInit OK");
 
     gIsMapper = isMapper;
 
+    switchBootTracef("ginit: gameDbInit begin");
     if (gameDbInit() == -1) {
+        switchBootTracef("ginit: gameDbInit FAILED");
         settingsExit(false);
         sfallConfigExit();
         return -1;
     }
+    switchBootTracef("ginit: gameDbInit OK, gameLanguageInit begin");
     gameLanguageInit();
+    switchBootTracef("ginit: gameLanguageInit OK");
 
     // Content config reads from the VFS, so it must be initialized after gameDbInit.
+    switchBootTracef("ginit: contentConfigInit begin");
     contentConfigInit();
+    switchBootTracef("ginit: contentConfigInit OK");
 
     // Message list repository is considered a specialized file manager, so
     // it should be initialized early in the process.
+    switchBootTracef("ginit: messageListRepositoryInit begin");
     messageListRepositoryInit();
+    switchBootTracef("ginit: messageListRepositoryInit OK");
 
     programWindowSetTitle(windowTitle);
 
@@ -215,11 +233,17 @@ int gameInitWithOptions(const char* windowTitle, bool isMapper, int font, Window
     }
 
     programWindowSetTitle(visibleWindowTitle);
+    switchBootTracef("ginit: windowInit begin");
     windowInit(1, flags);
+    switchBootTracef("ginit: windowInit OK");
+    switchBootTracef("ginit: paletteInit begin");
     paletteInit();
+    switchBootTracef("ginit: paletteInit OK");
 
     // SFALL: Execute all code that should be executed ON game init
+    switchBootTracef("ginit: sfallOnGameInit begin");
     sfallOnGameInit();
+    switchBootTracef("ginit: sfallOnGameInit OK");
 
     const char* language = settings.system.language.c_str();
     if (compat_stricmp(language, FRENCH) == 0) {
@@ -232,21 +256,29 @@ int gameInitWithOptions(const char* windowTitle, bool isMapper, int font, Window
         keyboardSetLayout(KEYBOARD_LAYOUT_SPANISH);
     }
 
+    switchBootTracef("ginit: interfaceFontsInit begin");
     interfaceFontsInit();
+    switchBootTracef("ginit: interfaceFontsInit OK");
     // A Chinese/Big5 font pack takes over fonts 100..110; without one the
     // stock AAF interface fonts remain the source of those sizes.
+    switchBootTracef("ginit: chsFontsInit begin");
     if (chsFontsInit() != 0) {
         fontManagerAdd(&gModernFontManager);
     }
+    switchBootTracef("ginit: chsFontsInit done");
     fontSetCurrent(font);
+    switchBootTracef("ginit: fontSetCurrent done");
 
     // CE: Which characters the texts mean, by the fonts just loaded.
+    switchBootTracef("ginit: gameCharsetInit begin");
     gameCharsetInit();
+    switchBootTracef("ginit: gameCharsetInit OK");
 
     // SFALL: Allow to skip splash screen
     int skipOpeningMovies = settings.ui.skip_opening_movies;
 
     // load preferences before Splash screen to get proper brightness
+    switchBootTracef("ginit: _init_options_menu begin");
     if (_init_options_menu() != 0) {
         debugPrint("Failed on init_options_menu\n");
         return -1;
@@ -254,8 +286,11 @@ int gameInitWithOptions(const char* windowTitle, bool isMapper, int font, Window
 
     debugPrint(">init_options_menu\n");
 
+    switchBootTracef("ginit: _init_options_menu OK, showSplash check skip=%d", skipOpeningMovies);
     if (!gIsMapper && skipOpeningMovies < 2) {
+        switchBootTracef("ginit: showSplash begin");
         showSplash();
+        switchBootTracef("ginit: showSplash end");
     }
 
     screenshotHandlerConfigure(KEY_F12, gameTakeScreenshot);
@@ -267,6 +302,7 @@ int gameInitWithOptions(const char* windowTitle, bool isMapper, int font, Window
     skillsInit();
     statsInit();
 
+    switchBootTracef("ginit: basic stats/skills inits done, partyMembersInit begin");
     if (partyMembersInit() != 0) {
         debugPrint("Failed on partyMember_init\n");
         return -1;
@@ -280,12 +316,14 @@ int gameInitWithOptions(const char* windowTitle, bool isMapper, int font, Window
     aiInit();
     inventoryResetDude();
 
+    switchBootTracef("ginit: critter/inventory inits done, gameSoundInit begin");
     if (gameSoundInit() != 0) {
         debugPrint("Sound initialization failed.\n");
     }
 
     debugPrint(">gsound_init\t");
 
+    switchBootTracef("ginit: gameSoundInit done, movieInit begin");
     movieInit();
     debugPrint(">initMovie\t\t");
 
@@ -306,6 +344,7 @@ int gameInitWithOptions(const char* windowTitle, bool isMapper, int font, Window
     // SFALL: Hero Appearance's setting, before the art (`artInit`).
     heroAppearanceInit();
 
+    switchBootTracef("ginit: movie/moviefx inits done, isoInit begin");
     if (isoInit() != 0) {
         debugPrint("Failed on iso_init\n");
         return -1;
@@ -320,6 +359,7 @@ int gameInitWithOptions(const char* windowTitle, bool isMapper, int font, Window
 
     debugPrint(">gmouse_init\t");
 
+    switchBootTracef("ginit: mouseInit done, protoInit begin");
     if (protoInit() != 0) {
         debugPrint("Failed on proto_init\n");
         return -1;
@@ -330,6 +370,7 @@ int gameInitWithOptions(const char* windowTitle, bool isMapper, int font, Window
     animationInit();
     debugPrint(">anim_init\t");
 
+    switchBootTracef("ginit: animInit done, scriptsInit begin");
     if (scriptsInit() != 0) {
         debugPrint("Failed on scr_init\n");
         return -1;
@@ -351,6 +392,7 @@ int gameInitWithOptions(const char* windowTitle, bool isMapper, int font, Window
 
     debugPrint(">scr_game_init\t");
 
+    switchBootTracef("ginit: scr_game_init done, wmWorldMap_init begin");
     if (wmWorldMap_init() != 0) {
         debugPrint("Failed on wmWorldMap_init\n");
         return -1;
@@ -361,15 +403,18 @@ int gameInitWithOptions(const char* windowTitle, bool isMapper, int font, Window
     characterEditorInit();
     debugPrint(">CharEditInit\t");
 
+    switchBootTracef("ginit: characterEditorInit done, pipboy/questTracker init begin");
     pipboyInit();
     questTrackerInit();
     questGuidanceInit();
     debugPrint(">pip_init\t\t");
 
+    switchBootTracef("ginit: questGuidanceInit done, loadsave init begin");
     _InitLoadSave();
     lsgInit();
     debugPrint(">InitLoadSave\t");
 
+    switchBootTracef("ginit: loadsave init done, gameDialogInit begin");
     if (gameDialogInit() != 0) {
         debugPrint("Failed on gdialog_init\n");
         return -1;
@@ -425,6 +470,7 @@ int gameInitWithOptions(const char* windowTitle, bool isMapper, int font, Window
         messageListLoad(&gCeMessageList, path);
     }
 
+    switchBootTracef("ginit: ce.msg loaded, scriptsDisable begin");
     if (scriptsDisable() != 0) {
         debugPrint("Failed on scr_disable\n");
         return -1;
@@ -442,6 +488,7 @@ int gameInitWithOptions(const char* windowTitle, bool isMapper, int font, Window
     // SFALL
     premadeCharactersInit();
 
+    switchBootTracef("ginit: premade inits done, sfall vars/lists init begin");
     if (!sfall_gl_vars_init()) {
         debugPrint("Failed on sfall_gl_vars_init");
         return -1;
@@ -474,7 +521,9 @@ int gameInitWithOptions(const char* windowTitle, bool isMapper, int font, Window
     messageListRepositorySetStandardMessageList(STANDARD_MESSAGE_LIST_MISC, &gMiscMessageList);
 
     // SFALL: Execute all code that should be executed AFTER game init
+    switchBootTracef("ginit: sfall inits done, sfallOnAfterGameInit begin");
     sfallOnAfterGameInit();
+    switchBootTracef("ginit: ALL COMPLETE return 0");
 
     return 0;
 }
@@ -1512,12 +1561,16 @@ static int gameDbInit()
     // Resulting chain (head = highest priority):
     //   master_patches > critter_patches > mods > patchXXX.dat > ce.dat > f2_res_dat > critter.dat > master.dat
 
+    switchBootTracef("gameDbInit: opening master_dat='%s' critter_dat='%s'", master_dat_path ? master_dat_path : "null", critter_dat_path ? critter_dat_path : "null");
     if (dbOpen(master_dat_path) == -1) {
+        switchBootTracef("gameDbInit: master.dat FAILED");
         showMessageBox("Could not find the master datafile. Please make sure the FALLOUT CD is in the drive and that you are running FALLOUT from the directory you installed it to.");
         return -1;
     }
 
+    switchBootTracef("gameDbInit: master.dat OK");
     if (dbOpen(critter_dat_path) == -1) {
+        switchBootTracef("gameDbInit: critter.dat FAILED");
         showMessageBox("Could not find the critter datafile. Please make sure the FALLOUT CD is in the drive and that you are running FALLOUT from the directory you installed it to.");
         return -1;
     }
@@ -1525,10 +1578,13 @@ static int gameDbInit()
     const char* highResPatchDatPath = settings.system.f2_res_dat_path.c_str();
     if (*highResPatchDatPath != '\0' && compat_access(highResPatchDatPath, 0) == 0) {
         debugPrint("Loading HRP data mod: %s\n", highResPatchDatPath);
+        switchBootTracef("gameDbInit: critter OK, highResPatchDat='%s'", highResPatchDatPath);
         dbOpen(highResPatchDatPath);
     }
 
+    switchBootTracef("gameDbInit: loading base ce.dat");
     TryLoadBaseCEMod();
+    switchBootTracef("gameDbInit: ce.dat done");
 
     char* path_file_name_template = nullptr;
     configGetString(&gSfallConfig, SFALL_CONFIG_MISC_KEY, SFALL_CONFIG_PATCH_FILE, &path_file_name_template);
@@ -1546,13 +1602,17 @@ static int gameDbInit()
         dbOpen(filename);
     }
 
+    switchBootTracef("gameDbInit: patch%03d loop done, sfallLoadMods begin");
     sfallLoadMods();
+    switchBootTracef("gameDbInit: sfallLoadMods OK");
 
     if (critter_patches_path != nullptr) {
+        switchBootTracef("gameDbInit: critter_patches='%s'", critter_patches_path);
         dbOpen(critter_patches_path);
     }
 
     if (master_patches_path != nullptr) {
+        switchBootTracef("gameDbInit: master_patches='%s'", master_patches_path);
         dbOpen(master_patches_path);
     }
 

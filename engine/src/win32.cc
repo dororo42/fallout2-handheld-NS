@@ -67,6 +67,9 @@ const char* getMacOsBundleResourcesPath()
 
 int main(int argc, char* argv[])
 {
+#ifdef __SWITCH__
+    switchBootTracef("win32 main: entered");
+#endif
     scanUnimplementdParseCommandLineArguments(argc, argv);
 
     int rc;
@@ -131,7 +134,11 @@ int main(int argc, char* argv[])
     // asks for text input (character name, save slot name); opt in.
     SDL_SetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD, "1");
 #endif
-    switchMountAndEnterGameFolder();
+    switchBootTracef("win32 main: before switchMountAndEnterGameFolder");
+    bool mountedOk = switchMountAndEnterGameFolder();
+    char cwdBuf[512] = {};
+    const char* cwdPtr = getcwd(cwdBuf, sizeof(cwdBuf));
+    switchBootTracef("win32 main: after mount ok=%d cwd=%s", mountedOk ? 1 : 0, cwdPtr ? cwdPtr : "?");
 #endif
 
 #ifdef __EMSCRIPTEN__
@@ -140,15 +147,26 @@ int main(int argc, char* argv[])
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
 #endif
 
+#ifdef __SWITCH__
+    switchBootTracef("win32 main: before SDL_Init");
+#endif
     if (SDL_Init(SDL_INIT_AUDIO | SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) {
+#ifdef __SWITCH__
+        switchBootTracef("win32 main: SDL_Init FAILED: %s", SDL_GetError());
+#endif
         return EXIT_FAILURE;
     }
+#ifdef __SWITCH__
+    switchBootTracef("win32 main: SDL_Init OK");
+#endif
 
     atexit([] {
         audioEngineExit();
         SDL_Quit();
 #ifdef __SWITCH__
+        switchBootTracef("win32 atexit: before switchUnmountSd");
         switchUnmountSd();
+        switchBootTracef("win32 atexit: after switchUnmountSd");
 #endif
     });
 
@@ -159,6 +177,9 @@ int main(int argc, char* argv[])
     rc = mapper_main(argc, argv);
 #else
     rc = falloutMain(argc, argv);
+#endif
+#ifdef __SWITCH__
+    switchBootTracef("win32 main: game main returned rc=%d", rc);
 #endif
 
 #if _WIN32

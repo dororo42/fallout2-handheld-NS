@@ -21,4 +21,14 @@ bool switchMountAndEnterGameFolder(const char* gameFolder = "sdmc:/switch/fallou
 // corrupt the FAT/exFAT volume.
 void switchUnmountSd();
 
+// Ultra-early crash-proof boot trace written and flushed to SD card at
+// sdmc:/switch/fallout2-handheld/logs/switch_boot.log. Compiles to nothing on
+// non-Switch platforms.
+#ifdef __SWITCH__
+void switchBootTracef(const char* fmt, ...);
+#else
+template <typename... Args>
+inline void switchBootTracef(const char*, Args&&...) {}
+#endif
+
 } // namespace fallout

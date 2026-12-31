@@ -1,4 +1,5 @@
 #include "main.h"
+#include "platform/switch/switch_platform.h"
 
 #include <algorithm>
 #include <limits.h>
@@ -102,33 +103,44 @@ static bool commandLineDevSkipOpeningMovies = false;
 // 0x48099C
 int falloutMain(int argc, char** argv)
 {
+    switchBootTracef("falloutMain: enter");
     if (!autorunMutexCreate()) {
+        switchBootTracef("falloutMain: autorunMutexCreate failed");
         return 1;
     }
-
+    switchBootTracef("falloutMain: before falloutInit");
     if (!falloutInit(argc, argv)) {
+        switchBootTracef("falloutMain: falloutInit FAILED");
         return 1;
     }
+    switchBootTracef("falloutMain: falloutInit OK");
 
     mainParseCommandLineArguments(argc, argv);
 
     // CE: A previous run that ended unexpectedly is told in the main menu
     // (error_report.h).
     errorReportStart();
+    switchBootTracef("falloutMain: errorReportStart OK");
 
     // SFALL: Allow to skip intro movies
     int skipOpeningMovies = settings.ui.skip_opening_movies;
     if (skipOpeningMovies < 1 && !commandLineDevSkipOpeningMovies) {
+        switchBootTracef("falloutMain: MOVIE_IPLOGO begin");
         gameMoviePlay(MOVIE_IPLOGO, GameMovieFlags::FadeIn);
+        switchBootTracef("falloutMain: MOVIE_INTRO begin");
         gameMoviePlay(MOVIE_INTRO, GameMovieFlags::None);
+        switchBootTracef("falloutMain: MOVIE_CREDITS begin");
         gameMoviePlay(MOVIE_CREDITS, GameMovieFlags::None);
+        switchBootTracef("falloutMain: opening movies all end");
     } else {
         // If the splash is shown but opening movies are skipped, fade it out
         // before the main menu starts its normal fade-in.
         paletteFadeTo(gPaletteBlack);
     }
 
+    switchBootTracef("falloutMain: before mainMenuWindowInit");
     if (mainMenuWindowInit() == 0) {
+        switchBootTracef("falloutMain: mainMenuWindowInit OK, entering main menu loop");
         bool done = false;
         while (!done) {
             keyboardReset();
