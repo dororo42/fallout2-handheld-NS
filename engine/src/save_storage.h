@@ -41,8 +41,18 @@ bool removeTree(const std::string& path);
 // Rename; fails when [to] exists.
 bool move(const std::string& from, const std::string& to);
 bool copyTree(const std::string& from, const std::string& to);
+// True for filesystem errors where fsync is unsupported (emulated FUSE / SD cards),
+// not for real I/O errors like ENOSPC or EIO.
+inline bool isSyncUnsupportedErrno(int err)
+{
+    (void)err;
+    return false;
+}
+
 // Writes and flushes [value] to disk.
 bool writeFile(const std::string& path, const std::string& value);
+// Atomically replaces [path] with [value] via a sibling temporary file and rename.
+bool writeFileAtomic(const std::string& path, const std::string& value);
 // Flushes every file under [path] to disk.
 bool syncTree(const std::string& path);
 bool syncDirectory(const std::string& path);

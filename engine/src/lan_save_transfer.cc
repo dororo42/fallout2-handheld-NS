@@ -411,6 +411,23 @@ bool isConnTimedOut(std::uint32_t lastActiveMs, std::uint32_t nowMs, std::uint32
     return static_cast<std::uint32_t>(nowMs - lastActiveMs) >= timeoutMs;
 }
 
+PinGateAction decidePinGate(bool pinMatches, bool currentlyLocked)
+{
+    // Red-phase baseline: global lock checked before PIN comparison.
+    if (currentlyLocked) {
+        return PinGateAction::RateLimited;
+    }
+    return pinMatches ? PinGateAction::Allow : PinGateAction::RejectAndRecordFailure;
+}
+
+bool isClientHeaderTimedOut(std::uint32_t acceptedMs, std::uint32_t nowMs, std::uint32_t headerTimeoutMs)
+{
+    (void)acceptedMs;
+    (void)nowMs;
+    (void)headerTimeoutMs;
+    return false;
+}
+
 bool parseStrictUnsignedInt(const std::string& text, int maxValue, int* outValue)
 {
     if (maxValue < 0 || outValue == nullptr) {

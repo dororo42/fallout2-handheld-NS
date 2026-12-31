@@ -56,6 +56,19 @@ bool gameCommandTake(GameCommand* command);
 
 void gameCommandsClear();
 
+// Commands that directly open a target game screen via MUI tab switch
+// (`muiSwitchGameScreen` -> `muiHoldFrameForSwitch`). Only these are retained
+// across a tab-switch input reset; stale EndTurn / QuickLoad / Hud commands
+// from before the switch are dropped.
+constexpr bool gameCommandIsScreenSwitch(GameCommandType type)
+{
+    (void)type;
+    return true;
+}
+
+// Drops all pending commands except `gameCommandIsScreenSwitch` types.
+void gameCommandsRetainScreenSwitches();
+
 // Runs [command] as the game's hotkey does. `isInCombatMode` - from the
 // combat loop.
 void gameCommandExecute(const GameCommand& command, bool isInCombatMode);

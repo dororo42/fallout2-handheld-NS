@@ -21,6 +21,10 @@ public final class GameLanguageTestMain {
             checkEnglishDoesNotFollowLooseChineseText(root);
             checkConfiguredFileName(root);
             checkNoGameData(root);
+            assertEquals("chs", GameLanguage.canonical("schinese"));
+            assertEquals("cht", GameLanguage.canonical("tchinese"));
+            assertEquals("chs", GameLanguage.canonical("SChinese"));
+            assertEquals("cht", GameLanguage.canonical("TChinese"));
             System.out.println("GameLanguageTestMain: ok");
         } finally {
             deleteTree(root);

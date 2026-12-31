@@ -1156,6 +1156,19 @@ int main()
         CHECK(reloaded.getHintTier("Quest.BucknerOne") == 0); // Stage mismatch reset to L0!
     }
 
+    // Completion override decision matrix (completed wins; failure -> 2 closed-not-completed).
+    {
+        CHECK(questGuidanceDecideCompletionOverride(true, true, true, true) == 1);
+        CHECK(questGuidanceDecideCompletionOverride(true, true, true, false) == 1);
+        CHECK(questGuidanceDecideCompletionOverride(false, false, true, true) == 2);
+        CHECK(questGuidanceDecideCompletionOverride(true, false, true, true) == 2);
+        CHECK(questGuidanceDecideCompletionOverride(false, false, true, false) == 0);
+        CHECK(questGuidanceDecideCompletionOverride(false, false, false, false) == 0);
+        CHECK(questGuidanceDecideCompletionOverride(false, false, false, true) == 0);
+        CHECK(questGuidanceDecideCompletionOverride(true, false, true, false) == -1);
+        CHECK(questGuidanceDecideCompletionOverride(true, false, false, false) == -1);
+    }
+
     std::printf("quest_guidance_test: ok\n");
     return EXIT_SUCCESS;
 }

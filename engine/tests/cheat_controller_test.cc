@@ -1,4 +1,5 @@
 #include "cheat_controller.h"
+#include "cheat_session_policy.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -230,6 +231,31 @@ int main()
         CHECK(cheatResolveDefaultAmmoPidForCaliber(3) == 38);   // SEC
         CHECK(cheatResolveDefaultAmmoPidForCaliber(4) == 39);   // MFC
         CHECK(cheatResolveDefaultAmmoPidForCaliber(999) == -1);
+    }
+
+    // Every tracked session snapshot flag participates in change detection
+    // (prevents Revert button being disabled after ClearInfamy on party GVARs etc.).
+    {
+        CheatSessionFlags base;
+        base.karmaTierFlags = { 0, 1, 0 };
+        base.townReps = { 1, 2 };
+        CHECK(cheatSessionFlagsEqual(base, base));
+        auto differsBothWays = [&](const CheatSessionFlags& mod) -> bool {
+            return !cheatSessionFlagsEqual(base, mod) && !cheatSessionFlagsEqual(mod, base);
+        };
+        {
+            CheatSessionFlags m = base; m.playerKarmaGvar += 1; CHECK(differsBothWays(m));
+            m = base; m.karmaTierFlags[0] = 1; CHECK(differsBothWays(m));
+            m = base; m.childkillerGvar += 1; CHECK(differsBothWays(m));
+            m = base; m.partyChildkillerGvar = 1; CHECK(differsBothWays(m));
+            m = base; m.childKillsCount += 1; CHECK(differsBothWays(m));
+            m = base; m.slaverGvar += 1; CHECK(differsBothWays(m));
+            m = base; m.berserkerGvar += 1; CHECK(differsBothWays(m));
+            m = base; m.goodMonsterGvar = 1; CHECK(differsBothWays(m));
+            m = base; m.townReps[1] = 99; CHECK(differsBothWays(m));
+            m = base; m.townReps.push_back(3); CHECK(differsBothWays(m));
+            m = base; m.carFuel += 10; CHECK(differsBothWays(m));
+        }
     }
 
     std::printf("cheat_controller_test: all checks passed\n");

@@ -76,6 +76,23 @@ namespace lanTransferDetail {
     // Constant-time string comparison for PIN checks.
     bool constantTimeEqual(const std::string& a, const std::string& b);
 
+    // PIN gate decision: a correct PIN always passes (so owners aren't locked out
+    // by unauthenticated brute-force attempts); wrong PINs get 429 while locked
+    // (without extending lock) and record a failure when not locked.
+    enum class PinGateAction {
+        Allow = 0,
+        RateLimited,
+        RejectAndRecordFailure,
+    };
+    PinGateAction decidePinGate(bool pinMatches, bool currentlyLocked);
+
+    // Wrap-safe absolute deadline for incomplete HTTP request headers so slow
+    // unauthenticated trickle connections cannot hold client slots forever.
+    bool isClientHeaderTimedOut(
+        std::uint32_t acceptedMs,
+        std::uint32_t nowMs,
+        std::uint32_t headerTimeoutMs = 10000u);
+
     // Generates a 6-digit PIN ("100000".."999999") using OS CSPRNG (with random_device fallback).
     std::string generateSecurePin6();
 

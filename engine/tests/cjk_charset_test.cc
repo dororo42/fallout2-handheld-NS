@@ -9,6 +9,7 @@
 #include <string>
 
 #include "cjk_charset.h"
+#include "chs_font_blend.h"
 
 using namespace fallout;
 
@@ -78,6 +79,31 @@ int main()
     const std::string mixedGbkAndUtf8 = simplified + " \xE4\xB8\x96\xE7\x95\x8C";
     CHECK(!cjkIsUtf8String(mixedGbkAndUtf8.c_str()));
     CHECK(cjkDecodeString(mixedGbkAndUtf8.c_str(), CjkEncoding::Gbk) == U"力量 世界");
+
+    // A single 3-byte UTF-8 sequence followed by an ASCII byte that is a valid GBK trail
+    // must not swallow the two GBK characters ("E0 A0 81 40" -> U+9144 U+4E02, not U+0801 "@").
+    {
+        const std::string collision = bytes({ 0xE0, 0xA0, 0x81, 0x40 });
+        CHECK(cjkDecodeString(collision.c_str(), CjkEncoding::Gbk) == U"\u9144\u4E02");
+    }
+    // Unmappable non-ASCII codepoints (e.g. emoji in GBK) become '?' rather than vanishing.
+    CHECK(cjkEncodeString(U"\U0001F600", CjkEncoding::Gbk) == "?");
+    CHECK(cjkEncodeString(U"\U0001F600", CjkEncoding::Big5) == "?");
+
+    // Font blend LUT mapping: row 0 reserved for alpha==0, solid alpha maps to row 7
+    // (pure foreground), rows stay monotonic within [1, 7].
+    CHECK(chsFontAlphaBlendRow(0) == 0);
+    CHECK(chsFontAlphaBlendRow(1) == 1);
+    CHECK(chsFontAlphaBlendRow(255) == 7);
+    {
+        int prevRow = 1;
+        for (int a = 1; a <= 255; a++) {
+            int row = chsFontAlphaBlendRow(static_cast<unsigned char>(a));
+            CHECK(row >= 1 && row <= 7);
+            CHECK(row >= prevRow);
+            prevRow = row;
+        }
+    }
 
     printf("cjk_charset_test: ok\n");
     return 0;

@@ -8,6 +8,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <cerrno>
 #include <unistd.h>
 
 #include <fstream>
@@ -395,6 +396,41 @@ int main(int argc, char** argv)
         CHECK(nestedCatalog.lastError().empty());
         CHECK(read(nested + "/SLOT01/SAVE.DAT") == snapshot('Z'));
         CHECK(storage::removeTree(root + "-nested"));
+    }
+
+    // Failed recovery of an interrupted write must not expose the uncommitted slot
+    // as a valid/latest save.
+    {
+        std::string recRoot = root + "-recover-fail/SAVEGAME";
+        SaveCatalog cat;
+        cat.configure(recRoot, 20, 10, 10);
+        CHECK(cat.refresh());
+        CHECK(cat.write(0, [&]() {
+            return storage::writeFile(recRoot + "/SLOT01/SAVE.DAT", snapshot('A'));
+        }));
+        CHECK(storage::writeFile(recRoot + "/.ce-write-0", "not a directory"));
+        CHECK(!cat.refresh());
+        CHECK(!cat.entry(0).present);
+        CHECK(cat.entry(0).identity == 0);
+        CHECK(cat.newest() == -1);
+        CHECK(cat.lastError().find("recover") != std::string::npos);
+        CHECK(storage::removeTree(root + "-recover-fail"));
+    }
+
+    // fsync unsupported errno policy and atomic file write.
+    CHECK(storage::isSyncUnsupportedErrno(EINVAL));
+    CHECK(storage::isSyncUnsupportedErrno(ENOTSUP));
+    CHECK(storage::isSyncUnsupportedErrno(EROFS));
+    CHECK(!storage::isSyncUnsupportedErrno(EIO));
+    CHECK(!storage::isSyncUnsupportedErrno(ENOSPC));
+    {
+        std::string ap = root + "-atomic/meta.ini";
+        storage::makeDirectories(root + "-atomic");
+        CHECK(storage::writeFileAtomic(ap, "first"));
+        CHECK(storage::writeFileAtomic(ap, "second-longer-content"));
+        CHECK(read(ap) == "second-longer-content");
+        CHECK(!exists(ap + ".tmp"));
+        CHECK(storage::removeTree(root + "-atomic"));
     }
 
     if (temporary) {

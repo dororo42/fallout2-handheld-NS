@@ -10,6 +10,14 @@
 
 namespace fallout {
 
+int questGuidanceDecideCompletionOverride(bool hasCompletedCond, bool completedMatched, bool hasFailedCond, bool failedMatched)
+{
+    (void)hasCompletedCond;
+    (void)hasFailedCond;
+    (void)failedMatched;
+    return completedMatched ? 1 : 0;
+}
+
 namespace {
 
     constexpr int32_t kInfCost = 1000000000;

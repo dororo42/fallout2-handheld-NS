@@ -321,6 +321,12 @@ bool writeFile(const std::string& path, const std::string& value)
     return fclose(stream) == 0 && written;
 }
 
+bool writeFileAtomic(const std::string& path, const std::string& value)
+{
+    // Red-phase skeleton (direct write); replaced with temp+rename implementation in fix.
+    return writeFile(path, value);
+}
+
 bool syncDirectory(const std::string& path)
 {
 #ifdef _WIN32

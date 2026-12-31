@@ -69,6 +69,18 @@ int main()
     CHECK(!confirm.armOrConfirm(0xFFFFF800u, 2500));
     CHECK(!confirm.isArmed(0x00000300u, 2500)); // elapsed = 0xB00 = 2816ms > 2500ms
 
+    // Style-specific low-HP thresholds and overflow safety with large HP pools.
+    CHECK(combatTacticsShouldStopAutoLowHp(19, 100, 20));
+    CHECK(!combatTacticsShouldStopAutoLowHp(20, 100, 20));
+    CHECK(combatTacticsShouldStopAutoLowHp(54, 100, 55));
+    CHECK(!combatTacticsShouldStopAutoLowHp(55, 100, 55));
+    CHECK(combatTacticsShouldStopAutoLowHp(29, 100, 30));
+    CHECK(!combatTacticsShouldStopAutoLowHp(30, 100, 30));
+    CHECK(combatTacticsShouldStopAutoLowHp(49, 100, 50));
+    CHECK(!combatTacticsShouldStopAutoLowHp(50, 100, 50));
+    CHECK(!combatTacticsShouldStopAutoLowHp(0, 100, 0));
+    CHECK(!combatTacticsShouldStopAutoLowHp(30000000, 100000000, 35));
+
     printf("combat_tactics_logic_test: ok\n");
     return EXIT_SUCCESS;
 }

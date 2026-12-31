@@ -59,6 +59,17 @@ void gameCommandsClear()
     gGameCommands.clear();
 }
 
+void gameCommandsRetainScreenSwitches()
+{
+    for (auto it = gGameCommands.begin(); it != gGameCommands.end();) {
+        if (!gameCommandIsScreenSwitch(it->type)) {
+            it = gGameCommands.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
 static const char* gameCommandName(GameCommandType type)
 {
     switch (type) {
