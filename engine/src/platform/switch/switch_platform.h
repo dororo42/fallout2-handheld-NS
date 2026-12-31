@@ -11,19 +11,21 @@
 
 namespace fallout {
 
-// Mounts the SD card (sdmc:) and makes the game folder the working directory.
-// The folder is created when missing (an empty folder just fails later in game
-// init with a missing master.dat message and a session log).
+// Makes the game folder the working directory (creating it when missing; an
+// empty folder just fails later in game init with a missing master.dat message
+// and a session log). The SD card itself is mounted by libnx's __appInit.
 // Returns true when the game folder is the cwd.
 bool switchMountAndEnterGameFolder(const char* gameFolder = "sdmc:/switch/fallout2-handheld");
 
-// Unmounts the SD card. Call right before the process exits; skipping it can
-// corrupt the FAT/exFAT volume.
+// Kept for symmetry with the mount call; does nothing (libnx __appExit unmounts
+// the fsdev devices on process exit, and unmounting here deadlocked on device).
 void switchUnmountSd();
 
-// Ultra-early crash-proof boot trace written and flushed to SD card at
-// sdmc:/switch/fallout2-handheld/logs/switch_boot.log. Compiles to nothing on
-// non-Switch platforms.
+// Ultra-early boot trace / phase heartbeat written to
+// sdmc:/switch/fallout2-handheld/logs/switch_boot.log and switch_phase.txt.
+// Opt-in: both are no-ops unless the marker file
+// sdmc:/switch/fallout2-handheld/logs/trace.enable exists (checked once per
+// boot). Compiles to nothing on non-Switch platforms.
 #ifdef __SWITCH__
 void switchBootTracef(const char* fmt, ...);
 void switchBootHeartbeat(const char* tag);

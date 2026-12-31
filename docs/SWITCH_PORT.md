@@ -54,6 +54,7 @@
 - 屏幕键盘为 SDL2 英文 ASCII 布局，暂不能直接输入中文姓名（后续可接 libnx `swkbd` 系统中文输入法）。
 - 震动不可用（SDL2 `SDL_HAPTIC_DUMMY`）；不支持信号级崩溃捕获（仅 `std::terminate` 钩子与 `logs/session_latest.log`、`actions.log`）。
 - NSP 成品因加密需要密钥，不在 GitHub CI 生成；CI 提供免编译打包的 `forwarder-exefs/` 与脚本供用户本机一键生成 NSP。
+- 调试追踪（`logs/switch_boot.log`、`logs/switch_phase.txt`）为**按需开启**：在 SD 卡上创建空文件 `sdmc:/switch/fallout2-handheld/logs/trace.enable` 后重启游戏才会写入（每次启动检查一次；心跳最多每 200 ms 写一次）。平时不开，避免每个输入事件都写 SD 卡。
 
 真机待验证清单（按优先级）：
 1. **启动内存与主菜单**：Title Takeover / NSP 前端能否进入主菜单（无 `master.dat` 时正确报错到日志）。

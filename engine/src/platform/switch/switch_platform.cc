@@ -19,9 +19,11 @@ namespace fallout {
 
 bool switchMountAndEnterGameFolder(const char* gameFolder)
 {
-    // The default libnx __appInit has already initialised fs; mounting the
-    // SD card here keeps the dependency on libnx local to this file.
-    if (!fsdevMountSdmc()) {
+    // libnx's default __appInit already mounted sdmc: before main(). Calling
+    // fsdevMountSdmc() again only fails with "already mounted" (and has been
+    // observed to hang inside NSP-forwarder processes), so mount defensively
+    // only when the card is not reachable.
+    if (access("sdmc:/switch", F_OK) != 0 && !fsdevMountSdmc()) {
         SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Switch: failed to mount the SD card");
     }
 
@@ -45,8 +47,32 @@ void switchUnmountSd()
     return;
 }
 
+namespace {
+
+// The boot trace and the phase heartbeat write to the SD card on every call
+// (open/append/close on FAT). That is fine while hunting a black screen, but in
+// normal play it costs milliseconds per input event and wears the card, so
+// both are opt-in: they run only while the player (or a debugging session)
+// keeps the marker file below on the card. The answer is read once per boot.
+constexpr const char* kTraceEnableMarker = "sdmc:/switch/fallout2-handheld/logs/trace.enable";
+
+bool switchTraceEnabled()
+{
+    static int state = -1; // -1 unknown, 0 off, 1 on
+    if (state < 0) {
+        state = access(kTraceEnableMarker, F_OK) == 0 ? 1 : 0;
+    }
+    return state == 1;
+}
+
+} // namespace
+
 void switchBootTracef(const char* fmt, ...)
 {
+    if (!switchTraceEnabled()) {
+        return;
+    }
+
     static bool inited = false;
     static unsigned long long seq = 0;
     static pthread_mutex_t mtx = PTHREAD_MUTEX_INITIALIZER;
@@ -55,8 +81,6 @@ void switchBootTracef(const char* fmt, ...)
     const char* path = "sdmc:/switch/fallout2-handheld/logs/switch_boot.log";
     if (!inited) {
         inited = true;
-        // libnx __appInit already mounts sdmc: before main(); calling fsdevMountSdmc()
-        // again inside NSP-forwarder processes can hang. Rely on existing mount.
         mkdir("sdmc:/switch", 0777);
         mkdir("sdmc:/switch/fallout2-handheld", 0777);
         mkdir("sdmc:/switch/fallout2-handheld/logs", 0777);
@@ -90,6 +114,10 @@ void switchBootTracef(const char* fmt, ...)
 
 void switchBootHeartbeat(const char* tag)
 {
+    if (!switchTraceEnabled()) {
+        return;
+    }
+
     static unsigned long long lastMs = 0;
     static unsigned long long counter = 0;
     static pthread_mutex_t hbMtx = PTHREAD_MUTEX_INITIALIZER;
@@ -98,8 +126,10 @@ void switchBootHeartbeat(const char* tag)
     gettimeofday(&tv, nullptr);
     unsigned long long nowMs = static_cast<unsigned long long>(tv.tv_sec) * 1000ULL + static_cast<unsigned long long>(tv.tv_usec) / 1000ULL;
 
+    // 200 ms is fine-grained enough to name the phase a stall happened in, while
+    // keeping the SD card at most ~5 rewrites per second.
     pthread_mutex_lock(&hbMtx);
-    if (lastMs == 0 || nowMs - lastMs >= 40 || nowMs < lastMs) {
+    if (lastMs == 0 || nowMs - lastMs >= 200 || nowMs < lastMs) {
         lastMs = nowMs;
         FILE* fp = fopen("sdmc:/switch/fallout2-handheld/logs/switch_phase.txt", "wb");
         if (fp != nullptr) {
