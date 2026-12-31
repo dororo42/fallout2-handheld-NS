@@ -278,24 +278,59 @@ class GameVfs:
 # 2. Text Config / MSG / GAM Parsers
 # =============================================================================
 
-def parse_ini_sections(text: str) -> List[Tuple[str, Dict[str, str]]]:
+def _atomic_write_text(out_path: Path, text: str, encoding: str) -> None:
+    """Write text to a temporary sibling file and atomically replace [out_path]."""
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = out_path.with_name(out_path.name + ".tmp")
+    try:
+        with open(tmp_path, "w", encoding=encoding, newline="\n") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_path, out_path)
+    finally:
+        if tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
+
+
+def parse_ini_sections(text: str, strict: bool = False) -> List[Tuple[str, Dict[str, str]]]:
     sections: List[Tuple[str, Dict[str, str]]] = []
     cur_name: Optional[str] = None
     cur_kv: Dict[str, str] = {}
-    for line in text.splitlines():
+    for lineno, line in enumerate(text.splitlines(), 1):
         s = line.strip()
         if not s or s.startswith(";") or s.startswith("#"):
             continue
-        if s.startswith("[") and "]" in s:
+        if s.startswith("["):
+            close = s.find("]")
+            if close < 0:
+                if strict:
+                    raise ValueError(f"line {lineno}: unclosed section header {s!r}")
+                continue
+            if strict:
+                tail = s[close + 1 :].strip()
+                if tail and not tail.startswith(";") and not tail.startswith("#"):
+                    raise ValueError(f"line {lineno}: trailing text after section header {s!r}")
+                inner = s[1:close].strip()
+                if not inner:
+                    raise ValueError(f"line {lineno}: empty section header")
             if cur_name is not None:
                 sections.append((cur_name, cur_kv))
-            cur_name = s[1:s.index("]")].strip()
+            cur_name = s[1:close].strip()
             cur_kv = {}
         elif "=" in s and cur_name is not None:
             k, v = s.split("=", 1)
             # Strip inline ; or # comments
             v_clean = v.split(";", 1)[0].split("#", 1)[0].strip()
-            cur_kv[k.strip().lower()] = v_clean
+            key_norm = k.strip().lower()
+            if strict and key_norm in cur_kv:
+                raise ValueError(f"line {lineno}: duplicate key {key_norm!r} in section [{cur_name}]")
+            cur_kv[key_norm] = v_clean
+        elif strict:
+            raise ValueError(f"line {lineno}: malformed line outside key=value format: {s!r}")
     if cur_name is not None:
         sections.append((cur_name, cur_kv))
     return sections
@@ -1432,8 +1467,7 @@ def write_map_portals_dat(out_path: Path, topo: TopologyBuildResult) -> None:
 
     content = "\n".join(lines)
     content.encode("ascii")  # enforce pure ASCII
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(content, encoding="ascii", newline="\n")
+    _atomic_write_text(out_path, content, "ascii")
 
 
 # =============================================================================
@@ -2554,9 +2588,14 @@ def write_quest_guidance_ini(out_path: Path, shard_files: List[Path]) -> int:
     ]
     body_chunks: List[str] = []
     total_sections = 0
+    seen_ids: Set[str] = set()
     for p in shard_files:
         raw_text = p.read_text(encoding="ascii")
-        secs = parse_ini_sections(raw_text)
+        secs = parse_ini_sections(raw_text, strict=True)
+        for sec_name, _kv in secs:
+            if sec_name in seen_ids:
+                raise ValueError(f"Duplicate quest section [{sec_name}] across shards")
+            seen_ids.add(sec_name)
         total_sections += len(secs)
         body_chunks.append(f"; --- Source Shard: {p.name} ({len(secs)} quests) ---")
         for line in raw_text.splitlines():
@@ -2569,8 +2608,7 @@ def write_quest_guidance_ini(out_path: Path, shard_files: List[Path]) -> int:
 
     final_text = "\n".join(header_lines + body_chunks)
     final_text.encode("ascii")  # enforce pure ASCII
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(final_text, encoding="ascii", newline="\n")
+    _atomic_write_text(out_path, final_text, "ascii")
     return total_sections
 
 
@@ -2878,8 +2916,7 @@ def write_quest_hints_inis(
                 entries += 1
             lines.append("")
 
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text("\n".join(lines), encoding="utf-8", newline="\n")
+        _atomic_write_text(out_path, "\n".join(lines), "utf-8")
         counts[lang] = (len(quest_order), entries)
     return counts
 
@@ -2964,7 +3001,20 @@ def verify_bundled_hints(
     return len(expected_quests), total_stages
 
 
-def run_build(game_dir: Path, only_fragment: Optional[str], out_quests: Optional[Path]) -> None:
+def resolve_portals_output_path(out_quests: Optional[Path], out_portals: Optional[Path]) -> Path:
+    if out_portals is not None:
+        return out_portals
+    if out_quests is not None:
+        return out_quests.parent / "map_portals.dat"
+    return BUNDLED_PORTALS_DAT
+
+
+def run_build(
+    game_dir: Path,
+    only_fragment: Optional[str],
+    out_quests: Optional[Path],
+    out_portals: Optional[Path] = None,
+) -> None:
     vfs = GameVfs(game_dir)
     protos = ProtoCache(vfs)
     topo = build_topology(game_dir, vfs, protos)
@@ -2984,7 +3034,7 @@ def run_build(game_dir: Path, only_fragment: Optional[str], out_quests: Optional
             text = p.read_text(encoding="ascii")
         except UnicodeDecodeError as exc:
             raise ValueError(f"Quest shard {p.name} must be pure ASCII: {exc}") from exc
-        all_sections.extend(parse_ini_sections(text))
+        all_sections.extend(parse_ini_sections(text, strict=True))
 
     q_count, warnings = validate_quest_sections(
         all_sections,
@@ -3009,11 +3059,12 @@ def run_build(game_dir: Path, only_fragment: Optional[str], out_quests: Optional
         hints_by_lang, h_quests, h_stages = compile_and_validate_hint_shards(
             hint_shards, quest_order, quest_stage_map
         )
-        write_map_portals_dat(BUNDLED_PORTALS_DAT, topo)
+        target_portals_path = resolve_portals_output_path(out_quests, out_portals)
+        write_map_portals_dat(target_portals_path, topo)
         target_q_path = out_quests if out_quests is not None else BUNDLED_QUESTS_INI
         written_q = write_quest_guidance_ini(target_q_path, shards)
         print(
-            f"[build] Wrote {BUNDLED_PORTALS_DAT.relative_to(REPO_ROOT)} "
+            f"[build] Wrote {target_portals_path} "
             f"({len(topo.parsed_maps)} maps, {len(topo.edges)} edges)"
         )
         print(
@@ -3182,7 +3233,7 @@ def run_verify_bundled() -> None:
     q_lines = q_text.splitlines()
     if not q_lines or q_lines[0].strip() != "; QuestGuidance v1":
         raise ValueError(f"{BUNDLED_QUESTS_INI.name}: missing '; QuestGuidance v1' header")
-    q_sections = parse_ini_sections(q_text)
+    q_sections = parse_ini_sections(q_text, strict=True)
     q_count, warnings = validate_quest_sections(
         q_sections,
         source_label=BUNDLED_QUESTS_INI.name,
@@ -3249,7 +3300,14 @@ def main() -> int:
         type=Path,
         default=None,
         metavar="PATH",
-        help="Optional override output path for compiled quest_guidance.ini",
+        help="Optional override output path for compiled quest_guidance.ini (map_portals.dat then goes to its directory unless --out-portals is set)",
+    )
+    parser.add_argument(
+        "--out-portals",
+        type=Path,
+        default=None,
+        metavar="PATH",
+        help="Optional override output path for map_portals.dat",
     )
     parser.add_argument(
         "--verify-bundled",
@@ -3270,7 +3328,7 @@ def main() -> int:
     if args.build:
         if args.game_dir is None:
             parser.error("--build requires --game-dir")
-        run_build(args.game_dir, args.only_fragment, args.out_quests)
+        run_build(args.game_dir, args.only_fragment, args.out_quests, args.out_portals)
 
     if args.verify_bundled:
         run_verify_bundled()

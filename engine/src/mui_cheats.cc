@@ -242,7 +242,7 @@ namespace {
         auto visible = [&](float rowY, float h) { return rowY + h >= rect.y && rowY <= rect.bottom(); };
 
         // 1. Heal & Uncripple
-        if (visible(y, rowH) && drawActionRow(ui, "cheats.status.heal", { rect.x, y, rect.w, rowH },
+        if (visible(y, rowH) && drawActionRow(ui, "cheats.rows.status.heal", { rect.x, y, rect.w, rowH },
                 muiDecodeGameText(muiText(1719, "Full Heal & Uncripple")),
                 muiDecodeGameText(muiText(1720, "Restore HP to max and heal crippled limbs")),
                 muiDecodeGameText(muiText(1719, "Full Heal")),
@@ -253,7 +253,7 @@ namespace {
         y += rowH;
 
         // 2. Cure Poison & Rad
-        if (visible(y, rowH) && drawActionRow(ui, "cheats.status.cure_rad", { rect.x, y, rect.w, rowH },
+        if (visible(y, rowH) && drawActionRow(ui, "cheats.rows.status.cure_rad", { rect.x, y, rect.w, rowH },
                 muiDecodeGameText(muiText(1721, "Cure Poison & Radiation")),
                 muiDecodeGameText(muiText(1722, "Clear poison, radiation, and radiation debuffs")),
                 muiDecodeGameText(muiText(1721, "Cure")),
@@ -264,7 +264,7 @@ namespace {
         y += rowH;
 
         // 3. Cure All Addictions
-        if (visible(y, rowH) && drawActionRow(ui, "cheats.status.cure_addict", { rect.x, y, rect.w, rowH },
+        if (visible(y, rowH) && drawActionRow(ui, "cheats.rows.status.cure_addict", { rect.x, y, rect.w, rowH },
                 muiDecodeGameText(muiText(1783, "Cure All Addictions")),
                 muiDecodeGameText(muiText(1784, "Clear chem withdrawal perks, GVARs & timers")),
                 muiDecodeGameText(muiText(1785, "Cure All")),
@@ -307,9 +307,9 @@ namespace {
             char buf[64];
             std::snprintf(buf, sizeof(buf), "%s: %d", muiText(1834, "XP"), xp);
             drawMultiBtnRow({ rect.x, y, rect.w, rowH }, muiDecodeGameText(buf), {
-                { "cheats.status.xp1k", U"+1K", { CheatCommandType::AddExperience, 1000, 0 }, true },
-                { "cheats.status.xp5k", U"+5K", { CheatCommandType::AddExperience, 5000, 0 }, true },
-                { "cheats.status.xp25k", U"+25K", { CheatCommandType::AddExperience, 25000, 0 }, true },
+                { "cheats.rows.status.xp1k", U"+1K", { CheatCommandType::AddExperience, 1000, 0 }, true },
+                { "cheats.rows.status.xp5k", U"+5K", { CheatCommandType::AddExperience, 5000, 0 }, true },
+                { "cheats.rows.status.xp25k", U"+25K", { CheatCommandType::AddExperience, 25000, 0 }, true },
             });
         }
         y += rowH;
@@ -320,9 +320,9 @@ namespace {
             char buf[64];
             std::snprintf(buf, sizeof(buf), "%s: %d", muiText(1835, "Skill Pts"), sp);
             drawMultiBtnRow({ rect.x, y, rect.w, rowH }, muiDecodeGameText(buf), {
-                { "cheats.status.sp_m10", U"-10", { CheatCommandType::AddSkillPoints, -10, 0 }, sp > 0 },
-                { "cheats.status.sp_p10", U"+10", { CheatCommandType::AddSkillPoints, 10, 0 }, sp < kCheatSkillPointMax },
-                { "cheats.status.sp_p50", U"+50", { CheatCommandType::AddSkillPoints, 50, 0 }, sp < kCheatSkillPointMax },
+                { "cheats.rows.status.sp_m10", U"-10", { CheatCommandType::AddSkillPoints, -10, 0 }, sp > 0 },
+                { "cheats.rows.status.sp_p10", U"+10", { CheatCommandType::AddSkillPoints, 10, 0 }, sp < kCheatSkillPointMax },
+                { "cheats.rows.status.sp_p50", U"+50", { CheatCommandType::AddSkillPoints, 50, 0 }, sp < kCheatSkillPointMax },
             });
         }
         y += rowH;
@@ -333,8 +333,8 @@ namespace {
             char buf[64];
             std::snprintf(buf, sizeof(buf), "%s: %d", muiText(1836, "Perk Picks"), owed);
             drawMultiBtnRow({ rect.x, y, rect.w, rowH }, muiDecodeGameText(buf), {
-                { "cheats.status.perk_m1", U"-1", { CheatCommandType::AdjustPerkOwed, -1, 0 }, owed > 0 },
-                { "cheats.status.perk_p1", U"+1", { CheatCommandType::AdjustPerkOwed, 1, 0 }, owed < kCheatPerkOwedMax },
+                { "cheats.rows.status.perk_m1", U"-1", { CheatCommandType::AdjustPerkOwed, -1, 0 }, owed > 0 },
+                { "cheats.rows.status.perk_p1", U"+1", { CheatCommandType::AdjustPerkOwed, 1, 0 }, owed < kCheatPerkOwedMax },
             });
         }
         y += rowH;
@@ -345,9 +345,9 @@ namespace {
             char buf[64];
             std::snprintf(buf, sizeof(buf), "%s: %d", muiText(1837, "Age"), age);
             drawMultiBtnRow({ rect.x, y, rect.w, rowH }, muiDecodeGameText(buf), {
-                { "cheats.status.age_m1", U"-1", { CheatCommandType::AdjustAge, -1, 0 }, age > kCheatAgeMin },
-                { "cheats.status.age_p1", U"+1", { CheatCommandType::AdjustAge, 1, 0 }, age < kCheatAgeMax },
-                { "cheats.status.age_p5", U"+5", { CheatCommandType::AdjustAge, 5, 0 }, age < kCheatAgeMax },
+                { "cheats.rows.status.age_m1", U"-1", { CheatCommandType::AdjustAge, -1, 0 }, age > kCheatAgeMin },
+                { "cheats.rows.status.age_p1", U"+1", { CheatCommandType::AdjustAge, 1, 0 }, age < kCheatAgeMax },
+                { "cheats.rows.status.age_p5", U"+5", { CheatCommandType::AdjustAge, 5, 0 }, age < kCheatAgeMax },
             });
         }
         y += rowH;
@@ -357,7 +357,7 @@ namespace {
             bool isFemale = gDude != nullptr && critterGetStat(gDude, STAT_GENDER) == GENDER_FEMALE;
             char buf[64];
             std::snprintf(buf, sizeof(buf), "%s: %s", muiText(1838, "Gender"), isFemale ? muiText(1840, "Female") : muiText(1839, "Male"));
-            if (drawActionRow(ui, "cheats.status.gender", { rect.x, y, rect.w, rowH },
+            if (drawActionRow(ui, "cheats.rows.status.gender", { rect.x, y, rect.w, rowH },
                     muiDecodeGameText(buf),
                     isInCombat() ? muiDecodeGameText(muiText(1833, "Exit combat before switching gender")) : U"",
                     muiDecodeGameText(muiText(1841, "Switch")),
@@ -378,7 +378,7 @@ namespace {
             } else {
                 std::snprintf(buf, sizeof(buf), "%s", muiText(1790, "Acquire the Highwayman first"));
             }
-            if (drawActionRow(ui, "cheats.status.car_fuel", { rect.x, y, rect.w, rowH },
+            if (drawActionRow(ui, "cheats.rows.status.car_fuel", { rect.x, y, rect.w, rowH },
                     muiDecodeGameText(buf), U"",
                     muiDecodeGameText(muiText(1843, "Refill 100%")),
                     hasCar ? MuiButtonStyle::Primary : MuiButtonStyle::Normal, worldOk && hasCar)) {
@@ -418,7 +418,7 @@ namespace {
         }
         y += hdrH;
 
-        if (visible(y, rowH) && drawActionRow(ui, "cheats.stats.max_special", { rect.x, y, rect.w, rowH },
+        if (visible(y, rowH) && drawActionRow(ui, "cheats.rows.stats.max_special", { rect.x, y, rect.w, rowH },
                 muiDecodeGameText(muiText(1845, "Max All SPECIAL to 10")),
                 U"",
                 muiDecodeGameText(muiText(1846, "Set All 10")),
@@ -530,7 +530,7 @@ namespace {
             std::snprintf(pLbl, sizeof(pLbl), "+%d", spec.stepSmall);
             std::snprintf(lLbl, sizeof(lLbl), "+%d", spec.stepLarge);
 
-            std::string idBase = "cheats.bonus." + std::to_string(i);
+            std::string idBase = "cheats.rows.bonus." + std::to_string(i);
             if (worldOk && eff > spec.minEffective) {
                 if (ui.button(idBase + ".minus", minusRect, muiDecodeUtf8(mLbl), MuiButtonStyle::Normal)) {
                     muiSkinPlayButtonSound(false);
@@ -558,7 +558,7 @@ namespace {
         if (visible(y, rowH)) {
             MuiRect resetBtn = { rect.x + ui.dp(10.0f), y + ui.dp(2.0f), std::max(ui.dp(60.0f), rect.w - ui.dp(20.0f)), std::max(touchMin, rowH - ui.dp(4.0f)) };
             if (worldOk) {
-                if (ui.button("cheats.bonus.reset", resetBtn, muiDecodeGameText(muiText(1802, "Reset Bonuses to Perk Baseline")), MuiButtonStyle::Danger)) {
+                if (ui.button("cheats.rows.bonus.reset", resetBtn, muiDecodeGameText(muiText(1802, "Reset Bonuses to Perk Baseline")), MuiButtonStyle::Danger)) {
                     muiSkinPlayButtonSound(true);
                     cheatControllerEnqueue({ CheatCommandType::ResetDerivedBonuses, 0, 0 });
                 }
@@ -649,7 +649,7 @@ namespace {
             float tagW = touchMin;
             MuiRect tagRect = { row.x + sidePad, cy, tagW, touchMin };
             if (worldOk) {
-                if (ui.button("cheats.skill." + std::to_string(s) + ".tag", tagRect, isTagged ? U"★" : U"☆",
+                if (ui.button("cheats.rows.skill." + std::to_string(s) + ".tag", tagRect, isTagged ? U"★" : U"☆",
                         isTagged ? MuiButtonStyle::Primary : MuiButtonStyle::Normal)) {
                     muiSkinPlayButtonSound(false);
                     cheatControllerEnqueue({ CheatCommandType::ToggleTagSkill, s, 0 });
@@ -689,7 +689,7 @@ namespace {
                     drawDisabledPill(ui, r, lbl);
                 }
             };
-            std::string baseId = "cheats.skill." + std::to_string(s);
+            std::string baseId = "cheats.rows.skill." + std::to_string(s);
             stepBtn(baseId + ".m10", m10Rect, U"-10", -10, val > kCheatSkillMin);
             stepBtn(baseId + ".m1", m1Rect, U"-1", -1, val > kCheatSkillMin);
             stepBtn(baseId + ".p1", p1Rect, U"+1", 1, val < kCheatSkillMax);
@@ -809,7 +809,7 @@ namespace {
                 }
                 std::u32string verb = muiDecodeGameText(muiText(selected ? 1815 : 1814, selected ? "Selected" : "Select"));
                 if (worldOk && (selected || traitCount < TRAITS_MAX_SELECTED_COUNT)) {
-                    if (ui.button("cheats.trait." + std::to_string(t), btnRect, verb, selected ? MuiButtonStyle::Primary : MuiButtonStyle::Normal)) {
+                    if (ui.button("cheats.rows.trait." + std::to_string(t), btnRect, verb, selected ? MuiButtonStyle::Primary : MuiButtonStyle::Normal)) {
                         muiSkinPlayButtonSound(false);
                         cheatControllerEnqueue({ CheatCommandType::ToggleTrait, t, 0 });
                     }
@@ -858,7 +858,7 @@ namespace {
                 muiDrawTextAligned(muiDecodeUtf8(rankBuf), valRect, std::max(cjkMin, ui.dp(11.5f)),
                     rank > 0 ? pal.phosphorBright : pal.textMuted, MuiAlign::Center, MuiAlign::Center);
 
-                std::string idBase = "cheats.perk." + std::to_string(p);
+                std::string idBase = "cheats.rows.perk." + std::to_string(p);
                 if (worldOk && rank > 0) {
                     if (ui.button(idBase + ".minus", minusRect, U"-", MuiButtonStyle::Normal)) {
                         muiSkinPlayButtonSound(false);
@@ -962,10 +962,10 @@ namespace {
             char buf[64];
             std::snprintf(buf, sizeof(buf), "%s: %d", muiText(1849, "Karma"), karma);
             drawCompactBtnRow({ rect.x, y, rect.w, rowH }, muiDecodeGameText(buf), {
-                { "cheats.rep.karma_m100", U"-100", { CheatCommandType::AdjustKarma, -100, 0 }, MuiButtonStyle::Normal, true },
-                { "cheats.rep.karma_p100", U"+100", { CheatCommandType::AdjustKarma, 100, 0 }, MuiButtonStyle::Normal, true },
-                { "cheats.rep.karma_p500", U"+500", { CheatCommandType::AdjustKarma, 500, 0 }, MuiButtonStyle::Primary, true },
-                { "cheats.rep.karma_0", muiDecodeGameText(muiText(1850, "Zero")), { CheatCommandType::AdjustKarma, 0, 1 }, MuiButtonStyle::Normal, true },
+                { "cheats.rows.rep.karma_m100", U"-100", { CheatCommandType::AdjustKarma, -100, 0 }, MuiButtonStyle::Normal, true },
+                { "cheats.rows.rep.karma_p100", U"+100", { CheatCommandType::AdjustKarma, 100, 0 }, MuiButtonStyle::Normal, true },
+                { "cheats.rows.rep.karma_p500", U"+500", { CheatCommandType::AdjustKarma, 500, 0 }, MuiButtonStyle::Primary, true },
+                { "cheats.rows.rep.karma_0", muiDecodeGameText(muiText(1850, "Zero")), { CheatCommandType::AdjustKarma, 0, 1 }, MuiButtonStyle::Normal, true },
             });
         }
         y += rowH;
@@ -984,10 +984,10 @@ namespace {
             }
             bool hasTown = (townGvar >= 0);
             drawCompactBtnRow({ rect.x, y, rect.w, rowH }, townLbl, {
-                { "cheats.rep.town_m15", U"-15", { CheatCommandType::AdjustCurrentTownRep, -15, 0 }, MuiButtonStyle::Normal, hasTown },
-                { "cheats.rep.town_p15", U"+15", { CheatCommandType::AdjustCurrentTownRep, 15, 0 }, MuiButtonStyle::Normal, hasTown },
-                { "cheats.rep.town_p30", U"+30", { CheatCommandType::AdjustCurrentTownRep, 30, 0 }, MuiButtonStyle::Primary, hasTown },
-                { "cheats.rep.town_0", muiDecodeGameText(muiText(1850, "Zero")), { CheatCommandType::AdjustCurrentTownRep, 0, 1 }, MuiButtonStyle::Normal, hasTown },
+                { "cheats.rows.rep.town_m15", U"-15", { CheatCommandType::AdjustCurrentTownRep, -15, 0 }, MuiButtonStyle::Normal, hasTown },
+                { "cheats.rows.rep.town_p15", U"+15", { CheatCommandType::AdjustCurrentTownRep, 15, 0 }, MuiButtonStyle::Normal, hasTown },
+                { "cheats.rows.rep.town_p30", U"+30", { CheatCommandType::AdjustCurrentTownRep, 30, 0 }, MuiButtonStyle::Primary, hasTown },
+                { "cheats.rows.rep.town_0", muiDecodeGameText(muiText(1850, "Zero")), { CheatCommandType::AdjustCurrentTownRep, 0, 1 }, MuiButtonStyle::Normal, hasTown },
             });
         }
         y += rowH;
@@ -1014,9 +1014,9 @@ namespace {
                 }
             };
             muiFillRect({ rect.x, y + rowH - ui.dp(1.0f), rect.w, ui.dp(1.0f) }, pal.divider);
-            infamyBtn(0, "cheats.rep.clear_ck", 1821, "Clear Childkiller", isCk);
-            infamyBtn(1, "cheats.rep.clear_slv", 1822, "Clear Slaver", isSlv);
-            infamyBtn(2, "cheats.rep.clear_bsk", 1823, "Clear Berserker", isBsk);
+            infamyBtn(0, "cheats.rows.rep.clear_ck", 1821, "Clear Childkiller", isCk);
+            infamyBtn(1, "cheats.rows.rep.clear_slv", 1822, "Clear Slaver", isSlv);
+            infamyBtn(2, "cheats.rows.rep.clear_bsk", 1823, "Clear Berserker", isBsk);
         }
         y += rowH;
 
@@ -1038,7 +1038,7 @@ namespace {
         y += rowH;
 
         // Smart Weapon Ammo
-        if (visible(y, rowH) && drawActionRow(ui, "cheats.supply.smart_ammo", { rect.x, y, rect.w, rowH },
+        if (visible(y, rowH) && drawActionRow(ui, "cheats.rows.supply.smart_ammo", { rect.x, y, rect.w, rowH },
                 muiDecodeGameText(muiText(1817, "Refill Held Weapon & +5 Ammo")),
                 muiDecodeGameText(muiText(1819, "Detects active hand caliber automatically")),
                 muiDecodeGameText(muiText(1854, "Refill")),
@@ -1092,7 +1092,7 @@ namespace {
                         name = muiDecodeGameText(pname);
                     }
                 }
-                if (drawActionRow(ui, "cheats.item." + std::to_string(i), { rect.x, y, rect.w, rowH },
+                if (drawActionRow(ui, "cheats.rows.item." + std::to_string(i), { rect.x, y, rect.w, rowH },
                         name, U"", U"+1", MuiButtonStyle::Normal, worldOk && exists)) {
                     muiSkinPlayButtonSound(false);
                     cheatControllerEnqueue({ CheatCommandType::SpawnSingleItem, static_cast<int>(i), 0 });

@@ -346,6 +346,10 @@ bool SaveCatalog::refresh()
             if (!recover(slot)) {
                 lastError_ = "recover(slot " + std::to_string(slot + 1) + ") failed";
                 recovered = false;
+                // Uncommitted slot content is not a loadable save: do not read it or
+                // let it become `newest()` until recovery actually succeeds.
+                entries[slot] = Entry();
+                continue;
             }
         } else if (slotNames[slot].empty()) {
             entries[slot] = Entry();

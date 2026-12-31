@@ -82,6 +82,7 @@ final class ProblemDialog {
         LinearLayout.LayoutParams sendParams = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         sendParams.topMargin = Math.round(8 * density);
         final android.os.Handler uiHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+        final java.util.concurrent.atomic.AtomicReference<Runnable> pollRef = new java.util.concurrent.atomic.AtomicReference<>();
         directSend.setOnClickListener(v -> {
             directSend.setEnabled(false);
             directSend.setText(texts.optString("sending", "Sending..."));
@@ -105,6 +106,7 @@ final class ProblemDialog {
                     }
                 }
             };
+            pollRef.set(poll);
             uiHandler.postDelayed(poll, 250L);
         });
         layout.addView(directSend, sendParams);
@@ -136,13 +138,20 @@ final class ProblemDialog {
         copy.setOnClickListener(v -> copyReport.run());
         layout.addView(copy);
 
-        return new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        AlertDialog dialogBox = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle(title)
             .setView(layout)
             .setNegativeButton(texts.optString("wait"), (dialog, which) -> onWait.run())
             .setPositiveButton(texts.optString("close"), (dialog, which) -> onClose.run())
             .setOnCancelListener(dialog -> onWait.run())
             .create();
+        dialogBox.setOnDismissListener(d -> {
+            Runnable r = pollRef.get();
+            if (r != null) {
+                uiHandler.removeCallbacks(r);
+            }
+        });
+        return dialogBox;
     }
 
     // A channel's button, what it needs under it.

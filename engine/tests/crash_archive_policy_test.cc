@@ -63,6 +63,14 @@ int main()
     CHECK(prunedMtime[0] == "crash_report_m.log");
     CHECK(prunedMtime[1] == "crash_report_z.log");
 
+    // Exit reason classification: empty / "none" are never crashes; real codes are.
+    CHECK(!isCrashExitReason(""));
+    CHECK(!isCrashExitReason("none"));
+    CHECK(isCrashExitReason("crash"));
+    CHECK(isCrashExitReason("native-crash"));
+    CHECK(isCrashExitReason("signal 11"));
+    CHECK(isCrashExitReason("low-memory"));
+
     printf("crash_archive_policy_test: ok\n");
     return EXIT_SUCCESS;
 }

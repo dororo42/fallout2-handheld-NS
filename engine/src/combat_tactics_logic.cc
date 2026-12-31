@@ -16,10 +16,13 @@ int combatTacticsCalcMaxApproachSteps(int currentAp, int attackAp, int freeMoveA
     return stepCost > 0 ? (moveApBudget / stepCost) : moveApBudget;
 }
 
-bool combatTacticsShouldStopAutoLowHp(int hp, int maxHp)
+bool combatTacticsShouldStopAutoLowHp(int hp, int maxHp, int stopPct)
 {
-    int clampedMax = std::max(maxHp, 1);
-    return hp * 100 < clampedMax * 35;
+    if (stopPct <= 0) {
+        return false;
+    }
+    const int64_t clampedMax = static_cast<int64_t>(std::max(maxHp, 1));
+    return static_cast<int64_t>(hp) * 100 < clampedMax * static_cast<int64_t>(stopPct);
 }
 
 int combatTacticsQuickMedApCost(int quickPocketsRank, int baseInvenCost, int reductionPerRank)

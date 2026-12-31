@@ -739,6 +739,29 @@ def check_quest_guidance_assets(
     )
 
 
+def verify_ce_dat_asset_parity(zf: zipfile.ZipFile, src_ce_dat: Path) -> List[str]:
+    """Return asset paths under assets/ce.dat whose bytes differ from source files."""
+    expected_ce_assets = sorted(
+        "assets/ce.dat/" + p.relative_to(src_ce_dat).as_posix()
+        for p in src_ce_dat.rglob("*")
+        if p.is_file()
+    )
+    archive_names = set(zf.namelist())
+    mismatches: List[str] = []
+    for asset_name in expected_ce_assets:
+        if asset_name not in archive_names:
+            mismatches.append(asset_name)
+            continue
+        rel = asset_name[len("assets/ce.dat/") :]
+        src_bytes = (src_ce_dat / rel).read_bytes()
+        src_digest = hashlib.sha256(src_bytes).digest()
+        with zf.open(asset_name, "r") as member:
+            apk_digest = hashlib.sha256(member.read()).digest()
+        if src_digest != apk_digest:
+            mismatches.append(asset_name)
+    return mismatches
+
+
 def main() -> int:
     root_dir = Path(__file__).resolve().parents[1]
     app_version = read_project_version(root_dir)
@@ -900,10 +923,15 @@ def main() -> int:
             missing_ce = sorted(expected_ce_assets - actual_ce_assets)
             if missing_ce:
                 raise AssertionError(f"APK assets/ce.dat missing {len(missing_ce)} source file(s): {missing_ce[:10]}")
-            empty_ce = [n for n in sorted(expected_ce_assets) if zf.getinfo(n).file_size == 0]
-            if empty_ce:
-                raise AssertionError(f"APK assets/ce.dat contains 0-byte file(s): {empty_ce[:10]}")
-            print(f"[PASS] Full assets/ce.dat parity verified: {len(expected_ce_assets)}/{len(expected_ce_assets)} files non-empty")
+            unexpected_ce = sorted(actual_ce_assets - expected_ce_assets)
+            if unexpected_ce:
+                raise AssertionError(f"APK assets/ce.dat has {len(unexpected_ce)} unexpected file(s): {unexpected_ce[:10]}")
+            mismatches_ce = verify_ce_dat_asset_parity(zf, src_ce_dat)
+            if mismatches_ce:
+                raise AssertionError(
+                    f"APK assets/ce.dat content/size differs from source tree for {len(mismatches_ce)} file(s): {mismatches_ce[:10]}"
+                )
+            print(f"[PASS] Full assets/ce.dat byte-exact parity verified: {len(expected_ce_assets)}/{len(expected_ce_assets)} files match")
 
         # 3. Font assets & zero NotoSans*
         required_cjk_assets = [

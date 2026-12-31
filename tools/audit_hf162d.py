@@ -498,16 +498,47 @@ class DatArchive:
         self._load_index()
 
     def _load_index(self) -> None:
+        actual_size = self.path.stat().st_size
+        if actual_size < 12:
+            raise ValueError(f"DAT file too small: {self.path}")
         with open(self.path, "rb") as f:
             f.seek(-8, os.SEEK_END)
-            tree_size, file_size = struct.unpack("<II", f.read(8))
-            f.seek(file_size - tree_size - 8)
-            count = struct.unpack("<I", f.read(4))[0]
+            footer = f.read(8)
+            if len(footer) != 8:
+                raise ValueError("Cannot read DAT footer")
+            tree_size, file_size = struct.unpack("<II", footer)
+            if file_size != actual_size:
+                raise ValueError(f"DAT file_size {file_size} != actual {actual_size}")
+            if tree_size < 4 or tree_size > file_size - 8:
+                raise ValueError(f"DAT invalid tree_size {tree_size} for file_size {file_size}")
+            tree_start = file_size - tree_size - 8
+            f.seek(tree_start)
+            raw_count = f.read(4)
+            if len(raw_count) != 4:
+                raise ValueError("Truncated DAT directory count")
+            count = struct.unpack("<I", raw_count)[0]
+            if count > tree_size // 17:
+                raise ValueError(f"DAT directory entry count {count} exceeds tree size")
             for _ in range(count):
-                nlen = struct.unpack("<I", f.read(4))[0]
-                raw_name = f.read(nlen).decode("ascii", errors="replace").replace("/", "\\")
-                comp, real_sz, pack_sz, off = struct.unpack("<BIII", f.read(13))
-                self.entries[raw_name.lower()] = DatEntry(
+                hdr = f.read(4)
+                if len(hdr) != 4:
+                    raise ValueError("Truncated DAT directory entry length")
+                nlen = struct.unpack("<I", hdr)[0]
+                if nlen == 0 or nlen > tree_size or f.tell() + nlen + 13 > file_size - 8:
+                    raise ValueError(f"DAT invalid name length {nlen}")
+                raw_name_b = f.read(nlen)
+                tail = f.read(13)
+                if len(raw_name_b) != nlen or len(tail) != 13:
+                    raise ValueError("Truncated DAT directory record")
+                raw_name = raw_name_b.decode("ascii", errors="replace").replace("/", "\\")
+                comp, real_sz, pack_sz, off = struct.unpack("<BIII", tail)
+                stored_len = pack_sz if comp == 1 else real_sz
+                if off >= tree_start or stored_len > tree_start - off:
+                    raise ValueError(f"DAT entry {raw_name} extends past data region (off={off}, size={stored_len}, tree_start={tree_start})")
+                key_lower = raw_name.lower()
+                if key_lower in self.entries:
+                    raise ValueError(f"DAT duplicate case-insensitive path: {raw_name}")
+                self.entries[key_lower] = DatEntry(
                     path=raw_name,
                     compressed=(comp == 1),
                     real_size=real_sz,
@@ -517,20 +548,31 @@ class DatArchive:
 
     def read_file(self, vfs_path_lower: str) -> bytes:
         ent = self.entries[vfs_path_lower]
+        expected_stored = ent.packed_size if ent.compressed else ent.real_size
         with open(self.path, "rb") as f:
             f.seek(ent.offset)
-            raw = f.read(ent.packed_size if ent.compressed else ent.real_size)
+            raw = f.read(expected_stored)
+        if len(raw) != expected_stored:
+            raise ValueError(f"DAT short read for {ent.path}: got {len(raw)} bytes, expected {expected_stored}")
         if ent.compressed:
-            return zlib.decompress(raw)
+            dec = zlib.decompressobj()
+            data = dec.decompress(raw, ent.real_size + 1)
+            if len(data) != ent.real_size or not dec.eof:
+                raise ValueError(f"DAT decompressed size mismatch for {ent.path}: {len(data)} != {ent.real_size}")
+            return data
+        if len(raw) != ent.real_size:
+            raise ValueError(f"DAT size mismatch for {ent.path}")
         return raw
 
 
 def write_dat2(out_path: Path, files: Dict[str, bytes]) -> None:
     """
-    Write a standard Fallout 2 zlib DAT2 archive.
+    Atomically write and self-verify a standard Fallout 2 zlib DAT2 archive.
     - Backslash path separators, no leading backslash
     - Entries MUST be sorted strictly ascending by path.lower().encode('ascii')
       because Fallout 2 db.cc uses case-insensitive binary search!
+    - Writes a sibling temporary file first and only replaces [out_path] after
+      verify_dat2_binary_search succeeds on the complete temporary archive.
     """
     normalized: List[Tuple[bytes, str, bytes]] = []
     seen_lower: Set[str] = set()
@@ -545,29 +587,44 @@ def write_dat2(out_path: Path, files: Dict[str, bytes]) -> None:
     normalized.sort(key=lambda x: x[0])
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = out_path.with_name(out_path.name + ".tmp")
     tree_entries = bytearray()
-    with open(out_path, "wb") as f:
-        for _, clean, payload in normalized:
-            offset = f.tell()
-            real_sz = len(payload)
-            comp_payload = zlib.compress(payload, level=9)
-            if len(comp_payload) < real_sz:
-                comp_flag = 1
-                stored = comp_payload
-            else:
-                comp_flag = 0
-                stored = payload
-            f.write(stored)
-            name_bytes = clean.encode("ascii")
-            tree_entries += struct.pack("<I", len(name_bytes))
-            tree_entries += name_bytes
-            tree_entries += struct.pack("<BIII", comp_flag, real_sz, len(stored), offset)
+    try:
+        with open(tmp_path, "wb") as f:
+            for _, clean, payload in normalized:
+                offset = f.tell()
+                real_sz = len(payload)
+                comp_payload = zlib.compress(payload, level=9)
+                if len(comp_payload) < real_sz:
+                    comp_flag = 1
+                    stored = comp_payload
+                else:
+                    comp_flag = 0
+                    stored = payload
+                f.write(stored)
+                name_bytes = clean.encode("ascii")
+                tree_entries += struct.pack("<I", len(name_bytes))
+                tree_entries += name_bytes
+                tree_entries += struct.pack("<BIII", comp_flag, real_sz, len(stored), offset)
 
-        tree_body = struct.pack("<I", len(normalized)) + bytes(tree_entries)
-        tree_size = len(tree_body)
-        f.write(tree_body)
-        total_file_size = f.tell() + 8
-        f.write(struct.pack("<II", tree_size, total_file_size))
+            tree_body = struct.pack("<I", len(normalized)) + bytes(tree_entries)
+            tree_size = len(tree_body)
+            f.write(tree_body)
+            total_file_size = f.tell() + 8
+            f.write(struct.pack("<II", tree_size, total_file_size))
+            f.flush()
+            os.fsync(f.fileno())
+
+        ok, msg = verify_dat2_binary_search(tmp_path)
+        if not ok:
+            raise RuntimeError(f"DAT2 self-check failed before commit: {msg}")
+        os.replace(tmp_path, out_path)
+    finally:
+        if tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
 
 
 def verify_dat2_binary_search(dat_path: Path) -> Tuple[bool, str]:

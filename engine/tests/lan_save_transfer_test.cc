@@ -491,6 +491,27 @@ int main()
         CHECK(selectImportTargetSlot("_ROOT_", 1000, onlyManualFull, isQuick) == -1);
     }
 
+    // PIN gate: correct PIN bypasses brute-force lockout; wrong PINs do not extend lock while locked.
+    {
+        PinAuthLimiter limiter;
+        std::uint32_t now = 100000u;
+        for (int i = 0; i < PinAuthLimiter::kMaxFailuresBeforeLock; i++) {
+            limiter.recordFailure(now);
+        }
+        CHECK(limiter.isLocked(now));
+        CHECK(decidePinGate(true, true) == PinGateAction::Allow);
+        CHECK(decidePinGate(false, true) == PinGateAction::RateLimited);
+        CHECK(decidePinGate(false, false) == PinGateAction::RejectAndRecordFailure);
+        CHECK(decidePinGate(true, false) == PinGateAction::Allow);
+        limiter.recordSuccess();
+        CHECK(!limiter.isLocked(now));
+    }
+    // Header absolute deadline (wrap-safe).
+    CHECK(!isClientHeaderTimedOut(1000u, 10999u, 10000u));
+    CHECK(isClientHeaderTimedOut(1000u, 11000u, 10000u));
+    CHECK(!isClientHeaderTimedOut(0xFFFFFF00u, 0x00000100u, 10000u));
+    CHECK(isClientHeaderTimedOut(0xFFFFFF00u, 0x00003000u, 10000u));
+
     std::printf("lan_save_transfer_test: ok\n");
     return EXIT_SUCCESS;
 }

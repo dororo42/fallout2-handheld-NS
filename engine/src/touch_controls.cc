@@ -2458,7 +2458,9 @@ static void touchControlsProcessGamepad(unsigned int nowMs)
             }
         }
 
-        if (gamepadJustPressed(GamepadButton::A)) {
+        // Modern muiRadial is a UI modal menu: confirm/cancel follow UI scope buttons
+        // (ignoring gameplay remap) so they match the rest of the UI.
+        if (gamepadUiJustPressed(GamepadButton::A)) {
             gRadialStickUsed = false;
             gRadialHoldShoulder = false;
             gRadialLatched = false;
@@ -2466,7 +2468,7 @@ static void touchControlsProcessGamepad(unsigned int nowMs)
             muiRadialSetHoldFlickActive(false);
             gTargetingConsumedGamepadFrame = true;
             muiRadialConfirmSelected();
-        } else if (gamepadJustPressed(GamepadButton::B)) {
+        } else if (gamepadUiJustPressed(GamepadButton::B)) {
             gRadialStickUsed = false;
             gRadialHoldShoulder = false;
             gRadialLatched = false;
@@ -2561,11 +2563,16 @@ static void touchControlsProcessGamepad(unsigned int nowMs)
 
     // Validate previously snapped target.
     if (gGamepadSnappedTarget != nullptr) {
-        bool validTarget = targetingMode
-            ? touchControlsIsSkillTargetable(gGamepadSnappedTarget, mouseMode)
-            : isGamepadInteractableObject(gGamepadSnappedTarget, combatMode);
-        if (!touchControlsObjectExists(gGamepadSnappedTarget) || !validTarget) {
+        // Check object liveness (pure pointer scan) BEFORE dereferencing fields.
+        if (!touchControlsObjectExists(gGamepadSnappedTarget)) {
             gGamepadSnappedTarget = nullptr;
+        } else {
+            bool validTarget = targetingMode
+                ? touchControlsIsSkillTargetable(gGamepadSnappedTarget, mouseMode)
+                : isGamepadInteractableObject(gGamepadSnappedTarget, combatMode);
+            if (!validTarget) {
+                gGamepadSnappedTarget = nullptr;
+            }
         }
     }
 

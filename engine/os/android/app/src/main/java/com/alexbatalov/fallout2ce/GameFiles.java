@@ -258,6 +258,7 @@ final class GameFiles {
         private OutputStream out;
         // While comparing: bytes found the same.
         private long same;
+        private long received;
         private long done;
         private long lastUpdate;
         private byte[] compare = new byte[256 * 1024];
@@ -275,6 +276,7 @@ final class GameFiles {
         public void begin(GameImport.Entry entry) throws IOException {
             path = pathOf.get(entry);
             same = 0;
+            received = 0;
             String existingPath = installed.get(path.toLowerCase(Locale.ROOT));
             File existingFile = existingPath != null ? new File(target, existingPath) : null;
             if (existingFile != null && existingFile.length() == entry.size) {
@@ -286,6 +288,7 @@ final class GameFiles {
 
         @Override
         public void data(byte[] buffer, int length) throws IOException {
+            received += length;
             int offset = 0;
             if (existing != null) {
                 // The same so far: compare this piece.
@@ -311,6 +314,12 @@ final class GameFiles {
 
         @Override
         public void end(GameImport.Entry entry) throws IOException {
+            // Declared non-zero size must match actual bytes streamed; never stage a
+            // half-written file or silently keep a mismatched old file.
+            if (entry.size > 0 && received != entry.size) {
+                abandon();
+                throw new IOException("incomplete entry " + path + ": got " + received + " of " + entry.size + " bytes");
+            }
             if (existing != null) {
                 // Read to its end the same: nothing to write. A longer one
                 // (grown since the listing) is written anew.

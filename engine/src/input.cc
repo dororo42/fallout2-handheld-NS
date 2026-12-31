@@ -1,4 +1,5 @@
 #include "input.h"
+#include "input_event_filter.h"
 #include "dev_autotest.h"
 
 #include <string.h>
@@ -378,19 +379,18 @@ void inputEventQueueResetEx(bool clearGameCommands)
 {
     gInputEventQueueReadIndex = -1;
     gInputEventQueueWriteIndex = 0;
-    SDL_Event e;
-    while (SDL_PollEvent(&e)) { // Clear all input events
-        if (e.type == SDL_FINGERDOWN || e.type == SDL_FINGERMOTION || e.type == SDL_FINGERUP) {
-            touchLogFinger(e.tfinger, e.type, TouchLogRoute::Drained);
-            actionLogFinger(e.tfinger, e.type, "drained");
-        }
-    }
+    // Remove only stale key/mouse/finger input while retaining controller button-up /
+    // axis-zero / device-change, window and SDL_QUIT events for the main loop.
+    filterInputEventQueueOnReset();
     sfall_kb_clear_synthetic_key_events();
 
     // CE: Commands of the touch HUD and the mobile screens are input too.
-    // Preserve them when switching directly between game screens via tabs.
+    // Preserve screen-tab-switch commands when switching directly between game
+    // screens via tabs; drop unrelated pending commands (EndTurn, QuickLoad, ...).
     if (clearGameCommands) {
         gameCommandsClear();
+    } else {
+        gameCommandsRetainScreenSwitches();
     }
 
     // CE: Finger ends were cleared too: fingers of ours not down any more

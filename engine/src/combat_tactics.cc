@@ -1457,7 +1457,7 @@ void combatTacticsAutoStep()
     }
 
     // Style 3 (Defensive / Auto-Heal): automatically inject Stimpak when HP < 55%.
-    if (style == 3 && hp * 100 < maxHp * 55) {
+    if (style == 3 && combatTacticsShouldStopAutoLowHp(hp, maxHp, 55)) {
         if (tryAutoUseHealingItem()) {
             gHasLastAutoStep = true;
             gLastAutoStepMs = now;
@@ -1468,7 +1468,7 @@ void combatTacticsAutoStep()
     // Style-aware low-HP safety valve:
     // Balanced = 35%, Aggressive = 20%, Ranged = 50%, Auto-Heal (no meds left) = 30%.
     int stopPct = (style == 1) ? 20 : (style == 2 ? 50 : (style == 3 ? 30 : 35));
-    if (hp * 100 < maxHp * stopPct) {
+    if (combatTacticsShouldStopAutoLowHp(hp, maxHp, stopPct)) {
         settings.handheld.combat_auto = false;
         combatTacticsCancel();
         muiNotify(muiText(1350, "Auto combat stopped: Low HP"), MuiNoticeKind::Warning);

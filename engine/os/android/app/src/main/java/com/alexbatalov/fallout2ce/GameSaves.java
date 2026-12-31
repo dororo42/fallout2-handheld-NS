@@ -992,14 +992,28 @@ final class GameSaves {
         File old = new File(saves, OLD);
         if (journalFile.isFile()) {
             String journal = new String(readAll(journalFile), StandardCharsets.UTF_8);
-            for (String line : journal.split("\n")) {
+            String[] lines = journal.split("\n");
+            // Names of slots that have a matching M (move-in from staging) step.
+            Set<String> moveInNames = new HashSet<>();
+            for (String line : lines) {
+                String[] parts = line.split("\t");
+                if (parts.length == 2 && parts[0].equals("M")) {
+                    moveInNames.add(parts[1]);
+                }
+            }
+            for (String line : lines) {
                 String[] parts = line.split("\t");
                 if (parts.length != 2) {
                     continue;
                 }
                 if (parts[0].equals("O")) {
                     File folder = new File(saves, parts[1]);
-                    if (folder.exists()) {
+                    // If a matching M has ALREADY moved staging/<name> into saves/<name>,
+                    // staging/<name> no longer exists and saves/<name> is the NEW save:
+                    // never move that new save back to `old` (it would be deleted below).
+                    boolean moveInStillPending = !moveInNames.contains(parts[1])
+                        || new File(staging, parts[1]).isDirectory();
+                    if (folder.exists() && moveInStillPending) {
                         if (!old.isDirectory() && !old.mkdirs()) {
                             throw new IOException("can't make " + old);
                         }

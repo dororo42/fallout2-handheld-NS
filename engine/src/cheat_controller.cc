@@ -1,4 +1,5 @@
 #include "cheat_controller.h"
+#include "cheat_session_policy.h"
 
 #include <algorithm>
 #include <array>
@@ -1351,18 +1352,41 @@ bool cheatControllerHasSessionChanges()
     if (curTraits[0] != gSessionSnapshot.selectedTraits[0] || curTraits[1] != gSessionSnapshot.selectedTraits[1]) {
         return true;
     }
-    if (gSessionSnapshot.playerKarmaGvar != gameGetGlobalVar(GVAR_PLAYER_REPUTATION)
-        || gSessionSnapshot.childkillerGvar != gameGetGlobalVar(GVAR_CHILDKILLER_REPUTATION)
-        || gSessionSnapshot.childKillsCount != killsGetByType(KILL_TYPE_CHILD)
-        || gSessionSnapshot.slaverGvar != gameGetGlobalVar(GVAR_REPUTATION_SLAVER)
-        || gSessionSnapshot.berserkerGvar != gameGetGlobalVar(GVAR_BERSERKER_REPUTATION)
-        || gSessionSnapshot.carFuel != wmCarGasAmount()) {
+    CheatSessionFlags snapFlags;
+    snapFlags.playerKarmaGvar = gSessionSnapshot.playerKarmaGvar;
+    snapFlags.karmaTierFlags.assign(gSessionSnapshot.karmaTierFlags, gSessionSnapshot.karmaTierFlags + kCheatKarmaTierCount);
+    snapFlags.childkillerGvar = gSessionSnapshot.childkillerGvar;
+    snapFlags.partyChildkillerGvar = gSessionSnapshot.partyChildkillerGvar;
+    snapFlags.childKillsCount = gSessionSnapshot.childKillsCount;
+    snapFlags.slaverGvar = gSessionSnapshot.slaverGvar;
+    snapFlags.berserkerGvar = gSessionSnapshot.berserkerGvar;
+    snapFlags.goodMonsterGvar = gSessionSnapshot.goodMonsterGvar;
+    snapFlags.townReps.assign(gSessionSnapshot.townReps, gSessionSnapshot.townReps + kCheatTownRepCount);
+    snapFlags.carFuel = gSessionSnapshot.carFuel;
+
+    CheatSessionFlags curFlags;
+    curFlags.playerKarmaGvar = gameGetGlobalVar(GVAR_PLAYER_REPUTATION);
+    curFlags.karmaTierFlags.reserve(kCheatKarmaTierCount);
+    for (int i = 0; i < kCheatKarmaTierCount; i++) {
+        curFlags.karmaTierFlags.push_back(gameGetGlobalVar(kKarmaTierGvars[i]));
+    }
+    curFlags.childkillerGvar = gameGetGlobalVar(GVAR_CHILDKILLER_REPUTATION);
+    curFlags.partyChildkillerGvar = gameGetGlobalVar(GVAR_PARTY_CHILDKILLER);
+    curFlags.childKillsCount = killsGetByType(KILL_TYPE_CHILD);
+    curFlags.slaverGvar = gameGetGlobalVar(GVAR_REPUTATION_SLAVER);
+    curFlags.berserkerGvar = gameGetGlobalVar(GVAR_BERSERKER_REPUTATION);
+    curFlags.goodMonsterGvar = gameGetGlobalVar(GVAR_GOOD_MONSTER);
+    curFlags.townReps.reserve(kCheatTownRepCount);
+    for (int i = 0; i < kCheatTownRepCount; i++) {
+        curFlags.townReps.push_back(gameGetGlobalVar(kTownRepMap[i].gvar));
+    }
+    curFlags.carFuel = wmCarGasAmount();
+
+    if (!cheatSessionFlagsEqual(snapFlags, curFlags)) {
         return true;
     }
-    for (int i = 0; i < kCheatTownRepCount; i++) {
-        if (gSessionSnapshot.townReps[i] != gameGetGlobalVar(kTownRepMap[i].gvar)) {
-            return true;
-        }
+    if (gSessionSnapshot.owedPerkLevels != characterEditorGetOwedPerkLevels()) {
+        return true;
     }
     return false;
 }

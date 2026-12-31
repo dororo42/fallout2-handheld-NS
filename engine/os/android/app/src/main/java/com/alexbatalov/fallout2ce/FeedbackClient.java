@@ -34,6 +34,8 @@ final class FeedbackClient {
     static final String APP_HEADER_VALUE = "fallout2-handheld";
     static final int MAX_JSON_BYTES = 240 * 1024;
     static final int MAX_OUTBOX_FILES = 5;
+    static final int MAX_ENDPOINTS = 4;
+    private static final long SUBMIT_BUDGET_NS = 40L * 1000L * 1000L * 1000L;
     static final int CONNECT_TIMEOUT_MS = 5000;
     static final int READ_TIMEOUT_MS = 10000;
     static final int MAX_RESPONSE_BYTES = 16 * 1024;
@@ -345,6 +347,9 @@ final class FeedbackClient {
                 }
                 if (isAllowedEndpointUrl(value, allowLoopback)) {
                     result.add(value.trim());
+                    if (result.size() >= MAX_ENDPOINTS) {
+                        break;
+                    }
                 }
                 pos = nextPos[0];
             } else {
@@ -490,10 +495,19 @@ final class FeedbackClient {
             return new SubmitResult(false, 0, "", "relay_unconfigured", false);
         }
         SubmitResult last = new SubmitResult(false, 0, "", "no_valid_endpoint", false);
+        int attempted = 0;
+        final long startNs = System.nanoTime();
         for (String endpoint : endpoints) {
+            if (attempted >= MAX_ENDPOINTS) {
+                break;
+            }
+            if (attempted > 0 && System.nanoTime() - startNs >= SUBMIT_BUDGET_NS) {
+                break;
+            }
             if (!isAllowedEndpointUrl(endpoint, allowLoopback)) {
                 continue;
             }
+            attempted++;
             last = postGzip(endpoint.trim(), gzipPayload);
             if (last.ok || last.permanentRejection) {
                 return last;

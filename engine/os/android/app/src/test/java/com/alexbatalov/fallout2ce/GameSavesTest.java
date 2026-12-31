@@ -546,4 +546,53 @@ public class GameSavesTest {
         File staging = new File(new File(applyGame, "data/SAVEGAME"), ".saves-staging");
         assertFalse("staging must be removed after mid-entry failure", staging.exists());
     }
+
+    private static String readAscii(File f) throws IOException {
+        return new String(java.nio.file.Files.readAllBytes(f.toPath()), StandardCharsets.ISO_8859_1);
+    }
+
+    @Test
+    public void journalReplayAfterMovesCompletedKeepsNewSave() throws IOException {
+        installSave(0, "old-save", 1, "");
+        File saves = GameSaves.savesFolder(game);
+        // Stage the incoming replacement for SLOT01.
+        byte[] newDat = saveDat("Chosen", "new-save", 2, 3, 2025, 200);
+        write(new File(saves, ".ce-import/SLOT01/SAVE.DAT"), newDat);
+        // Simulate crash AFTER both O (old moved to .ce-import-old/SLOT01) and M (staging moved
+        // to saves/SLOT01) executed, but BEFORE journal deletion completed.
+        File oldDir = new File(saves, ".ce-import-old/SLOT01");
+        oldDir.getParentFile().mkdirs();
+        assertTrue(new File(saves, "SLOT01").renameTo(oldDir));
+        assertTrue(new File(saves, ".ce-import/SLOT01").renameTo(new File(saves, "SLOT01")));
+        write(new File(saves, ".ce-import-commit"), "O\tSLOT01\nM\tSLOT01\n".getBytes(StandardCharsets.UTF_8));
+
+        assertTrue(GameSaves.isCommitPending(game));
+        GameSaves.finish(game);
+
+        assertFalse(GameSaves.isCommitPending(game));
+        assertTrue(new File(saves, "SLOT01/SAVE.DAT").isFile());
+        assertTrue(readAscii(new File(saves, "SLOT01/SAVE.DAT")).contains("new-save"));
+        assertFalse(new File(saves, ".ce-import-old").exists());
+    }
+
+    @Test
+    public void journalReplayHalfwayThroughOMovesConverges() throws IOException {
+        installSave(0, "old-one", 1, "");
+        File saves = GameSaves.savesFolder(game);
+        write(new File(saves, "SLOT05/SAVE.DAT"), saveDat("Chosen", "remove-me", 1, 1, 2024, 1));
+        write(new File(saves, ".ce-import/SLOT01/SAVE.DAT"), saveDat("Chosen", "new-one", 2, 2, 2025, 2));
+        // Pure removal O SLOT05 already executed (saves/SLOT05 moved to old), O SLOT01 not yet.
+        File oldDir = new File(saves, ".ce-import-old/SLOT05");
+        oldDir.getParentFile().mkdirs();
+        assertTrue(new File(saves, "SLOT05").renameTo(oldDir));
+        write(new File(saves, ".ce-import-commit"),
+            "O\tSLOT05\nO\tSLOT01\nM\tSLOT01\n".getBytes(StandardCharsets.UTF_8));
+
+        GameSaves.finish(game);
+        GameSaves.finish(game);
+        assertFalse(GameSaves.isCommitPending(game));
+        assertTrue(readAscii(new File(saves, "SLOT01/SAVE.DAT")).contains("new-one"));
+        assertFalse(new File(saves, "SLOT05").exists());
+        assertFalse(new File(saves, ".ce-import-old").exists());
+    }
 }

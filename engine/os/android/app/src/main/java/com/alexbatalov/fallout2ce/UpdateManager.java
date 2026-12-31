@@ -662,7 +662,8 @@ final class UpdateManager {
         final AtomicReference<String> winner = new AtomicReference<String>();
         final CountDownLatch done = new CountDownLatch(1);
         final AtomicInteger remaining = new AtomicInteger(count);
-        List<Thread> threads = new ArrayList<Thread>(count);
+        final java.util.Set<HttpURLConnection> activeConns = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        final List<Thread> threads = new ArrayList<Thread>(count);
         for (int i = 0; i < count; i++) {
             final String url = candidates.get(i);
             Thread t = new Thread(() -> {
@@ -671,18 +672,23 @@ final class UpdateManager {
                     if (winner.get() != null) return;
                     conn = openGetWithRedirects(url, null, connectTimeoutMs, readTimeoutMs);
                     if (conn == null) return;
+                    activeConns.add(conn);
+                    if (winner.get() != null) return;
                     int status = conn.getResponseCode();
                     if (status != 200) return;
                     if (UpdateRelease.isHtmlContentType(conn.getContentType())) return;
                     try (InputStream in = conn.getInputStream()) {
-                        String text = UpdateDownloader.readSmallText(in, maxBytes);
+                        String text = readRacedText(in, maxBytes, winner);
                         if (text != null && !text.isEmpty() && winner.compareAndSet(null, text)) {
                             done.countDown();
                         }
                     }
                 } catch (IOException ignored) {
                 } finally {
-                    if (conn != null) conn.disconnect();
+                    if (conn != null) {
+                        activeConns.remove(conn);
+                        conn.disconnect();
+                    }
                     if (remaining.decrementAndGet() == 0) {
                         done.countDown();
                     }
@@ -692,12 +698,43 @@ final class UpdateManager {
             threads.add(t);
             t.start();
         }
+        // Budget covers multi-hop redirects (each hop gets connect+read budget),
+        // capped so metadata checks cannot hang for minutes on blackhole hosts.
+        long budgetMs = Math.min((long) (connectTimeoutMs + readTimeoutMs) * (UpdateDownloader.MAX_REDIRECTS + 1) + 2000L, 45000L);
         try {
-            done.await(readTimeoutMs + 1500L, TimeUnit.MILLISECONDS);
+            done.await(budgetMs, TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+        } finally {
+            // Cancel and disconnect losing/slow racers on both success and timeout.
+            for (HttpURLConnection open : activeConns) {
+                try {
+                    open.disconnect();
+                } catch (RuntimeException ignored) {
+                }
+            }
+            activeConns.clear();
+            for (Thread t : threads) {
+                t.interrupt();
+            }
         }
         return winner.get();
+    }
+
+    private static String readRacedText(InputStream in, int maxBytes, AtomicReference<String> winner) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        int read;
+        while (winner.get() == null && (read = in.read(buf)) != -1) {
+            if (out.size() + read > maxBytes) {
+                throw new IOException("Response too large");
+            }
+            out.write(buf, 0, read);
+        }
+        if (winner.get() != null) {
+            return null;
+        }
+        return new String(out.toByteArray(), StandardCharsets.UTF_8);
     }
 
     private static HttpURLConnection openGetWithRedirects(String address, String rangeHeader,
@@ -966,6 +1003,7 @@ final class UpdateManager {
             // Launch ACTION_VIEW on the UI thread first (best domestic ROM compatibility).
             final boolean[] viewLaunched = new boolean[1];
             final CountDownLatch latch = new CountDownLatch(1);
+            final InstallLaunchGate launchGate = new InstallLaunchGate();
             activity.runOnUiThread(() -> {
                 try {
                     Uri uri = UpdateFileProvider.contentUri(context.getPackageName(), apk);
@@ -975,6 +1013,10 @@ final class UpdateManager {
                     synchronized (UpdateManager.class) {
                         if (!activeScreen || token != screenToken || !foreground || run != generation) {
                             if (run == generation) setStateLocked(DOWNLOADED);
+                            return;
+                        }
+                        if (!launchGate.tryClaim()) {
+                            // Timed-out worker already launched PackageInstaller.
                             return;
                         }
                         externalInstallLaunchedAtMs = SystemClock.elapsedRealtime();
@@ -996,8 +1038,14 @@ final class UpdateManager {
                 latch.await(5000L, TimeUnit.MILLISECONDS);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
+                // Do not launch a second installer path when interrupted.
+                return;
             }
             if (viewLaunched[0]) {
+                return;
+            }
+            if (!launchGate.tryClaim()) {
+                // UI runnable already owns launching ACTION_VIEW (or is doing so).
                 return;
             }
 

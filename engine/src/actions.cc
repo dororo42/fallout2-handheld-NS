@@ -1806,10 +1806,15 @@ int actionExplode(int tile, MapElevation elevation, int minDamage, int maxDamage
             }
         }
 
-        for (int index = 0; index < attack->extrasLength; index++) {
-            if ((attack->extrasFlags[index] & DAM_DEAD) != DAM_NONE) {
-                scriptExecProc(attack->extras[index]->sid, SCRIPT_PROC_DESTROY);
-                critterKill(attack->extras[index], ANIM_INVALID, false);
+        int extraLoopCount = attack->extrasLength < EXPLOSION_TARGET_COUNT ? attack->extrasLength : EXPLOSION_TARGET_COUNT;
+        for (int index = 0; index < extraLoopCount; index++) {
+            Object* extraObj = attack->extras[index];
+            if (extraObj != nullptr && (attack->extrasFlags[index] & DAM_DEAD) != DAM_NONE) {
+                ScopedObjectDestroyWatch extraWatch(extraObj);
+                scriptExecProc(extraObj->sid, SCRIPT_PROC_DESTROY);
+                if (!extraWatch.destroyed()) {
+                    critterKill(extraObj, ANIM_INVALID, false);
+                }
             }
         }
 
@@ -1840,14 +1845,23 @@ int _report_explosion(Attack* attack, Object* sourceObj)
         mainTargetWasDead = false;
     }
 
+    int extraCount = attack->extrasLength < EXPLOSION_TARGET_COUNT ? attack->extrasLength : EXPLOSION_TARGET_COUNT;
+    if (extraCount < 0) {
+        extraCount = 0;
+    }
     bool extrasWasDead[EXPLOSION_TARGET_COUNT] = {};
-    for (int index = 0; index < attack->extrasLength; index++) {
-        extrasWasDead[index] = (attack->extras[index]->data.critter.combat.results & DAM_DEAD) != DAM_NONE;
+    for (int index = 0; index < extraCount; index++) {
+        Object* extraObj = attack->extras[index];
+        extrasWasDead[index] = (extraObj != nullptr && (extraObj->data.critter.combat.results & DAM_DEAD) != DAM_NONE);
     }
 
+    ScopedObjectDestroyWatch sourceWatch(sourceObj);
     attackComputeDeathFlags(attack);
     _combat_display(attack);
     _apply_damage(attack, false);
+    if (sourceWatch.destroyed()) {
+        sourceObj = nullptr;
+    }
 
     Object* anyDefender = nullptr;
     int xp = 0;
@@ -1863,9 +1877,10 @@ int _report_explosion(Attack* attack, Object* sourceObj)
             }
         }
 
-        for (int index = 0; index < attack->extrasLength; index++) {
+        for (int index = 0; index < extraCount; index++) {
             Object* critter = attack->extras[index];
-            if (critter != sourceObj) {
+            // _apply_damage nulls extras entries whose critters were destroyed by scripts.
+            if (critter != nullptr && critter != sourceObj) {
                 if ((critter->data.critter.combat.results & DAM_DEAD) != DAM_NONE) {
                     if (sourceObj == gDude && !extrasWasDead[index]) {
                         xp += critterGetExp(critter);

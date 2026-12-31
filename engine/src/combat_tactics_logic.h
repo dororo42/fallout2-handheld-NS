@@ -9,8 +9,9 @@ namespace fallout {
 // Returns 0 when [currentAp] < [attackAp].
 int combatTacticsCalcMaxApproachSteps(int currentAp, int attackAp, int freeMoveAp, int stepCost);
 
-// Returns true when auto-combat's <35% max HP safety valve must trigger.
-bool combatTacticsShouldStopAutoLowHp(int hp, int maxHp);
+// Returns true when current HP is below [stopPct]% of [maxHp] (defaults to
+// auto-combat's 35% safety valve). Overflow-safe for large HP values.
+bool combatTacticsShouldStopAutoLowHp(int hp, int maxHp, int stopPct = 35);
 
 // Computes Quick Meds AP cost respecting vanilla inventory AP cost and
 // Quick Pockets perk rank.

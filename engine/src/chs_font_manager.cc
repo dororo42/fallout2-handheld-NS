@@ -1,4 +1,5 @@
 #include "chs_font_manager.h"
+#include "chs_font_blend.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -595,13 +596,19 @@ namespace {
             return 0;
         }
 
-        // Callers pass a single byte here. For a GBK lead byte the full
-        // character is two bytes wide, so report the full-width spacing.
+        // Stock contract: per-byte width EXCLUDING letterSpacing (callers such as
+        // windowWordWrap add fontGetLetterSpacing() themselves). ASCII uses glyph
+        // advance; non-ASCII lead/trail bytes each report half full-width spacing so a
+        // 2-byte GBK character measures about one full-width glyph without doubling.
         unsigned char byte = static_cast<unsigned char>(ch);
         if (byte == ' ') {
             return gChsCurrentFont->wordSpacing;
         }
-        return gChsCurrentFont->wordSpacing + gChsCurrentFont->letterSpacing;
+        if (byte >= 0x80) {
+            return std::max(1, gChsCurrentFont->wordSpacing);
+        }
+        const ChsGlyph* glyph = getGlyph(byte);
+        return glyph != nullptr ? glyph->advance : gChsCurrentFont->wordSpacing;
     }
 
     int chsGetMonospacedStringWidthImpl(const char* string)
@@ -688,7 +695,7 @@ namespace {
                                 continue;
                             }
                             unsigned char* dest = buf + static_cast<size_t>(y) * pitch + px;
-                            *dest = palette[((alpha / 26) << 8) + *dest];
+                            *dest = palette[(chsFontAlphaBlendRow(alpha) << 8) + *dest];
                         }
                     }
                 }

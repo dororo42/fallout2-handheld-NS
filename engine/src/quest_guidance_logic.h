@@ -128,6 +128,15 @@ bool parseQuestGuidanceProfile(const std::string& name, QuestGuidanceProfile* ou
 QuestGuidanceMode questGuidanceModeFromInt(int mode);
 const char* questGuidanceModeName(QuestGuidanceMode mode);
 
+// Decides tracker completionOverride from completed/failed conditions:
+//  1 = completed; 2 = terminally failed (closed but NOT completed);
+//  0 = no override (default GVAR threshold); -1 = force still active.
+int questGuidanceDecideCompletionOverride(
+    bool hasCompletedCond,
+    bool completedMatched,
+    bool hasFailedCond,
+    bool failedMatched);
+
 // Mode/tier visibility policies (pure logic, unit-tested directly).
 bool questShouldShowWorldNpcMarker(
     QuestGuidanceMode mode,

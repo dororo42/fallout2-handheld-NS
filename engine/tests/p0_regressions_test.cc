@@ -5,6 +5,8 @@
 #include <stdlib.h>
 
 #include "gamepad_input.h"
+#include "game_commands.h"
+#include "input_event_filter.h"
 #include "settings.h"
 #include "sfall_ext.h"
 
@@ -290,8 +292,80 @@ int main()
         }
     }
 
-    gamepadExit();
-    SDL_JoystickDetachVirtual(virtualIdx);
+    // Screen-switch command preservation predicate retains only tab-switch commands.
+    CHECK(gameCommandIsScreenSwitch(GameCommandType::Inventory));
+    CHECK(gameCommandIsScreenSwitch(GameCommandType::Character));
+    CHECK(gameCommandIsScreenSwitch(GameCommandType::Pipboy));
+    CHECK(gameCommandIsScreenSwitch(GameCommandType::Automap));
+    CHECK(!gameCommandIsScreenSwitch(GameCommandType::EndTurn));
+    CHECK(!gameCommandIsScreenSwitch(GameCommandType::EndCombat));
+    CHECK(!gameCommandIsScreenSwitch(GameCommandType::QuickLoad));
+    CHECK(!gameCommandIsScreenSwitch(GameCommandType::QuickSave));
+    CHECK(!gameCommandIsScreenSwitch(GameCommandType::UseItem));
+    CHECK(!gameCommandIsScreenSwitch(GameCommandType::Menu));
+    CHECK(!gameCommandIsScreenSwitch(GameCommandType::Hud));
+    CHECK(!gameCommandIsScreenSwitch(GameCommandType::None));
+
+    // SDL input queue reset filter drops stale key/finger events while keeping
+    // controller up/axis/device, window and quit events in the queue.
+    {
+        SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
+        auto pushType = [](Uint32 t) {
+            SDL_Event e;
+            SDL_zero(e);
+            e.type = t;
+            SDL_PushEvent(&e);
+        };
+        pushType(SDL_KEYDOWN);
+        pushType(SDL_KEYUP);
+        pushType(SDL_MOUSEBUTTONDOWN);
+        pushType(SDL_FINGERUP);
+        pushType(SDL_CONTROLLERBUTTONUP);
+        pushType(SDL_CONTROLLERAXISMOTION);
+        pushType(SDL_CONTROLLERDEVICEREMOVED);
+        pushType(SDL_WINDOWEVENT);
+        pushType(SDL_QUIT);
+
+        filterInputEventQueueOnReset();
+        bool sawKey = false, sawMouse = false, sawFinger = false;
+        bool sawBtnUp = false, sawAxis = false, sawDevRem = false, sawWin = false, sawQuit = false;
+        SDL_Event e;
+        int totalKept = 0;
+        while (SDL_PollEvent(&e)) {
+            totalKept++;
+            if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) sawKey = true;
+            if (e.type == SDL_MOUSEBUTTONDOWN) sawMouse = true;
+            if (e.type == SDL_FINGERUP) sawFinger = true;
+            if (e.type == SDL_CONTROLLERBUTTONUP) sawBtnUp = true;
+            if (e.type == SDL_CONTROLLERAXISMOTION) sawAxis = true;
+            if (e.type == SDL_CONTROLLERDEVICEREMOVED) sawDevRem = true;
+            if (e.type == SDL_WINDOWEVENT) sawWin = true;
+            if (e.type == SDL_QUIT) sawQuit = true;
+        }
+        CHECK(!sawKey && !sawMouse && !sawFinger);
+        CHECK(sawBtnUp && sawAxis && sawDevRem && sawWin && sawQuit);
+        CHECK(totalKept == 5);
+        SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
+    }
+
+    // UI hint labels ignore gameplay custom remap, whereas gameplay labels reflect it.
+    {
+        int savedStyle = settings.handheld.button_style;
+        int savedSwap = settings.handheld.abxy_swap;
+        settings.handheld.button_style = 0;
+        settings.handheld.abxy_swap = false;
+        gamepadResetBindings();
+        std::u32string uiXBefore = gamepadUiHintLabel(GamepadHintButton::X);
+        std::u32string playXBefore = gamepadHintLabel(GamepadHintButton::X);
+        gamepadBindActionToPhysical(GamepadButton::X, GamepadButton::Y);
+        CHECK(gamepadUiHintLabel(GamepadHintButton::X) == uiXBefore);
+        CHECK(gamepadHintLabel(GamepadHintButton::X) != playXBefore);
+        gamepadResetBindings();
+        settings.handheld.button_style = savedStyle;
+        settings.handheld.abxy_swap = savedSwap;
+    }
+
+    gamepadExit();    SDL_JoystickDetachVirtual(virtualIdx);
     SDL_Quit();
 
     printf("p0_regressions_test: ok\n");

@@ -101,6 +101,12 @@ int main()
     // Only when no Chinese TEXT dir exists at all does empty config fall back to "english".
     CHECK(strcmp(fallout::gameLanguage("", false, nullptr, nullptr), "english") == 0);
     CHECK(strcmp(fallout::gameLanguage(nullptr, false, nullptr, nullptr), "english") == 0);
+    CHECK(fallout::gameLanguageIsChinese("schinese"));
+    CHECK(fallout::gameLanguageIsTraditionalChinese("tchinese"));
+    CHECK(fallout::gameLanguageIsChinese("SChinese"));
+    CHECK(fallout::gameLanguageIsTraditionalChinese("TChinese"));
+    CHECK(!fallout::gameLanguageIsChinese("tchinese"));
+    CHECK(!fallout::gameLanguageIsTraditionalChinese("schinese"));
 
     fprintf(stderr, "game_language_test: ok\n");
     return 0;
