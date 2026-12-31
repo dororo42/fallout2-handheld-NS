@@ -26,9 +26,11 @@ void switchUnmountSd();
 // non-Switch platforms.
 #ifdef __SWITCH__
 void switchBootTracef(const char* fmt, ...);
+void switchBootHeartbeat(const char* tag);
 #else
 template <typename... Args>
 inline void switchBootTracef(const char*, Args&&...) {}
+inline void switchBootHeartbeat(const char*) {}
 #endif
 
 } // namespace fallout

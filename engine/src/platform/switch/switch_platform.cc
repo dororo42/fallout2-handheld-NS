@@ -87,6 +87,29 @@ void switchBootTracef(const char* fmt, ...)
     pthread_mutex_unlock(&mtx);
 }
 
+
+void switchBootHeartbeat(const char* tag)
+{
+    static unsigned long long lastMs = 0;
+    static unsigned long long counter = 0;
+    static pthread_mutex_t hbMtx = PTHREAD_MUTEX_INITIALIZER;
+
+    struct timeval tv;
+    gettimeofday(&tv, nullptr);
+    unsigned long long nowMs = static_cast<unsigned long long>(tv.tv_sec) * 1000ULL + static_cast<unsigned long long>(tv.tv_usec) / 1000ULL;
+
+    pthread_mutex_lock(&hbMtx);
+    if (lastMs == 0 || nowMs - lastMs >= 40 || nowMs < lastMs) {
+        lastMs = nowMs;
+        FILE* fp = fopen("sdmc:/switch/fallout2-handheld/logs/switch_phase.txt", "wb");
+        if (fp != nullptr) {
+            fprintf(fp, "%llu %s\n", ++counter, tag);
+            fclose(fp);
+        }
+    }
+    pthread_mutex_unlock(&hbMtx);
+}
+
 } // namespace fallout
 
 #endif // __SWITCH__

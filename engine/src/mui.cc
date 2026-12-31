@@ -1355,9 +1355,12 @@ void muiRunModal(MuiScreen* screen)
     gModalLoopHandledBack = false;
 
     while (!screen->finished) {
+        switchBootHeartbeat("modal:loop_top");
         sharedFpsLimiter.mark();
 
+        switchBootHeartbeat("modal:before_input");
         int keyCode = inputGetInput();
+        switchBootHeartbeat("modal:after_input");
         if (keyCode == KEY_ESCAPE) {
             if (muiRadialIsOpen()) {
                 muiRadialClose();
@@ -1375,10 +1378,12 @@ void muiRunModal(MuiScreen* screen)
         }
 
         devAutotestTick();
-
+        switchBootHeartbeat("modal:before_render");
         renderPresent();
+        switchBootHeartbeat("modal:after_render");
         sharedFpsLimiter.throttle();
     }
+    switchBootHeartbeat("modal:exited_loop");
     gModalLoopHandledBack = false;
     resetModalTransitionInput(gSwitchPending && (gSwitchFrom == screen || gSwitchFrom == nullptr));
 
