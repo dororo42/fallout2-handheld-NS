@@ -90,7 +90,7 @@ jobs:
           cp releases/handheld_overlay/handheld_guide.txt dist/SD-Overlay/switch/fallout2-handheld/handheld_guide.txt
           cp releases/mods_order_handheld.txt dist/SD-Overlay/switch/fallout2-handheld/mods/mods_order.txt
           cp releases/handheld_overlay/mods/*.ini dist/SD-Overlay/switch/fallout2-handheld/mods/
-          (cd dist/SD-Overlay && find . -type f -exec sha256sum {} + > SHA256SUMS.txt)
+          (cd dist/SD-Overlay && find . -type f ! -name SHA256SUMS.txt -exec sha256sum {} + > SHA256SUMS.txt)
 
           (cd dist && sha256sum fallout2-ce.nro fallout2-ce.nso \
             forwarder-exefs/exefs/main forwarder-exefs/exefs/main.npdm \
