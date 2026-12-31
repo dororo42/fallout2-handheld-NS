@@ -83,8 +83,10 @@ int main()
     // A single 3-byte UTF-8 sequence followed by an ASCII byte that is a valid GBK trail
     // must not swallow the two GBK characters ("E0 A0 81 40" -> U+9144 U+4E02, not U+0801 "@").
     {
-        const std::string collision = bytes({ 0xE0, 0xA0, 0x81, 0x40 });
-        CHECK(cjkDecodeString(collision.c_str(), CjkEncoding::Gbk) == U"\u9144\u4E02");
+        // Prefix with GBK "你" (C4 E3, invalid UTF-8) so whole-string UTF-8 detection is
+        // false and decodeNext's in-stream UTF-8 sniffing is exercised for the tail.
+        const std::string collision = bytes({ 0xC4, 0xE3, 0xE0, 0xA0, 0x81, 0x40 });
+        CHECK(cjkDecodeString(collision.c_str(), CjkEncoding::Gbk) == U"你\u9144\u4E02");
     }
     // DBCS-aware truncation drops a lone lead byte at the cut point.
     CHECK(cjkDbcsSafePrefixLength("A\xB0\x7DB", 2) == 1);

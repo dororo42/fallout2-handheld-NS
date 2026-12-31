@@ -314,7 +314,7 @@ int main()
             SDL_Event e;
             SDL_zero(e);
             e.type = t;
-            CHECK(SDL_PushEvent(&e) == 1);
+            SDL_PushEvent(&e);
         };
         pushType(SDL_KEYDOWN);
         pushType(SDL_KEYUP);

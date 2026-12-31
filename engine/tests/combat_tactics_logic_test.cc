@@ -79,7 +79,10 @@ int main()
     CHECK(combatTacticsShouldStopAutoLowHp(49, 100, 50));
     CHECK(!combatTacticsShouldStopAutoLowHp(50, 100, 50));
     CHECK(!combatTacticsShouldStopAutoLowHp(0, 100, 0));
-    CHECK(!combatTacticsShouldStopAutoLowHp(30000000, 100000000, 35));
+    // 30,000,000 is 30% of 100,000,000 (< 35% -> true) and 35,000,000 is exactly 35% (false);
+    // values chosen so int32 multiplication (hp * 100 or max * 35) would overflow int32.
+    CHECK(combatTacticsShouldStopAutoLowHp(30000000, 100000000, 35));
+    CHECK(!combatTacticsShouldStopAutoLowHp(35000000, 100000000, 35));
 
     printf("combat_tactics_logic_test: ok\n");
     return EXIT_SUCCESS;

@@ -1,5 +1,5 @@
 #include "paths.h"
-#include "jni_utf8.h"
+#include "../../jni_utf8.h"
 
 #include <jni.h>
 #include <stdint.h>
