@@ -17,6 +17,8 @@ public:
     bool destroyed() const;
 
 private:
+    friend void notifyObjectWatchDestroyed(const void* dying);
+
     const void* obj_ = nullptr;
     bool destroyed_ = false;
     ScopedObjectDestroyWatch* prev_ = nullptr;

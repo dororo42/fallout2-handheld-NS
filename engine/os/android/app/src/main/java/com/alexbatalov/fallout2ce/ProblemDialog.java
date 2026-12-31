@@ -138,20 +138,20 @@ final class ProblemDialog {
         copy.setOnClickListener(v -> copyReport.run());
         layout.addView(copy);
 
-        AlertDialog dialog = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        AlertDialog dialogBox = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle(title)
             .setView(layout)
             .setNegativeButton(texts.optString("wait"), (dialog, which) -> onWait.run())
             .setPositiveButton(texts.optString("close"), (dialog, which) -> onClose.run())
             .setOnCancelListener(dialog -> onWait.run())
             .create();
-        dialog.setOnDismissListener(d -> {
+        dialogBox.setOnDismissListener(d -> {
             Runnable r = pollRef.get();
             if (r != null) {
                 uiHandler.removeCallbacks(r);
             }
         });
-        return dialog;
+        return dialogBox;
     }
 
     // A channel's button, what it needs under it.
