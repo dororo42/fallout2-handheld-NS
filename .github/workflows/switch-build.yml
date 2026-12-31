@@ -106,11 +106,15 @@ jobs:
           retention-days: 30
 
   package-nsp:
-    name: Pack installable NSP forwarder (secret-gated, push/dispatch only)
+    name: Pack installable NSP forwarder (experimental, manual dispatch only)
     needs: build
     runs-on: ubuntu-24.04
-    # Security: never expose PROD_KEYS_B64 to pull_request runs.
-    if: github.event_name != 'pull_request'
+    # Code review R-2/R-3: the in-repo nx-hbloader derived forwarder black-screens
+    # on real hardware (see docs/SWITCH_PORT.md §5), so nothing here ships to
+    # users automatically. Manual dispatch only; requires the PROD_KEYS_B64
+    # secret (recommend deleting it and packing locally instead). Never runs on
+    # pull_request, so forks' PRs can never read the key.
+    if: github.event_name == 'workflow_dispatch'
     steps:
       - name: Download prebuilt engine and forwarder sections
         uses: actions/download-artifact@v4

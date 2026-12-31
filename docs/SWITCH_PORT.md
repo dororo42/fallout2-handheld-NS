@@ -2,7 +2,7 @@
 
 本仓库（fork `dororo42/fallout2-handheld-NS`）已将 Switch 移植与主线掌机审查修复合入 `main`，
 在不改动游戏逻辑、掌机 UI 布局与本地化文本的前提下，把 HF 1.6.2D 掌机引擎交叉编译为 Switch 自制程序（`.nro`），
-并提供可选的 NSP「前端」跳板源码与 CI 预编译跳板段。
+并提供**实验性**的 NSP「前端」跳板源码（真机黑屏，见 §5；可用方案为标准生成器 / Sphaira 转发器）。
 
 - 移植基线源自上游 `main` @ `4c12f05`（v1.4.0）的 `switch-port`（提交 `01caf96`、`36104fd`），已合入本 fork 最新 `main` 审查修复。
 - **本 fork 主要目标为 Nintendo Switch；所有构建与编译验证均在 GitHub Actions 完成，不在本地手工编译。**
@@ -27,7 +27,7 @@
 - 推送代码到 `main` 或 `switch-port`、对相关分支提 PR，或在 Actions 页面手动运行 `Switch (NX) build`（支持 `workflow_dispatch`）即自动构建。
 - 运行完成后在该次运行的 **Artifacts** 下载 `fallout2-handheld-switch.zip`，内容见 `README-switch.txt`。
 - 产物只含开源二进制（引擎 `.nro/.nso`、跳板 exefs/control）与打包脚本/文档/SHA256，**不含游戏素材、不含任何密钥、不含 NSP 成品**。
-- 若仓库管理员在 GitHub Secrets 配置了 `PROD_KEYS_B64`（推送 `prod.keys` 的 base64，不写入 git/产物），`push` 或手动触发时 `package-nsp` job 会在 CI 内从固定 commit 源码编译 `hacBrewPack v3.05` 并产出加密好的 NSP artifact `fallout2-handheld-switch-nsp`（该 job 强制跳过 `pull_request`，密钥绝不出现在日志与 artifact 中）；未配置 Secret 时只产核心引擎与预编译段包，或用手工脚本本机打包。
+- `package-nsp` job **仅手动触发**（代码审查 R-2/R-3）：仓库自改跳板真机黑屏，CI 不再自动产出 NSP；且密钥不应常驻 GitHub Secrets（任何 `push`/`workflow_dispatch` 运行都可读取）。建议删除 `PROD_KEYS_B64`，NSP 一律用标准生成器或本机脚本打包。该 job 永不在 `pull_request` 上运行。
 - 如需自行在电脑上调试交叉编译环境（非本 fork 常规流程），标准依赖为 devkitPro pacman 包
   `devkitA64 libnx switch-sdl2 switch-zlib switch-mesa switch-libdrm_nouveau switch-tools`，使用
   `engine/cmake/toolchain/switch.cmake` 配置 CMake 即可。
@@ -36,8 +36,8 @@
 
 1. `fallout2-ce.nro` → 固定放到 `sdmc:/switch/fallout2-ce.nro`（与 NSP 前端默认路径一致）。
 2. HF 1.6.2D 游戏内容放到 `sdmc:/switch/fallout2-handheld/`，并按 `releases/` 叠加掌机修复层（`mods_order.txt`、`handheld_overlay/`、`zz_hf162d_handheld_fix.dat`）。
-3. 建议用 **Title Takeover**（按住 R 启动游戏进 hbmenu）或 **NSP 前端** 启动，以获得完整应用内存；相册 applet 模式内存较小。
-4. NSP 前端需用你自己的 `prod.keys` 与 `hacBrewPack` 在**自己电脑上**把 CI 预编译的 `forwarder-exefs/` 打包为 `.nsp`（执行 `pack_prebuilt_forwarder_nsp.sh`，无需本机编译）。
+3. 建议用 **Title Takeover**（按住 R 启动游戏进 hbmenu）或 **标准 NSP 前端**（见 §5）启动，以获得完整应用内存；相册 applet 模式内存较小。
+4. 想要 HOME 菜单图标：用 [nsp-forwarder.n8.io](https://nsp-forwarder.n8.io/?advanced)（目标 `sdmc:/switch/fallout2-ce.nro`）或 Sphaira「创建转发器」。`switch/` 下基于自改跳板的打包脚本仅供实验（真机黑屏）。
    密钥不上传 GitHub、不放入任何 artifact；请用 Lockpick_RCM 从自己的主机导出，不要下载网上他人密钥。
 5. 详细步骤与排障说明见 `engine/os/switch/README-switch.txt`。
 
