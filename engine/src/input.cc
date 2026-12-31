@@ -1230,26 +1230,19 @@ void _GNW95_process_message()
 #endif
         if (!SDL_PollEvent(&e)) break;
 #ifdef __SWITCH__
-        // Trace control/state events (skip high-frequency finger/mouse motion noise).
-        if (e.type != SDL_MOUSEMOTION && e.type != SDL_MOUSEWHEEL && e.type != SDL_FINGERMOTION && e.type != SDL_TEXTINPUT) {
-            if (e.type == SDL_WINDOWEVENT) {
-                switchBootTracef("SDL ev WINDOWEVENT sub=%d data1=%d data2=%d", (int)e.window.event, e.window.data1, e.window.data2);
-            } else if (e.type == SDL_CONTROLLERBUTTONDOWN || e.type == SDL_CONTROLLERBUTTONUP) {
-                switchBootTracef("SDL ev CTRL_BTN %s sdl_btn=%u which=%u", e.type == SDL_CONTROLLERBUTTONDOWN ? "DOWN" : "UP", (unsigned)e.cbutton.button, (unsigned)e.cbutton.which);
-            } else if (e.type == SDL_CONTROLLERDEVICEADDED || e.type == SDL_CONTROLLERDEVICEREMOVED) {
-                switchBootTracef("SDL ev CTRL_DEV type=0x%x which=%d", (unsigned)e.type, e.cdevice.which);
-            } else if (e.type == SDL_CONTROLLERAXISMOTION) {
-                if (e.caxis.axis == 0 || e.caxis.axis == 1 || e.caxis.axis == 2 || e.caxis.axis == 3) {
-                    // Skip axis spam; only trace large transitions
-                    if ((e.caxis.value > 20000) || (e.caxis.value < -20000) || (e.caxis.value > -2000 && e.caxis.value < 2000)) {
-                        // Too spammy for axes near center: skip
-                    }
-                }
-            } else if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) {
+        // Trace only discrete input/lifecycle events (no axis/motion spam so SD stays fast).
+        if (e.type == SDL_WINDOWEVENT) {
+            switchBootTracef("SDL ev WINDOWEVENT sub=%d data1=%d data2=%d", (int)e.window.event, e.window.data1, e.window.data2);
+        } else if (e.type == SDL_CONTROLLERBUTTONDOWN || e.type == SDL_CONTROLLERBUTTONUP) {
+            switchBootTracef("SDL ev CTRL_BTN %s sdl_btn=%u", e.type == SDL_CONTROLLERBUTTONDOWN ? "DOWN" : "UP", (unsigned)e.cbutton.button);
+        } else if (e.type == SDL_JOYBUTTONDOWN || e.type == SDL_JOYBUTTONUP) {
+            switchBootTracef("SDL ev JOY_BTN %s jbtn=%u", e.type == SDL_JOYBUTTONDOWN ? "DOWN" : "UP", (unsigned)e.jbutton.button);
+        } else if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) {
+            if (!e.key.repeat) {
                 switchBootTracef("SDL ev KEY %s scancode=%d key=%d", e.type == SDL_KEYDOWN ? "DOWN" : "UP", (int)e.key.keysym.scancode, (int)e.key.keysym.sym);
-            } else {
-                switchBootTracef("SDL ev type=0x%x", (unsigned)e.type);
             }
+        } else if (e.type == SDL_QUIT || e.type == SDL_APP_TERMINATING || e.type == SDL_APP_WILLENTERBACKGROUND || e.type == SDL_APP_DIDENTERFOREGROUND || (e.type >= SDL_USEREVENT && e.type < SDL_LASTEVENT)) {
+            switchBootTracef("SDL ev type=0x%x", (unsigned)e.type);
         }
 #endif
         if (e.type == SDL_FINGERDOWN || e.type == SDL_FINGERMOTION || e.type == SDL_FINGERUP

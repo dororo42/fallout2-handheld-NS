@@ -418,8 +418,17 @@ struct TouchSettings {
 
 // Handheld-first controls, industrial skin, and modern CRPG quality-of-life.
 struct HandheldSettings {
+#ifdef __SWITCH__
+    // Nintendo Switch hardware has A (confirm) on the right and B (cancel) on the
+    // bottom, while SDL2's Switch controller driver maps face buttons by Xbox
+    // position (so physical A arrives as SDL B). Swap A/B & X/Y by default on
+    // Switch so physical Nintendo A confirms and B backs out, and show Switch labels.
+    bool abxy_swap = true;
+    int button_style = 1; // 0 = Xbox, 1 = Switch
+#else
     bool abxy_swap = false;
     int button_style = 0; // 0 = Xbox, 1 = Switch
+#endif
     int steer_mode = 0; // 0 = smooth step-chain direct, 1 = magnetic hex cursor
     bool rumble = true;
     int enemy_turn_speed = 2; // 1..4x speed during enemy/NPC turns

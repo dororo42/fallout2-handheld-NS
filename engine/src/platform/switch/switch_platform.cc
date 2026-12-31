@@ -60,7 +60,9 @@ void switchBootTracef(const char* fmt, ...)
         mkdir("sdmc:/switch", 0777);
         mkdir("sdmc:/switch/fallout2-handheld", 0777);
         mkdir("sdmc:/switch/fallout2-handheld/logs", 0777);
-        rename(path, "sdmc:/switch/fallout2-handheld/logs/switch_boot.prev.log");
+        const char* prevPath = "sdmc:/switch/fallout2-handheld/logs/switch_boot.prev.log";
+        remove(prevPath);
+        rename(path, prevPath);
     }
 
     FILE* fp = fopen(path, "ab");
