@@ -1,6 +1,12 @@
 #include "platform/switch/switch_platform.h"
 #include "window_manager.h"
 
+#ifdef __SWITCH__
+#include <switch.h>
+#include <switch/arm/counter.h>
+#include <stdio.h>
+#endif
+
 #include <string.h>
 
 #include <algorithm>
@@ -1564,7 +1570,40 @@ bool showMessageBox(const char* text)
     switchBootTracef("showMessageBox BEGIN text='%s'", text ? text : "(null)");
     int mbRc = SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, nullptr, text, nullptr);
     switchBootTracef("showMessageBox END rc=%d err=%s", mbRc, SDL_GetError());
+#ifdef __SWITCH__
+    // The Switch SDL2 video driver has no message box: without this fallback a
+    // fatal setup error ("Couldn't find/load master.dat", ...) would be a
+    // silent black screen back to HOME. libnx's console overlays its own layer
+    // (ASCII font only, the engine's setup messages are English) and waits for
+    // A / + or 30 s so the player can read it. Needs on-device verification.
+    if (mbRc != 0) {
+        PadState pad;
+        padConfigureInput(1, HidNpadStyleSet_NpadStandard);
+        padInitializeDefault(&pad);
+        consoleInit(nullptr);
+        printf("\x1b[2J\x1b[1;1HFallout 2 Handheld\n\n");
+        printf("  %s\n\n", text != nullptr ? text : "(no message)");
+        printf("  Game data folder: sdmc:/switch/fallout2-handheld/\n");
+        printf("  See logs/ there for details.\n\n");
+        printf("  Press A or + to exit (or wait 30 s).\n");
+        consoleUpdate(nullptr);
+        u64 start = svcGetSystemTick();
+        const u64 timeoutNs = 30ULL * 1000ULL * 1000ULL * 1000ULL;
+        for (;;) {
+            padUpdate(&pad);
+            u64 down = padGetButtonsDown(&pad);
+            u64 elapsedNs = armTicksToNs(svcGetSystemTick() - start);
+            if ((down & (HidNpadButton_A | HidNpadButton_Plus)) != 0 || elapsedNs > timeoutNs) {
+                break;
+            }
+            svcSleepThread(50ULL * 1000ULL * 1000ULL);
+            consoleUpdate(nullptr);
+        }
+        consoleExit(nullptr);
+    }
+#else
     (void)mbRc;
+#endif
     SDL_ShowCursor(SDL_DISABLE);
     SDL_SetCursor(prev);
     SDL_FreeCursor(cursor);
