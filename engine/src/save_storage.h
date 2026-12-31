@@ -1,6 +1,7 @@
 #ifndef FALLOUT_SAVE_STORAGE_H_
 #define FALLOUT_SAVE_STORAGE_H_
 
+#include <cerrno>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -45,8 +46,7 @@ bool copyTree(const std::string& from, const std::string& to);
 // not for real I/O errors like ENOSPC or EIO.
 inline bool isSyncUnsupportedErrno(int err)
 {
-    (void)err;
-    return false;
+    return err == EINVAL || err == ENOTSUP || err == EROFS;
 }
 
 // Writes and flushes [value] to disk.

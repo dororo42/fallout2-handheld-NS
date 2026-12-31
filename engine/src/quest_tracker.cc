@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
+#include <climits>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -55,14 +57,28 @@ namespace {
         return def.questIndex >= 0 ? def.questIndex : 0;
     }
 
+    bool isAsciiSpaceChar(char c)
+    {
+        return c == ' ' || c == '\t' || c == '\r' || c == '\n';
+    }
+
     std::string trimCopy(const std::string& s)
     {
         size_t start = 0;
-        while (start < s.size() && (s[start] == ' ' || s[start] == '\t' || s[start] == '\r' || s[start] == '\n')) {
+        while (start < s.size() && isAsciiSpaceChar(s[start])) {
             ++start;
         }
+        if (s.size() - start >= 3
+            && static_cast<unsigned char>(s[start]) == 0xEF
+            && static_cast<unsigned char>(s[start + 1]) == 0xBB
+            && static_cast<unsigned char>(s[start + 2]) == 0xBF) {
+            start += 3;
+            while (start < s.size() && isAsciiSpaceChar(s[start])) {
+                ++start;
+            }
+        }
         size_t end = s.size();
-        while (end > start && (s[end - 1] == ' ' || s[end - 1] == '\t' || s[end - 1] == '\r' || s[end - 1] == '\n')) {
+        while (end > start && isAsciiSpaceChar(s[end - 1])) {
             --end;
         }
         return s.substr(start, end - start);
@@ -173,8 +189,9 @@ namespace {
             return false;
         }
         char* endPtr = nullptr;
+        errno = 0;
         long v = std::strtol(t.c_str(), &endPtr, 10);
-        if (endPtr == t.c_str() || *endPtr != '\0') {
+        if (endPtr == t.c_str() || *endPtr != '\0' || errno == ERANGE || v < INT_MIN || v > INT_MAX) {
             return false;
         }
         *out = static_cast<int>(v);
@@ -188,8 +205,9 @@ namespace {
             return false;
         }
         char* endPtr = nullptr;
+        errno = 0;
         unsigned long v = std::strtoul(t.c_str(), &endPtr, 10);
-        if (endPtr == t.c_str() || *endPtr != '\0') {
+        if (endPtr == t.c_str() || *endPtr != '\0' || errno == ERANGE || v > static_cast<unsigned long>(UINT32_MAX)) {
             return false;
         }
         *out = static_cast<uint32_t>(v);
@@ -224,6 +242,9 @@ namespace {
 
     bool evaluateDefCompleted(const QuestDefInput& def)
     {
+        if (def.completionOverride == 2) {
+            return false;
+        }
         if (def.completionOverride > 0) {
             return true;
         }
@@ -434,7 +455,7 @@ void QuestTrackerState::syncBaseline(const std::vector<QuestDefInput>& defs)
     std::vector<int> validActiveKeys;
 
     for (const QuestDefInput& def : defs) {
-        if (def.gvarValue < def.displayThreshold) {
+        if (def.gvarValue < def.displayThreshold || def.completionOverride == 2) {
             continue;
         }
         int key = resolveQuestKey(def);
@@ -479,7 +500,7 @@ void QuestTrackerState::syncBaseline(const std::vector<QuestDefInput>& defs)
     }
 
     if (nextSeq_ <= maxSeenSeq) {
-        nextSeq_ = maxSeenSeq + 1;
+        nextSeq_ = maxSeenSeq == UINT32_MAX ? UINT32_MAX : (maxSeenSeq + 1u);
     }
     if (nextSeq_ == 0) {
         nextSeq_ = 1;
@@ -538,7 +559,7 @@ QuestPollResult QuestTrackerState::pollTransitions(const std::vector<QuestDefInp
     };
 
     for (const QuestDefInput& def : defs) {
-        if (def.gvarValue < def.displayThreshold) {
+        if (def.gvarValue < def.displayThreshold || def.completionOverride == 2) {
             continue;
         }
         int key = resolveQuestKey(def);
@@ -547,10 +568,17 @@ QuestPollResult QuestTrackerState::pollTransitions(const std::vector<QuestDefInp
 
         uint32_t accSeq = rec.acceptedSeq;
         uint32_t compSeq = rec.completedSeq;
+        auto allocSeq = [&]() -> uint32_t {
+            uint32_t seq = nextSeq_ == 0 ? 1u : nextSeq_;
+            if (nextSeq_ != UINT32_MAX) {
+                nextSeq_ = seq + 1u;
+            }
+            return seq;
+        };
 
         if (!rec.everAccepted) {
             rec.everAccepted = true;
-            accSeq = nextSeq_++;
+            accSeq = allocSeq();
             rec.acceptedSeq = accSeq;
             if (!currCompleted) {
                 compSeq = 0;
@@ -561,7 +589,7 @@ QuestPollResult QuestTrackerState::pollTransitions(const std::vector<QuestDefInp
             } else {
                 // Direct jump from hidden to completed.
                 rec.everCompleted = true;
-                compSeq = nextSeq_++;
+                compSeq = allocSeq();
                 rec.completedSeq = compSeq;
                 pinnedKeys_.erase(std::remove(pinnedKeys_.begin(), pinnedKeys_.end(), key), pinnedKeys_.end());
                 noteToastCandidate(def.gvar, true, def.completedThreshold, def);
@@ -569,7 +597,7 @@ QuestPollResult QuestTrackerState::pollTransitions(const std::vector<QuestDefInp
         } else if (currCompleted && !rec.everCompleted) {
             // Active -> Completed transition: auto-unpin and emit completion toast at most once.
             rec.everCompleted = true;
-            compSeq = nextSeq_++;
+            compSeq = allocSeq();
             rec.completedSeq = compSeq;
             pinnedKeys_.erase(std::remove(pinnedKeys_.begin(), pinnedKeys_.end(), key), pinnedKeys_.end());
             noteToastCandidate(def.gvar, true, def.completedThreshold, def);
@@ -591,16 +619,17 @@ QuestPollResult QuestTrackerState::pollTransitions(const std::vector<QuestDefInp
         items_.push_back(makeItemView(def, key, currCompleted, accSeq, compSeq, pinned));
     }
 
-    // Emit at most one coalesced toast per GVAR (prefer highest newly-active stage,
-    // otherwise highest newly-completed stage).
+    // Emit at most one coalesced toast per GVAR, preferring completion over new
+    // activation so simultaneous stage completion + next-stage activation never
+    // swallows the completion banner and completion sound.
     for (int gvar : gvarOrder) {
         const PendingGvarToast& pending = toastByGvar[gvar];
-        if (pending.hasActive) {
-            toastQueue_.push_back(pending.activeToast);
-            result.anyAccepted = true;
-        } else if (pending.hasCompleted) {
+        if (pending.hasCompleted) {
             toastQueue_.push_back(pending.completedToast);
             result.anyCompleted = true;
+        } else if (pending.hasActive) {
+            toastQueue_.push_back(pending.activeToast);
+            result.anyAccepted = true;
         }
     }
 
@@ -848,7 +877,10 @@ bool QuestTrackerState::deserializeMetaIni(const std::string& iniText)
             item.pinned = !item.completed && (std::find(pinnedKeys_.begin(), pinnedKeys_.end(), item.questKey) != pinnedKeys_.end());
         }
         if (nextSeq_ <= maxSeq) {
-            nextSeq_ = maxSeq + 1;
+            nextSeq_ = maxSeq == UINT32_MAX ? UINT32_MAX : (maxSeq + 1u);
+        }
+        if (nextSeq_ == 0) {
+            nextSeq_ = 1;
         }
     } else {
         // Store placeholder items so the subsequent syncBaseline(defs) merges saved sequences.
@@ -1366,7 +1398,7 @@ bool questTrackerSaveSlotMeta(const std::string& slotDirPath)
     std::string metaPath = slotDirPath + "/" + kQuestMetaFileName;
     int playerLevel = (gGameLoaded && gDude != nullptr) ? pcGetStat(PC_STAT_LEVEL) : -1;
     std::string guidanceIni = questGuidanceSerializeMetaIni();
-    return saveStorage::writeFile(metaPath, gTrackerState.serializeMetaIni(playerLevel, guidanceIni));
+    return saveStorage::writeFileAtomic(metaPath, gTrackerState.serializeMetaIni(playerLevel, guidanceIni));
 }
 
 int questTrackerReadSlotPlayerLevel(int slotIndex)

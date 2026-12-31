@@ -86,6 +86,11 @@ int main()
         const std::string collision = bytes({ 0xE0, 0xA0, 0x81, 0x40 });
         CHECK(cjkDecodeString(collision.c_str(), CjkEncoding::Gbk) == U"\u9144\u4E02");
     }
+    // DBCS-aware truncation drops a lone lead byte at the cut point.
+    CHECK(cjkDbcsSafePrefixLength("A\xB0\x7DB", 2) == 1);
+    CHECK(cjkDbcsSafePrefixLength("A\xB0\x7DB", 3) == 3);
+    CHECK(cjkDbcsSafePrefixLength("A\xB0\x7DB", 10) == 4);
+
     // Unmappable non-ASCII codepoints (e.g. emoji in GBK) become '?' rather than vanishing.
     CHECK(cjkEncodeString(U"\U0001F600", CjkEncoding::Gbk) == "?");
     CHECK(cjkEncodeString(U"\U0001F600", CjkEncoding::Big5) == "?");

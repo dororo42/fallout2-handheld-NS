@@ -21,4 +21,9 @@ std::vector<std::string> selectCrashArchivesToPrune(
     const std::vector<CrashArchiveCandidate>& entries,
     int keepPerPrefix);
 
+// True when Java exitReason() denotes a non-clean process termination worth
+// treating as a crash candidate. Empty string (system doesn't tell, e.g. Android <30)
+// and "none" must never be classified as a game crash.
+bool isCrashExitReason(const std::string& reason);
+
 } // namespace fallout

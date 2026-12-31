@@ -20,15 +20,16 @@ struct CheatSessionFlags {
     int carFuel = 0;
 };
 
-// Baseline equality omits partyChildkillerGvar / goodMonsterGvar / karmaTierFlags
-// so the red-phase unit test reproduces the missing Revert-button gating.
 inline bool cheatSessionFlagsEqual(const CheatSessionFlags& a, const CheatSessionFlags& b)
 {
     return a.playerKarmaGvar == b.playerKarmaGvar
+        && a.karmaTierFlags == b.karmaTierFlags
         && a.childkillerGvar == b.childkillerGvar
+        && a.partyChildkillerGvar == b.partyChildkillerGvar
         && a.childKillsCount == b.childKillsCount
         && a.slaverGvar == b.slaverGvar
         && a.berserkerGvar == b.berserkerGvar
+        && a.goodMonsterGvar == b.goodMonsterGvar
         && a.townReps == b.townReps
         && a.carFuel == b.carFuel;
 }

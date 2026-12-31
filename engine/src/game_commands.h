@@ -62,8 +62,10 @@ void gameCommandsClear();
 // from before the switch are dropped.
 constexpr bool gameCommandIsScreenSwitch(GameCommandType type)
 {
-    (void)type;
-    return true;
+    return type == GameCommandType::Inventory
+        || type == GameCommandType::Character
+        || type == GameCommandType::Pipboy
+        || type == GameCommandType::Automap;
 }
 
 // Drops all pending commands except `gameCommandIsScreenSwitch` types.

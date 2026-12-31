@@ -11,16 +11,20 @@
 
 namespace fallout {
 
-// Baseline (CESU-8) behavior before fix: encodes each 16-bit unit independently.
-inline void appendUtf16UnitUtf8(std::string& out, uint32_t cp)
+inline void appendCodepointUtf8(std::string& out, uint32_t cp)
 {
     if (cp < 0x80u) {
         out.push_back(static_cast<char>(cp));
     } else if (cp < 0x800u) {
         out.push_back(static_cast<char>(0xC0u | (cp >> 6)));
         out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
-    } else {
+    } else if (cp < 0x10000u) {
         out.push_back(static_cast<char>(0xE0u | (cp >> 12)));
+        out.push_back(static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu)));
+        out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+    } else {
+        out.push_back(static_cast<char>(0xF0u | (cp >> 18)));
+        out.push_back(static_cast<char>(0x80u | ((cp >> 12) & 0x3Fu)));
         out.push_back(static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu)));
         out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
     }
@@ -36,7 +40,17 @@ inline std::string utf16ToUtf8(const uint16_t* units, size_t count)
     }
     out.reserve(count);
     for (size_t i = 0; i < count; i++) {
-        appendUtf16UnitUtf8(out, units[i]);
+        uint32_t cp = units[i];
+        if (cp >= 0xD800u && cp <= 0xDBFFu) {
+            if (i + 1 < count && units[i + 1] >= 0xDC00u && units[i + 1] <= 0xDFFFu) {
+                cp = 0x10000u + ((cp - 0xD800u) << 10) + (units[++i] - 0xDC00u);
+            } else {
+                cp = 0xFFFDu;
+            }
+        } else if (cp >= 0xDC00u && cp <= 0xDFFFu) {
+            cp = 0xFFFDu;
+        }
+        appendCodepointUtf8(out, cp);
     }
     return out;
 }

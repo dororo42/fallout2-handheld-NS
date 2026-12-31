@@ -3,10 +3,15 @@
 
 namespace fallout {
 
-// Baseline mapping (alpha / 26) before fix: solid strokes map to rows 8..9.
+// Maps glyph coverage alpha to the 7 foreground blend rows (color.cc rows 1..7).
+// Row 0 is identity and rows 8+ are highlight/lightening rows, so solid glyph
+// interiors (alpha == 255) map to row 7 (100% target color), alpha == 1 to row 1.
 inline int chsFontAlphaBlendRow(unsigned char alpha)
 {
-    return static_cast<int>(alpha) / 26;
+    if (alpha == 0) {
+        return 0;
+    }
+    return 1 + (static_cast<int>(alpha) - 1) * 7 / 255;
 }
 
 } // namespace fallout

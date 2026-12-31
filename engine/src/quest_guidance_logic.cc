@@ -12,10 +12,16 @@ namespace fallout {
 
 int questGuidanceDecideCompletionOverride(bool hasCompletedCond, bool completedMatched, bool hasFailedCond, bool failedMatched)
 {
-    (void)hasCompletedCond;
-    (void)hasFailedCond;
-    (void)failedMatched;
-    return completedMatched ? 1 : 0;
+    if (hasCompletedCond && completedMatched) {
+        return 1;
+    }
+    if (hasFailedCond && failedMatched) {
+        return 2;
+    }
+    if (!hasCompletedCond) {
+        return 0;
+    }
+    return -1;
 }
 
 namespace {

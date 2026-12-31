@@ -5,12 +5,27 @@
 
 namespace fallout {
 
-// Baseline behavior before fix: drains every SDL event type (losing controller
-// button-up / axis-zero / device removal / window / quit events).
+// Only key/mouse/touch/text events are discarded on input queue reset.
+// Controller button-up / axis-zero / device events, window events and SDL_QUIT
+// stay in the SDL queue so the main pump processes them in order.
 inline bool inputEventShouldDrainOnReset(Uint32 type)
 {
-    (void)type;
-    return true;
+    switch (type) {
+    case SDL_KEYDOWN:
+    case SDL_KEYUP:
+    case SDL_TEXTEDITING:
+    case SDL_TEXTINPUT:
+    case SDL_MOUSEMOTION:
+    case SDL_MOUSEBUTTONDOWN:
+    case SDL_MOUSEBUTTONUP:
+    case SDL_MOUSEWHEEL:
+    case SDL_FINGERDOWN:
+    case SDL_FINGERMOTION:
+    case SDL_FINGERUP:
+        return true;
+    default:
+        return false;
+    }
 }
 
 inline int inputResetEventFilter(void* userdata, SDL_Event* event)
