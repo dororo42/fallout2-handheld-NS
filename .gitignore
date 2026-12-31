@@ -65,3 +65,6 @@ switch/forwarder/hbl.npdm
 switch/forwarder/hbl.nro
 switch/forwarder/hbl.nacp
 switch/forwarder/hbl.elf
+
+# orbital_handoff: 交接文档只在本机流转，永不 commit/push/上传
+handoffs/

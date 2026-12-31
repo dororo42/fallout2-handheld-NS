@@ -147,23 +147,27 @@
 
 《辐射 2》整合包加载地图和语音资源较大，**尽量用完整应用内存模式启动**，不要用内存受限的「相册 applet 模式」：
 
-1. **方式 A（零安装，最省事）——Title Takeover**：在 HOME 菜单**按住 R 键**（或按 L/R 组合，视大气层配置）启动任意一个已安装游戏进入 hbmenu，在 `switch/` 目录运行 `fallout2-ce.nro`。此时 hbmenu 处于全内存模式。
-2. **方式 B（HOME 菜单图标）——安装本项目的 NSP 前端**：用 DBI / Awoo Installer 安装 `Fallout2-Handheld-Forwarder-01F2A11CE7F2A100.nsp`，从 HOME 菜单新图标启动（自动拉起 `sdmc:/switch/fallout2-ce.nro`，游戏正常退出后回到 HOME）。注意：用 NSP 前端时 `fallout2-ce.nro` 的文件名和位置必须严格是 `sdmc:/switch/fallout2-ce.nro`（放错位置屏幕会给出提示并 10 秒后回 HOME）。
-3. **方式 C（Sphaira 直接启动）**：在 Sphaira 文件管理器中打开 `sdmc:/switch/fallout2-ce.nro`。
+1. **方式 A（推荐，已真机验证）——标准 NSP 前端**：在官方生成器 [nsp-forwarder.n8.io](https://nsp-forwarder.n8.io/?advanced)（TooTallNate `nsp-forwarder`）里把目标 NRO 路径设为 **`sdmc:/switch/fallout2-ce.nro`**，生成 NSP 后用 DBI 安装到 HOME 菜单。之后确保最新构建的 `fallout2-ce.nro` 始终放在 `sdmc:/switch/fallout2-ce.nro` 原位（更新引擎只需覆盖这个 `.nro`，无需重装 NSP）。
+   - 注意：本仓库 `switch/forwarder/` 下基于 `nx-hbloader` 自改的同进程加载跳板在实机测试中卡在内部 NRO `main` 之前（纯黑屏），暂时不建议安装仓库 CI 里 `package-nsp` 打出的那个旧跳板 NSP，优先用上面的 n8.io 官方生成器。
+2. **方式 B（零安装全内存）——Title Takeover**：在 HOME 菜单**按住 R 键启动商业游戏**（注意确认大气层 `override_config.ini` 未把它劫持到 `hbl.nsp`）进入全内存 hbmenu，运行 `fallout2-ce.nro`。
+3. **方式 C（Sphaira 直接启动）**：在 Sphaira 文件管理器中打开 `sdmc:/switch/fallout2-ce.nro`（Sphaira 创建转发器时 Core Mode 保持 `3 (Default)`）。
 
 ### 5. 操作、中文与限制
 
-- **手柄/触控**：沿用安卓掌机版的触控 HUD、双轮盘、手柄移动与轮盘交互；手柄 ABXY 默认可能为 Nintendo 物理布局，若按键方向不习惯可在「掌机与 Mod 控制中心」切换 Xbox / Switch（ABXY↔BAYX）布局。
-- **中文**：界面中文（`ce.dat` 的 MiSans 字体与 `ce.msg`）与游戏 `chs` 文本均走安卓同一代码路径。首次进入主菜单请确认中文正常显示。
+- **手柄（Switch 原生任天堂键位）**：Switch 版默认开启 `Swap A/B & X/Y`（`abxy_swap=1`）并使用 Switch 风格提示图标（`button_style=1`）——**物理 A = 确认/攻击，物理 B = 返回/取消，X/Y 与屏幕提示一致**（因为 SDL 在 Switch 上按 Xbox 位置上报按键）。
+  - 如果你之前已在卡上生成过 `fallout2.cfg` 且里面写着 `abxy_swap=0`，旧配置会覆盖新默认值：请在「掌机与 Mod 控制中心 → 操控手柄」里把「**互换 A/B 与 X/Y（Switch Layout）**」打开一次（或直接把 `fallout2.cfg` 中 `abxy_swap` 改为 `1`、`button_style` 改为 `1`）。
+  - 参考上游 Switch 移植 `ryandeering/fallout2-ce-switch` 的防误退规则：**主菜单根层级按返回/Esc 不会直接退出游戏**（只会收起「更多」抽屉），要退出请走「更多」里的显式退出按钮。此外已移除了退出时手动 `fsdevUnmountDevice` 导致的退出黑屏假死（退出卸载由 libnx 自动完成）。
+- **触控与中文**：沿用安卓掌机版的触控 HUD、双轮盘与交互；中文界面（`ce.dat` 的 MiSans 字体与 `ce.msg`）与游戏 `chs` 文本已实机验证正常显示。
 - **已知差异**：屏幕键盘为 SDL2 英文 ASCII 键盘（角色名/存档名暂不能直接用屏幕键盘输中文）；手柄震动暂不可用；无安卓 OTA 在线更新与内置压缩包导入界面。
 
 ### 6. 存档与排障日志（反馈问题时发这些文件）
 
 - 存档与配置都保存在 `sdmc:/switch/fallout2-handheld/` 内（`SAVEGAME`/`SLOT*`、`fallout2.cfg`、`mods/mods_order.txt`），与电脑版格式兼容。
 - **会话日志**：`sdmc:/switch/fallout2-handheld/logs/session_latest.log`（以及轮转的 `session_prev.log`）——Switch 版已开启会话日志写入 SD 卡。
-- **操作日志**：`sdmc:/switch/fallout2-handheld/actions.log`（上一轮为 `actions.log.old`）。
-- **`std::terminate` 崩溃报告**：`sdmc:/switch/fallout2-handheld/logs/crash_latest.log`。
-- 注意：Switch 静态 NRO 无信号级崩溃捕获（`SA_SIGINFO`/`sigaltstack` 不支持），若是段错误硬崩退回 HOME，`crash_latest.log` 可能不存在，此时请提供 `logs/session_latest.log`（末尾停在何处）和 `actions.log`。
+- **启动与阶段追踪日志**：`logs/switch_boot.log`（每次启动覆盖上一轮，上一轮保存在 `switch_boot.prev.log`）与 `logs/switch_phase.txt`（实时循环阶段心跳）。
+- **`std::terminate` 崩溃报告**：`logs/crash_latest.log`。操作日志 `actions.log` 默认关闭（`fallout2.cfg` 里 `action_log=0`，需要时改为 `1`）。
+- **黑屏时远程取日志**：在 Switch 安装 TooTallNate 的常驻模块 [`sys-autopilot`](https://github.com/TooTallNate/sys-autopilot) 后，即使前台游戏卡黑屏也能从电脑用局域网访问 `http://<Switch-IP>:4150/` 抓屏截图（`GET /screenshot`）和拉取上述 SD 日志，无需 GBAStation 在前台。
+- 注意：Switch 静态 NRO 无信号级崩溃捕获（`SA_SIGINFO`/`sigaltstack` 不支持），若是段错误硬崩退回 HOME，`crash_latest.log` 可能不存在，此时优先提供 `logs/session_latest.log` 和 `logs/switch_boot.log`。
 
 详细技术说明见 [`docs/SWITCH_PORT.md`](docs/SWITCH_PORT.md)。
 
