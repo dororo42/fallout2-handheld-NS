@@ -125,17 +125,59 @@ jobs:
               raise SystemExit(f"Invalid VERSION {root_ver!r}: expected strict MAJOR.MINOR.PATCH")
           print(f"VERSION check OK: {root_ver}")
 
-          py_files = sorted(pathlib.Path("tools").glob("*.py"))
+          py_files = sorted(pathlib.Path("tools").rglob("*.py"))
           if not py_files:
               raise SystemExit("No Python files found under tools/")
           with tempfile.TemporaryDirectory() as tmp:
-              for path in py_files:
+              for idx, path in enumerate(py_files):
                   src = path.read_text(encoding="utf-8")
                   ast.parse(src, filename=str(path))
-                  cfile = pathlib.Path(tmp) / f"{path.stem}.pyc"
+                  cfile = pathlib.Path(tmp) / f"{idx}_{path.stem}.pyc"
                   py_compile.compile(str(path), cfile=str(cfile), doraise=True)
                   print(f"Python syntax OK: {path}")
           PY
 
       - name: Smoke check release verifier CLI
         run: python3 -B tools/verify_release.py --help >/dev/null
+
+      - name: Run tools Python regression tests
+        run: python3 -B -m unittest discover -s tools/tests -p 'test_*.py' -v
+
+      - name: Verify bundled quest guidance database offline
+        run: python3 -B tools/build_quest_guidance_db.py --verify-bundled
+
+      - name: Run feedback relay worker tests
+        run: node tools/feedback_relay_worker/worker_test.mjs
+
+  android-native-compile:
+    name: Android ARM64 Native Engine Build
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install Android SDK, Build-Tools, NDK and CMake
+        run: |
+          set -euo pipefail
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          (yes || true) | "${SDKMANAGER}" --licenses >/dev/null
+          "${SDKMANAGER}" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;27.3.13750724" \
+            "cmake;3.22.1"
+
+      - name: Build full native engine (assembleDebug, arm64-v8a)
+        working-directory: engine/os/android
+        run: |
+          set -euo pipefail
+          bash ./gradlew --no-daemon assembleDebug -PabiFilters=arm64-v8a
