@@ -99,6 +99,19 @@ int debugPrint(const char*, ...)
     return 0;
 }
 
+int compat_stricmp(const char* a, const char* b)
+{
+    while (*a != '\0' && *b != '\0') {
+        unsigned char ca = static_cast<unsigned char>(*a);
+        unsigned char cb = static_cast<unsigned char>(*b);
+        if (ca >= 'A' && ca <= 'Z') ca = static_cast<unsigned char>(ca - 'A' + 'a');
+        if (cb >= 'A' && cb <= 'Z') cb = static_cast<unsigned char>(cb - 'A' + 'a');
+        if (ca != cb) return static_cast<int>(ca) - static_cast<int>(cb);
+        ++a; ++b;
+    }
+    return static_cast<int>(static_cast<unsigned char>(*a)) - static_cast<int>(static_cast<unsigned char>(*b));
+}
+
 File* fileOpen(const char*, const char*)
 {
     gOpenFiles[reinterpret_cast<File*>(&gFakeFileSlot)] = FakeFileState {};
