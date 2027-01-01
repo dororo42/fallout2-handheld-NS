@@ -35,7 +35,7 @@ struct FakeFileSlot {
 };
 
 FakeFileSlot gFakeFileSlot { 1 };
-std::unordered_map<File*, FakeFileState> gOpenFiles;
+std::unordered_map<fallout::File*, FakeFileState> gOpenFiles;
 std::unordered_map<void*, size_t> gLiveAllocations;
 
 void resetSourcePcm()
@@ -48,7 +48,7 @@ void resetSourcePcm()
 bool isCompressedName(const char* path)
 {
     const char* dot = path != nullptr ? strrchr(path, '.') : nullptr;
-    return dot != nullptr && strcmp(dot, ".acm") == 0 || (dot != nullptr && strcmp(dot, ".ACM") == 0);
+    return dot != nullptr && (strcmp(dot, ".acm") == 0 || strcmp(dot, ".ACM") == 0);
 }
 
 bool queryCompressed(char* filePath)
