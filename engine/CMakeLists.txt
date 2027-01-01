@@ -1124,6 +1124,9 @@ if(UNIX AND NOT ANDROID AND NOT IOS AND NOT CMAKE_SYSTEM_NAME MATCHES "Emscripte
     ce_add_test(audio_seek_test "src/audio.cc")
     target_include_directories(audio_seek_test PRIVATE ${SDL2_INCLUDE_DIRS})
     target_link_libraries(audio_seek_test PRIVATE ${SDL2_LIBRARIES})
+    ce_add_test(sound_stream_lock_test "src/sound.cc" "src/sound_tempo.cc")
+    target_include_directories(sound_stream_lock_test PRIVATE ${SDL2_INCLUDE_DIRS})
+    target_link_libraries(sound_stream_lock_test PRIVATE ${SDL2_LIBRARIES})
 
     add_custom_target(ce_unit_tests
         DEPENDS
@@ -1158,5 +1161,6 @@ if(UNIX AND NOT ANDROID AND NOT IOS AND NOT CMAKE_SYSTEM_NAME MATCHES "Emscripte
             quest_guidance_benchmark
                 audio_engine_test
             audio_seek_test
+            sound_stream_lock_test
 )
 endif()
