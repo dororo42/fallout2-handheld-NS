@@ -25,7 +25,11 @@ namespace {
             return false;
         }
 
-#ifdef _WIN32
+#ifdef __SWITCH__
+        // fflush commits to fsdev/FatFs; skip extra fsync round trips (aligned
+        // with syncDirectory which is already a no-op on Switch).
+        return true;
+#elif defined(_WIN32)
         return _commit(_fileno(stream)) == 0;
 #else
         if (fsync(fileno(stream)) == 0) {
@@ -382,6 +386,12 @@ bool syncDirectory(const std::string& path)
 
 bool syncTree(const std::string& path)
 {
+#ifdef __SWITCH__
+    // Save files were individually fclose()d during writing; per-file fsync over
+    // fsdev adds heavy FAT/directory flush latency.
+    Info info;
+    return inspect(path, info) && info.exists;
+#else
     Info info;
     if (!inspect(path, info)) {
         return false;
@@ -430,6 +440,7 @@ bool syncTree(const std::string& path)
         synced = true;
     }
     return close(fd) == 0 && synced;
+#endif
 #endif
 }
 

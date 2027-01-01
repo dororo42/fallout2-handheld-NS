@@ -1,4 +1,5 @@
 #include "map.h"
+#include "platform/switch/switch_platform.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -1637,6 +1638,8 @@ static int _map_save_file(File* stream)
     gMapHeader.globalVariablesCount = gMapGlobalVarsLength;
     gMapHeader.darkness = 1;
 
+    unsigned int mfTotalT0 = SDL_GetTicks();
+    unsigned int hgT0 = mfTotalT0;
     mapHeaderWrite(&gMapHeader, stream);
 
     if (gMapHeader.globalVariablesCount != 0) {
@@ -1655,15 +1658,22 @@ static int _map_save_file(File* stream)
 
     char err[80];
 
+    unsigned int headerGridMs = SDL_GetTicks() - hgT0;
+    unsigned int scrT0 = SDL_GetTicks();
     if (scriptSaveAll(stream) == -1) {
         snprintf(err, sizeof(err), "Error saving scripts in %s", gMapHeader.name);
         mapShowSaveError(err);
     }
 
+    unsigned int scriptSaveMs = SDL_GetTicks() - scrT0;
+    unsigned int objT0 = SDL_GetTicks();
     if (objectSaveAll(stream) == -1) {
         snprintf(err, sizeof(err), "Error saving objects in %s", gMapHeader.name);
         mapShowSaveError(err);
     }
+
+    unsigned int objSaveMs = SDL_GetTicks() - objT0;
+    switchBootTracef("save: mapfile headerGrid=%u scriptSave=%u objSave=%u total=%u", headerGridMs, scriptSaveMs, objSaveMs, SDL_GetTicks() - mfTotalT0);
 
     scriptsEnable();
 
