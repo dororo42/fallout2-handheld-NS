@@ -59,6 +59,7 @@ namespace fallout {
 namespace {
 
     constexpr std::uint32_t kEndTurnHoldMs = 350u;
+    unsigned int gTraceEndTurnSoundMs = 0;
     constexpr std::uint32_t kCombatRadialHoldMs = 300u;
     constexpr std::uint32_t kAutoStepCooldownMs = 180u;
     constexpr int kMaxPathRotations = 2000;
@@ -1097,6 +1098,11 @@ namespace {
 
 } // namespace
 
+unsigned int combatTraceEndTurnSoundMs()
+{
+    return gTraceEndTurnSoundMs;
+}
+
 void combatTacticsReset()
 {
     gApproach = ApproachState {};
@@ -1813,7 +1819,8 @@ bool combatTacticsHandleGamepadInput(bool* outSuppressReloadCommand)
             switchBootTracef("combat: LB+RB end turn fired, loading ib1p1xx1 from DAT");
             soundPlayFile("ib1p1xx1");
             gamepadRumble(0.25f, 0.25f, 60);
-            switchBootTracef("combat: end-turn sound ready after %u ms", SDL_GetTicks() - traceBeginMs);
+            gTraceEndTurnSoundMs = SDL_GetTicks() - traceBeginMs;
+            switchBootTracef("combat: end-turn sound ready after %u ms", gTraceEndTurnSoundMs);
             if (findNearestLivingEnemy() == nullptr) {
                 gameCommandPost(GameCommandType::EndCombat, kGameCommandEndCombatOrTurn);
                 return false;

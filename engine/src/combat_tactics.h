@@ -58,6 +58,9 @@ void combatTacticsPollAutoInterrupt();
 // gamepadIsActive(). Sets [outSuppressReloadCommand] if X handled mode cycling
 // or reloading, and returns true if LB+RB (>=350ms) triggered EndTurn.
 bool combatTacticsHandleGamepadInput(bool* outSuppressReloadCommand);
+// Diagnostic: milliseconds the last LB+RB end-turn sound took to load (0 when
+// never fired); read by the Switch end-of-turn timing toast.
+unsigned int combatTraceEndTurnSoundMs();
 
 // Cycles through visible living enemies (+1 next, -1 previous), selects the
 // target via mapHintsSetAttackTarget, and centers the camera on it.

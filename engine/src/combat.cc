@@ -14,6 +14,7 @@
 #include "color.h"
 #include "combat_ai.h"
 #include "combat_tactics.h"
+#include "mui_notify.h"
 #include "content_config.h"
 #include "critter.h"
 #include "db.h"
@@ -3337,7 +3338,16 @@ void _combat_turn_run()
         // presented frame of the NPC turn: that gap is the end-of-turn hitch.
         if (!sTraceReportedForThisHandover && sTracePlayerTurnEndMs != 0) {
             sTraceReportedForThisHandover = true;
-            switchBootTracef("combat: NPC turn first frame %u ms after the player's turn ended", SDL_GetTicks() - sTracePlayerTurnEndMs);
+            const unsigned int handoverMs = SDL_GetTicks() - sTracePlayerTurnEndMs;
+            switchBootTracef("combat: NPC turn first frame %u ms after the player's turn ended", handoverMs);
+            if (switchTraceIsEnabled()) {
+                // On-screen version of the same numbers, so the hitch can be
+                // attributed without pulling the SD log (sound load vs. NPC AI).
+                char toast[160];
+                snprintf(toast, sizeof(toast), "End-turn hitch: sound %u ms, NPC first frame %u ms",
+                    combatTraceEndTurnSoundMs(), handoverMs);
+                muiNotify(toast, MuiNoticeKind::Log, "Switch trace");
+            }
         }
 
         // CE: Take system events while others act, so the map can be moved

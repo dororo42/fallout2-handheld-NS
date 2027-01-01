@@ -67,6 +67,11 @@ bool switchTraceEnabled()
 
 } // namespace
 
+bool switchTraceIsEnabled()
+{
+    return switchTraceEnabled();
+}
+
 void switchBootTracef(const char* fmt, ...)
 {
     if (!switchTraceEnabled()) {

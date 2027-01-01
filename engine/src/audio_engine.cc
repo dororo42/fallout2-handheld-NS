@@ -205,6 +205,14 @@ bool audioEngineInit(int soundBufferCount)
     desiredSpec.format = AUDIO_S16;
     desiredSpec.channels = 2;
     desiredSpec.samples = 1024;
+#ifdef __SWITCH__
+    // 1024 frames is ~23 ms at 44.1 kHz: a single slow SD read for the
+    // streamed ACM music (libnx FS round trips while the main thread loads a
+    // sound effect from the card) underruns the mixer and the music dips.
+    // ~93 ms of head room absorbs those spikes; turn-based play does not
+    // notice the extra latency.
+    desiredSpec.samples = 4096;
+#endif
 #ifdef __EMSCRIPTEN__
     // The block the browser asks the main-thread mixer for. It feeds a queue
     // played on the audio thread (os/web/browser.js routeAudioOutput), or

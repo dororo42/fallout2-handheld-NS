@@ -29,10 +29,14 @@ void switchUnmountSd();
 #ifdef __SWITCH__
 void switchBootTracef(const char* fmt, ...);
 void switchBootHeartbeat(const char* tag);
+// True while the marker file above exists: UI code may then show diagnostics
+// (e.g. an end-of-turn timing toast) without writing anything to the card.
+bool switchTraceIsEnabled();
 #else
 template <typename... Args>
 inline void switchBootTracef(const char*, Args&&...) {}
 inline void switchBootHeartbeat(const char*) {}
+inline bool switchTraceIsEnabled() { return false; }
 #endif
 
 } // namespace fallout
