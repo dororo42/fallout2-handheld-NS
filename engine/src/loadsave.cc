@@ -3745,16 +3745,22 @@ static int _EndLoad(File* stream)
 // 0x47F510
 static int _GameMap2Slot(File* stream)
 {
+    unsigned int msTotalT0 = SDL_GetTicks();
+    unsigned int prepT0 = msTotalT0;
     if (_partyMemberPrepSave() == -1) {
         actionLog("save error: _GameMap2Slot _partyMemberPrepSave failed");
         return -1;
     }
 
+    unsigned int prepMs = SDL_GetTicks() - prepT0;
+    unsigned int mapInGameT0 = SDL_GetTicks();
     if (_map_save_in_game(false) == -1) {
         actionLog("save error: _GameMap2Slot _map_save_in_game failed (map='%s', errno=%d)", gMapHeader.name, errno);
         return -1;
     }
 
+    unsigned int mapInGameMs = SDL_GetTicks() - mapInGameT0;
+    unsigned int protoLoopT0 = SDL_GetTicks();
     for (int index = 1; index < gPartyMemberDescriptionsLength; index += 1) {
         const ProtoId protoId = gPartyMemberProtoIds[index];
         if (!protoId.valid()) {
@@ -3793,6 +3799,8 @@ static int _GameMap2Slot(File* stream)
         }
     }
 
+    unsigned int protoLoopMs = SDL_GetTicks() - protoLoopT0;
+    unsigned int listEraseT0 = SDL_GetTicks();
     snprintf(_str0, sizeof(_str0), "%s\\*.%s", "MAPS", "SAV");
 
     char** fileNameList;
@@ -3827,6 +3835,8 @@ static int _GameMap2Slot(File* stream)
     strcat(_gmpath, _str0);
     compat_remove(_gmpath);
 
+    unsigned int listEraseMs = SDL_GetTicks() - listEraseT0;
+    unsigned int savCopyT0 = SDL_GetTicks();
     for (int index = 0; index < fileNameListLength; index += 1) {
         char* string = fileNameList[index];
         if (fileWrite(string, strlen(string) + 1, 1, stream) != 1) {
@@ -3845,6 +3855,8 @@ static int _GameMap2Slot(File* stream)
     }
 
     fileNameListFree(&fileNameList, 0);
+    unsigned int savCopyMs = SDL_GetTicks() - savCopyT0;
+    unsigned int amapT0 = SDL_GetTicks();
 
     _strmfe(_str0, "AUTOMAP.DB", "SAV");
     snprintf(_str1, sizeof(_str1), "%s\\%s\\%s%.2d\\%s", _patches, "SAVEGAME", "SLOT", _slot_cursor + 1, _str0);
@@ -3874,10 +3886,15 @@ static int _GameMap2Slot(File* stream)
         return -1;
     }
 
+    unsigned int amapMs = SDL_GetTicks() - amapT0;
+    unsigned int unprepT0 = SDL_GetTicks();
     if (_partyMemberUnPrepSave() == -1) {
         return -1;
     }
+    unsigned int unprepMs = SDL_GetTicks() - unprepT0;
 
+    switchBootTracef("save: mapslot prep=%u mapInGame=%u protoLoop=%u listErase=%u savCopy=%u amap=%u unprep=%u total=%u",
+        prepMs, mapInGameMs, protoLoopMs, listEraseMs, savCopyMs, amapMs, unprepMs, SDL_GetTicks() - msTotalT0);
     return 0;
 }
 
