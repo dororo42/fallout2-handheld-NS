@@ -101,8 +101,8 @@ int debugPrint(const char*, ...)
 
 File* fileOpen(const char*, const char*)
 {
-    gOpenFiles[&gFakeFileSlot] = FakeFileState {};
-    return &gFakeFileSlot;
+    gOpenFiles[reinterpret_cast<File*>(&gFakeFileSlot)] = FakeFileState {};
+    return reinterpret_cast<File*>(&gFakeFileSlot);
 }
 
 int fileClose(File* stream)
