@@ -32,7 +32,7 @@ bool gRingLockLeakedOnExit = false;
 unsigned int gPlayCursor = 0;    // simulated playback read cursor in ring
 unsigned long long gStreamPos = 0;
 
-int fakeOpen(const char*, AudioFileInfo* info, bool* memBacked)
+int fakeOpen(const char*, fallout::AudioFileInfo* info, bool* memBacked)
 {
     info->channels = 1;
     info->sampleRate = 22050;
