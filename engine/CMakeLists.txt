@@ -1179,6 +1179,13 @@ if(UNIX AND NOT ANDROID AND NOT IOS AND NOT CMAKE_SYSTEM_NAME MATCHES "Emscripte
     ce_add_test(object_destroy_watch_test "src/object_destroy_watch.cc")
     ce_add_test(window_word_wrap_test "src/window_word_wrap_logic.cc")
     ce_add_test(jni_utf8_test)
+    # Includes audio_engine.cc in the test TU so the mixer can be driven synchronously.
+    ce_add_test(audio_engine_test)
+    target_include_directories(audio_engine_test PRIVATE ${SDL2_INCLUDE_DIRS})
+    target_link_libraries(audio_engine_test PRIVATE ${SDL2_LIBRARIES})
+    ce_add_test(audio_seek_test "src/audio.cc")
+    target_include_directories(audio_seek_test PRIVATE ${SDL2_INCLUDE_DIRS})
+    target_link_libraries(audio_seek_test PRIVATE ${SDL2_LIBRARIES})
 
     set(CE_UNIT_TEST_TARGETS
         mui_retro_ui_test
@@ -1213,6 +1220,8 @@ if(UNIX AND NOT ANDROID AND NOT IOS AND NOT CMAKE_SYSTEM_NAME MATCHES "Emscripte
         object_destroy_watch_test
         window_word_wrap_test
         jni_utf8_test
+        audio_engine_test
+        audio_seek_test
     )
 
     # Never let NDEBUG compile out test assertions (and their side-effect calls)
