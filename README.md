@@ -98,14 +98,16 @@
 
 ## Nintendo Switch 版（大气层 Atmosphere 自制系统）
 
-本仓库已将 Nintendo Switch 移植与掌机主线合入同一 `main` 分支：**所有 Switch 引擎交叉编译与 NSP 打包均在 GitHub Actions 完成，无需也不建议在本地编译**。
+本仓库已将 Nintendo Switch 移植与掌机主线合入同一 `main` 分支：**Switch 引擎交叉编译全部在 GitHub Actions 完成，无需也不建议在本地编译**。
+
+> **直接下载**：到 [Releases](https://github.com/dororo42/fallout2-handheld-NS/releases) 取最新的 `Fallout2-Handheld-v*-switch-sd-overlay.zip`（解压到 SD 卡根目录即可，不含游戏本体）。想尝鲜每次提交的构建，用下方 Actions 产物。
 
 ### 1. 产物分工（先分清 3 个包，操作顺序不乱）
 
 | 包 | 来源 | 内容 | 作用与放法 |
 |---|---|---|---|
-| **项目 SD 覆盖包**（按大气层 SD 根目录结构） | GitHub Actions `Switch (NX) build` 产物组装，或直接取组装好的 zip | `switch/fallout2-ce.nro`（引擎主程序）、`switch/fallout2-handheld/` 下的 `ce.dat/`（MiSans 字体 + 掌机中文 UI + 任务引导，项目自有资产）、`ddraw.ini`、`handheld_guide.txt`、`mods/mods_order.txt` 与 `mods/*.ini` | **不含游戏本体**。直接解压到 **SD 卡根目录**（覆盖同名配置文件，不会碰你的 `master.dat`/`critter.dat`） |
-| **可安装 NSP 前端包**（可选） | GitHub Actions `Switch (NX) build` 的 `fallout2-handheld-switch-nsp` artifact（需仓库配置 `PROD_KEYS_B64` Secret）或本地用 `switch/pack_prebuilt_forwarder_nsp.sh` 打包 | `Fallout2-Handheld-Forwarder-01F2A11CE7F2A100.nsp` + `fallout2-ce.nro` | `.nsp` 用 **DBI / Awoo Installer** 安装到 HOME 菜单（不是直接解压到 SD 目录）；安装后仍会运行 SD 卡上的 `sdmc:/switch/fallout2-ce.nro` |
+| **项目 SD 覆盖包**（按大气层 SD 根目录结构） | [Releases](https://github.com/dororo42/fallout2-handheld-NS/releases) 里的 `Fallout2-Handheld-v*-switch-sd-overlay.zip`（由 `Switch (NX) build` 产物组装，附 SHA256 清单）；开发版可用 GitHub Actions 产物 `fallout2-handheld-switch` 中的 `SD-Overlay/` | `switch/fallout2-ce.nro`（引擎主程序）、`switch/fallout2-handheld/` 下的 `ce.dat/`（MiSans 字体 + 掌机中文 UI + 任务引导，项目自有资产）、`ddraw.ini`、`handheld_guide.txt`、`mods/mods_order.txt` 与 `mods/*.ini` | **不含游戏本体**。直接解压到 **SD 卡根目录**（覆盖同名配置文件，不会碰你的 `master.dat`/`critter.dat`） |
+| **HOME 菜单图标 / NSP 前端**（可选，**不需要密钥**） | 两种已验证方式：① 主机上的 **Sphaira**「创建转发器」指向 `sdmc:/switch/fallout2-ce.nro`；② 网页 [nsp-forwarder.n8.io](https://nsp-forwarder.n8.io/?advanced) 填同一路径生成 NSP | 生成的 `.nsp` | `.nsp` 用 **DBI / Awoo Installer** 安装到 HOME 菜单（不是直接解压到 SD 目录）；安装后仍会运行 SD 卡上的 `sdmc:/switch/fallout2-ce.nro`，更新引擎只需替换该 NRO。仓库自改的 nx-hbloader 派生跳板（`switch/pack_prebuilt_forwarder_nsp.sh`）真机有 pre-main 黑屏，**不推荐**，仅保留作实验 |
 | **完整游戏目录**（用户自备） | 你合法拥有的游戏文件夹或压缩包 | `master.dat`、`critter.dat`、`data/`、`sound/`、`fallout2.cfg` 等 | 放到 **`sdmc:/switch/fallout2-handheld/`** 下（引擎启动后会 `chdir` 到此目录） |
 
 > **基线版本提醒**：引擎与 `mods_order.txt` 针对 **HF 1.6.2D（RPU 2.4.34 + 拓展 mod）** 调校。若你的游戏包是**中文简体原版《辐射 2》**（`language=CHS`、带 `data/Text/CHS/`、无 `rpu.dat`），引擎同样可以直接运行它（掌机中文 UI、MiSans 字体与中文本体文字），`mods_order.txt` 会自动跳过 `mods/` 中不存在的 HF `.dat`；但它不包含 HF 的 RPU/拓展队友内容，也不需要（不能强行混用）HF 专用的 `zz_hf162d_handheld_fix.dat`。
