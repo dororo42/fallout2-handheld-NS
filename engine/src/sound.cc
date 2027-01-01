@@ -346,6 +346,7 @@ void _refreshSoundBuffers(Sound* sound)
         v53 = (audioBytes1 + audioBytes2) / sound->dataSize;
         if (v53 < sound->minReadBuffer) {
             debugPrint("No longer above read buffer size, returning\n");
+            audioEngineSoundBufferUnlock(sound->soundBuffer, audioPtr1, audioBytes1, audioPtr2, audioBytes2);
             return;
         }
     }
