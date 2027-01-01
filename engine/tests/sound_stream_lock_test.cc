@@ -77,6 +77,7 @@ long fakeLength(int) { return 65536; }
 
 namespace fallout {
 
+int debugPrint(const char*, ...) { return 0; }
 long compat_tell(int) { return 0L; }
 
 bool audioEngineInit(int) { return true; }
