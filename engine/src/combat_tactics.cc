@@ -1,4 +1,5 @@
 #include "combat_tactics.h"
+#include "platform/switch/switch_platform.h"
 
 #include <SDL.h>
 
@@ -1808,8 +1809,11 @@ bool combatTacticsHandleGamepadInput(bool* outSuppressReloadCommand)
         if (bothMs >= kEndTurnHoldMs && !gLbRbEndTurnFired) {
             gLbRbEndTurnFired = true;
             combatTacticsCancel();
+            const unsigned int traceBeginMs = SDL_GetTicks();
+            switchBootTracef("combat: LB+RB end turn fired, loading ib1p1xx1 from DAT");
             soundPlayFile("ib1p1xx1");
             gamepadRumble(0.25f, 0.25f, 60);
+            switchBootTracef("combat: end-turn sound ready after %u ms", SDL_GetTicks() - traceBeginMs);
             if (findNearestLivingEnemy() == nullptr) {
                 gameCommandPost(GameCommandType::EndCombat, kGameCommandEndCombatOrTurn);
                 return false;

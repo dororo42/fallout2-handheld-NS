@@ -1,4 +1,5 @@
 #include "combat.h"
+#include "platform/switch/switch_platform.h"
 
 #include <limits.h>
 #include <stdio.h>
@@ -125,6 +126,11 @@ static int combatTurnHooked(Object* obj, bool reloadedDuringCombat);
 static void queueGorisCombatBeginEndAnimation(Object* critter, CritterFrameId baseFrameId);
 static void waitForGorisAnimation(Object* critter);
 static int _combat_turn(Object* obj, bool reloadedDuringCombat);
+
+// Diagnostic timestamp (read by the SD boot trace only): when the player's
+// combat input loop last exited, i.e. the turn handover to the NPCs began.
+static unsigned int sTracePlayerTurnEndMs = 0;
+static bool sTraceReportedForThisHandover = false;
 static bool _combat_should_end(bool afterSequence = false);
 static bool _check_ranged_miss(Attack* attack);
 static int _shoot_along_path(Attack* attack, int endTile, int rounds, AnimationType anim);
@@ -3326,6 +3332,14 @@ void _combat_turn_run()
     while (_combat_turn_running > 0) {
         sharedFpsLimiter.mark();
 
+        // When the SD trace is enabled, measures the synchronous work done
+        // between the player leaving their turn (Space / LB+RB) and the first
+        // presented frame of the NPC turn: that gap is the end-of-turn hitch.
+        if (!sTraceReportedForThisHandover && sTracePlayerTurnEndMs != 0) {
+            sTraceReportedForThisHandover = true;
+            switchBootTracef("combat: NPC turn first frame %u ms after the player's turn ended", SDL_GetTicks() - sTracePlayerTurnEndMs);
+        }
+
         // CE: Take system events while others act, so the map can be moved
         // and zoomed (the game keeps scrolling allowed here); the game's own
         // input stays disabled.
@@ -3480,6 +3494,9 @@ static int _combat_input()
         renderPresent();
         sharedFpsLimiter.throttle();
     }
+
+    sTracePlayerTurnEndMs = SDL_GetTicks();
+    sTraceReportedForThisHandover = false;
 
     combatTacticsInvalidateMoveUndo();
     combatTacticsCancel();
