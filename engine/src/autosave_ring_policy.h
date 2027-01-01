@@ -58,10 +58,10 @@ int autosaveRingSelectSlot(const std::vector<AutosaveSlotSummary>& slots, int ba
 bool autosaveRingCanSave(const AutosaveReadiness& readiness);
 
 // Minimum milliseconds between completed autosaves (cooldown debounce).
-// TDD placeholder returning current 15s; tuned up in fix commit.
+// 60s avoids back-to-back SD autosaves interrupting exploration/combat flow.
 constexpr unsigned int autosaveRingDebounceCooldownMs()
 {
-    return 15000u;
+    return 60000u;
 }
 
 } // namespace fallout

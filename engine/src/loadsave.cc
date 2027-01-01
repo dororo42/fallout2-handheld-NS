@@ -13,6 +13,9 @@
 #include <lodepng.h>
 
 #include "action_log.h"
+#include "preview_png_fast.h"
+#include "platform/switch/switch_platform.h"
+#include "save_music_policy.h"
 #include <SDL.h>
 
 #include "art.h"
@@ -189,12 +192,12 @@ typedef enum LoadSaveFrm {
 static int _QuickSnapShot();
 static int lsgWindowInit(LoadSaveWindowType windowType);
 static int lsgWindowFree(LoadSaveWindowType windowType);
-static int lsgPerformSaveGame();
-static int lsgWriteGameFiles();
+static int lsgPerformSaveGame(bool keepMusicPlaying = false);
+static int lsgWriteGameFiles(bool keepMusicPlaying = false);
 static bool loadSaveMessageListLoad();
 static void lsgShowError(int titleMessageId, int bodyMessageId);
 static void lsgSetDescription(int slot, const char* description);
-static int lsgSaveInSlot(int slot);
+static int lsgSaveInSlot(int slot, bool keepMusicPlaying = false);
 static int lsgNextQuickSaveSlot();
 static void lsgInvalidateSlotCache();
 static int lsgMobileScreenRun(bool saving, bool fromMainMenu);
@@ -611,7 +614,7 @@ void _ResetLoadSave()
     MapDirErase(PROTO_DIR_NAME "\\" ITEMS_DIR_NAME "\\", PROTO_FILE_EXT);
 }
 
-int lsgSaveGameToSlot(int slot, const char* description)
+int lsgSaveGameToSlot(int slot, const char* description, bool keepMusicPlaying)
 {
     ScopedGameMode gm(GameMode::kSaveGame);
 
@@ -627,7 +630,7 @@ int lsgSaveGameToSlot(int slot, const char* description)
     }
 
     lsgSetDescription(slot, description);
-    int rc = lsgSaveInSlot(slot);
+    int rc = lsgSaveInSlot(slot, keepMusicPlaying);
 
     loadSaveMessageListReset();
     return rc;
@@ -670,14 +673,14 @@ static void lsgSetDescription(int slot, const char* description)
 
 // CE: Saves the game to [slot] with the description set in `_LSData` and the
 // preview taken from the map (as the quick save does), LSGAME.MSG loaded.
-static int lsgSaveInSlot(int slot)
+static int lsgSaveInSlot(int slot, bool keepMusicPlaying)
 {
     _slot_cursor = slot;
     _snapshotBuf = nullptr;
 
     int rc = -1;
     if (_QuickSnapShot() == 1) {
-        rc = lsgPerformSaveGame();
+        rc = lsgPerformSaveGame(keepMusicPlaying);
     } else {
         actionLog("FAILED to save to slot %d: QuickSnapShot failed (patches='%s')",
             slot + 1, _patches != nullptr ? _patches : "");
@@ -2105,18 +2108,20 @@ bool lsgWebCommitUserChanges(bool prepared, int previousSession)
 // 0x47D88C
 // CE: Writes the save as one transaction of the catalog: a failed or
 // interrupted write leaves the slot's previous save (save_catalog.h).
-static int lsgPerformSaveGame()
+static int lsgPerformSaveGame(bool keepMusicPlaying)
 {
     char title[32];
     snprintf(title, sizeof(title), "saving to slot %d", _slot_cursor + 1);
     actionLogState(title);
+
+    unsigned int catalogT0 = SDL_GetTicks();
 
 #ifdef __EMSCRIPTEN__
     int previousSession = gSaveCatalog.sessionTarget();
 #endif
     bool saved = gSaveCatalog.write(_slot_cursor, []() {
         compatDirectoryEntryCacheClear();
-        return lsgWriteGameFiles() == 0;
+        return lsgWriteGameFiles(keepMusicPlaying) == 0;
     });
 #ifdef __EMSCRIPTEN__
     if (saved) saveCompatibilityRecord(_slot_cursor);
@@ -2127,8 +2132,11 @@ static int lsgPerformSaveGame()
 #endif
     lsgInvalidateSlotCache();
 
-    // Some failures of the writer return before resuming it.
-    backgroundSoundResume();
+    // Some failures of the writer return before resuming it (autosave keeps music).
+    if (saveShouldPauseMusic(keepMusicPlaying)) {
+        backgroundSoundResume();
+    }
+    switchBootTracef("save: slot %d catalog_write=%u ms keepMusic=%d", _slot_cursor + 1, SDL_GetTicks() - catalogT0, keepMusicPlaying ? 1 : 0);
 
     if (saved) {
         actionLog("saved to slot %d", _slot_cursor + 1);
@@ -2160,13 +2168,35 @@ static int lsgPerformSaveGame()
     return 0;
 }
 
-static int lsgWriteGameFiles()
+namespace {
+
+struct SaveMusicPauseGuard {
+    bool paused;
+    explicit SaveMusicPauseGuard(bool keepMusicPlaying)
+        : paused(saveShouldPauseMusic(keepMusicPlaying))
+    {
+        if (paused) {
+            backgroundSoundPause();
+        }
+    }
+    ~SaveMusicPauseGuard()
+    {
+        if (paused) {
+            backgroundSoundResume();
+        }
+    }
+};
+
+} // namespace
+
+static int lsgWriteGameFiles(bool keepMusicPlaying)
 {
     _ls_error_code = 0;
     _map_backup_count = -1;
     gameMouseSetCursor(MOUSE_CURSOR_WAIT_PLANET);
 
-    backgroundSoundPause();
+    SaveMusicPauseGuard musicGuard(keepMusicPlaying);
+    unsigned int backupMs = 0, handlersMs = 0, maxHandlerMs = 0, maxHandlerIdx = -1;
 
     // Bounded path construction: never strcat/strcpy past COMPAT_MAX_PATH on long
     // _patches prefixes; fail cleanly through the standard pre-open cleanup path.
@@ -2199,7 +2229,6 @@ static int lsgWriteGameFiles()
         debugPrint("\nLOADSAVE: ** Patch path too long for save directory creation! **\n");
         actionLog("save error: save directory path exceeds %d bytes for slot %d", COMPAT_MAX_PATH, _slot_cursor + 1);
         // Backup and party prep have not run yet; only undo backgroundSoundPause().
-        backgroundSoundResume();
         return -1;
     }
     for (int i = 0; i < 5; i++) {
@@ -2209,6 +2238,7 @@ static int lsgWriteGameFiles()
         compat_mkdir_recursive(workDir[i]);
     }
 
+    unsigned int backupT0 = SDL_GetTicks();
     if (_SaveBackup() == -1) {
         debugPrint("\nLOADSAVE: Warning, can't backup save file!\n");
     }
@@ -2216,6 +2246,7 @@ static int lsgWriteGameFiles()
     snprintf(_gmpath, sizeof(_gmpath), "%s\\%s%.2d\\", "SAVEGAME", "SLOT", _slot_cursor + 1);
     strcat(_gmpath, "SAVE.DAT");
 
+    backupMs = SDL_GetTicks() - backupT0;
     debugPrint("\nLOADSAVE: Save name: %s\n", _gmpath);
 
     _flptr = fileOpen(_gmpath, "wb");
@@ -2227,7 +2258,6 @@ static int lsgWriteGameFiles()
         snprintf(_gmpath, sizeof(_gmpath), "%s\\%s%.2d\\", "SAVEGAME", "SLOT", _slot_cursor + 1);
         MapDirErase(_gmpath, "BAK");
         _partyMemberUnPrepSave();
-        backgroundSoundResume();
         return -1;
     }
 
@@ -2241,14 +2271,21 @@ static int lsgWriteGameFiles()
         snprintf(_gmpath, sizeof(_gmpath), "%s\\%s%.2d\\", "SAVEGAME", "SLOT", _slot_cursor + 1);
         MapDirErase(_gmpath, "BAK");
         _partyMemberUnPrepSave();
-        backgroundSoundResume();
         return -1;
     }
 
+    unsigned int handlersT0 = SDL_GetTicks();
     for (int index = 0; index < LOAD_SAVE_HANDLER_COUNT; index++) {
+        unsigned int hT0 = SDL_GetTicks();
         long pos = fileTell(_flptr);
         SaveGameHandler* handler = _master_save_list[index];
-        if (handler(_flptr) == -1) {
+        int hRc = handler(_flptr);
+        unsigned int hMs = SDL_GetTicks() - hT0;
+        if (hMs > maxHandlerMs) {
+            maxHandlerMs = hMs;
+            maxHandlerIdx = index;
+        }
+        if (hRc == -1) {
             debugPrint("\nLOADSAVE: ** Error writing save function #%d data! **\n", index);
             actionLog("save error: handler #%d failed for slot %d (errno=%d)", index, _slot_cursor + 1, errno);
             fileClose(_flptr);
@@ -2256,13 +2293,13 @@ static int lsgWriteGameFiles()
             snprintf(_gmpath, sizeof(_gmpath), "%s\\%s%.2d\\", "SAVEGAME", "SLOT", _slot_cursor + 1);
             MapDirErase(_gmpath, "BAK");
             _partyMemberUnPrepSave();
-            backgroundSoundResume();
-            return -1;
+                return -1;
         }
 
         debugPrint("LOADSAVE: Save function #%d data size written: %ld bytes.\n", index, fileTell(_flptr) - pos);
     }
 
+    handlersMs = SDL_GetTicks() - handlersT0;
     debugPrint("LOADSAVE: Total save data written: %ld bytes.\n", fileTell(_flptr));
 
     if (fileClose(_flptr) != 0) {
@@ -2293,7 +2330,6 @@ static int lsgWriteGameFiles()
         debugPrint("LOADSAVE (CE): ** Error saving %s **\n", ceSavePath);
         actionLog("save error: failed to save '%s' (errno=%d)", ceSavePath, errno);
         _RestoreSave();
-        backgroundSoundResume();
         return -1;
     }
 
@@ -2311,14 +2347,15 @@ static int lsgWriteGameFiles()
     // picker can use a wider image captured from the current world view.
     char previewPath[COMPAT_MAX_PATH];
     snprintf(previewPath, sizeof(previewPath), "%s\\SAVEGAME\\SLOT%.2d\\PREVIEW.PNG", _patches, _slot_cursor + 1);
+    unsigned int prevT0 = SDL_GetTicks();
     if (!muiIsEnabled() || !lsgMobileWriteWidePreview(_slot_cursor)) {
         compat_remove(previewPath);
     }
+    switchBootTracef("save: stages slot=%d backup=%u ms handlers=%u ms (max h#%d=%u ms) previewPng=%u ms", _slot_cursor + 1, backupMs, handlersMs, maxHandlerIdx, maxHandlerMs, SDL_GetTicks() - prevT0);
 
     snprintf(_gmpath, sizeof(_gmpath), "%s\\%s%.2d\\", "SAVEGAME", "SLOT", _slot_cursor + 1);
     MapDirErase(_gmpath, "BAK");
 
-    backgroundSoundResume();
 
     return 0;
 }
@@ -3209,7 +3246,7 @@ static bool lsgMobileWriteWidePreview(int slot)
     }
 
     std::vector<unsigned char> encoded;
-    if (lodepng::encode(encoded, rgba, static_cast<unsigned>(width), static_cast<unsigned>(height)) != 0) {
+    if (!previewPngEncodeFast(rgba, static_cast<unsigned>(width), static_cast<unsigned>(height), encoded)) {
         return false;
     }
 

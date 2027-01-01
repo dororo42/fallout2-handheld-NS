@@ -4,11 +4,11 @@
 namespace fallout {
 
 // Whether a save operation should pause background music for its duration.
-// TDD placeholder matching old behavior (always pauses); updated in fix commit.
+// Manual/menu saves pause music as before; background autosaves pass
+// keepMusicPlaying=true so multi-second SD writes do not mute the soundtrack.
 constexpr bool saveShouldPauseMusic(bool keepMusicPlaying)
 {
-    (void)keepMusicPlaying;
-    return true;
+    return !keepMusicPlaying;
 }
 
 } // namespace fallout
