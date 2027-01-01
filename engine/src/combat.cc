@@ -14,6 +14,8 @@
 #include "color.h"
 #include "combat_ai.h"
 #include "combat_tactics.h"
+#include "combat_trace_window.h"
+#include "fps_limiter.h"
 #include "mui_notify.h"
 #include "content_config.h"
 #include "critter.h"
@@ -128,10 +130,9 @@ static void queueGorisCombatBeginEndAnimation(Object* critter, CritterFrameId ba
 static void waitForGorisAnimation(Object* critter);
 static int _combat_turn(Object* obj, bool reloadedDuringCombat);
 
-// Diagnostic timestamp (read by the SD boot trace only): when the player's
-// combat input loop last exited, i.e. the turn handover to the NPCs began.
-static unsigned int sTracePlayerTurnEndMs = 0;
-static bool sTraceReportedForThisHandover = false;
+// Optional Switch handover timing window (active only when trace.enable is set):
+// from player input loop exit to the first NPC turn frame, split by NPC script/AI.
+static CombatTraceWindow gTraceHandoverWindow;
 static bool _combat_should_end(bool afterSequence = false);
 static bool _check_ranged_miss(Attack* attack);
 static int _shoot_along_path(Attack* attack, int endTile, int rounds, AnimationType anim);
@@ -3333,19 +3334,20 @@ void _combat_turn_run()
     while (_combat_turn_running > 0) {
         sharedFpsLimiter.mark();
 
-        // When the SD trace is enabled, measures the synchronous work done
-        // between the player leaving their turn (Space / LB+RB) and the first
-        // presented frame of the NPC turn: that gap is the end-of-turn hitch.
-        if (!sTraceReportedForThisHandover && sTracePlayerTurnEndMs != 0) {
-            sTraceReportedForThisHandover = true;
-            const unsigned int handoverMs = SDL_GetTicks() - sTracePlayerTurnEndMs;
-            switchBootTracef("combat: NPC turn first frame %u ms after the player's turn ended", handoverMs);
+        // During NPC turns / handover animations the player may not press a
+        // button for >8s; do not let idle power-save drop the limiter to 30 FPS.
+        fpsLimiterNotifyActivity();
+
+        // Measure player end-turn -> first NPC turn frame only once (player's
+        // own post-input _combat_turn_run calls must not consume the window).
+        unsigned int handoverMs = 0, scriptMs = 0, aiMs = 0;
+        bool inPlayerTurnRun = (_combat_turn_obj == gDude || _combat_turn_obj == nullptr);
+        if (gTraceHandoverWindow.consumeReport(SDL_GetTicks(), inPlayerTurnRun, &handoverMs, &scriptMs, &aiMs)) {
+            unsigned int soundMs = combatTraceEndTurnSoundMs();
+            switchBootTracef("combat: handover total=%u ms (script=%u ms, ai=%u ms, end-turn sound=%u ms)", handoverMs, scriptMs, aiMs, soundMs);
             if (switchTraceIsEnabled()) {
-                // On-screen version of the same numbers, so the hitch can be
-                // attributed without pulling the SD log (sound load vs. NPC AI).
-                char toast[160];
-                snprintf(toast, sizeof(toast), "End-turn hitch: sound %u ms, NPC first frame %u ms",
-                    combatTraceEndTurnSoundMs(), handoverMs);
+                char toast[200];
+                snprintf(toast, sizeof(toast), "回合交接 总%u ms: 脚本%u AI%u 音效%u", handoverMs, scriptMs, aiMs, soundMs);
                 muiNotify(toast, MuiNoticeKind::Log, "Switch trace");
             }
         }
@@ -3505,8 +3507,11 @@ static int _combat_input()
         sharedFpsLimiter.throttle();
     }
 
-    sTracePlayerTurnEndMs = SDL_GetTicks();
-    sTraceReportedForThisHandover = false;
+    if (switchTraceIsEnabled()) {
+        gTraceHandoverWindow.beginPlayerTurnEnd(SDL_GetTicks());
+    } else {
+        gTraceHandoverWindow.reset();
+    }
 
     combatTacticsInvalidateMoveUndo();
     combatTacticsCancel();
@@ -3553,6 +3558,7 @@ static void _combat_set_move(Object* object)
 static int _combat_turn(Object* obj, bool reloadedDuringCombat)
 {
     _combat_turn_obj = obj;
+    const bool traceHandover = switchTraceIsEnabled();
 
     attackInit(&_main_ctd, obj, nullptr, HIT_MODE_PUNCH, HIT_LOCATION_TORSO);
 
@@ -3582,7 +3588,11 @@ static int _combat_turn(Object* obj, bool reloadedDuringCombat)
         if (obj->sid != -1) {
             scriptSetObjects(obj->sid, nullptr, nullptr);
             scriptSetFixedParam(obj->sid, 4);
+            unsigned int scriptT0 = traceHandover ? SDL_GetTicks() : 0;
             scriptExecProc(obj->sid, SCRIPT_PROC_COMBAT);
+            if (traceHandover) {
+                gTraceHandoverWindow.addNpcScriptMs(SDL_GetTicks() - scriptT0);
+            }
 
             Script* scr;
             if (scriptGetScript(obj->sid, &scr) != -1) {
@@ -3644,7 +3654,11 @@ static int _combat_turn(Object* obj, bool reloadedDuringCombat)
                 int lastRetryAp = 0;
                 Object* target = _gcsd != nullptr ? _gcsd->defender : nullptr;
                 while (true) {
+                    unsigned int aiT0 = traceHandover ? SDL_GetTicks() : 0;
                     _combat_ai(obj, target);
+                    if (traceHandover) {
+                        gTraceHandoverWindow.addNpcAiMs(SDL_GetTicks() - aiT0);
+                    }
                     if (retryMinAp <= 0) {
                         break;
                     }
