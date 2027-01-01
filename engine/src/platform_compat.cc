@@ -525,13 +525,12 @@ FILE* compat_fopen(const char* path, const char* mode)
 
     FILE* stream = fopen(nativePath, mode);
 #ifdef __SWITCH__
-    // libnx fsdev turns every read() into an FS service round trip (~1 ms).
-    // newlib's default 1 KB stdio buffer makes a streamed decode (ACM sounds
-    // read a few hundred bytes at a time) cost dozens of round trips, which is
-    // felt as a hitch when, for example, the end-of-turn sound is loaded from
-    // master.dat. A 64 KB read buffer cuts those trips by 64x. Write streams
-    // keep the default buffering so a crash never loses more than before.
-    if (stream != nullptr && !compatFileModeMayWrite(mode)) {
+    // libnx fsdev turns every read()/write() into an FS service round trip (~1 ms).
+    // newlib's default 1 KB stdio buffer makes streamed ACM decoding and map .SAV
+    // serialization cost dozens/hundreds of round trips. A 64 KB stdio buffer
+    // covers both reads and writes; save files are explicitly fclose()d before
+    // save completes so normal completion durability is unchanged.
+    if (stream != nullptr) {
         setvbuf(stream, nullptr, _IOFBF, 64 * 1024);
     }
 #endif

@@ -269,7 +269,7 @@ static void testPackedIntegerWrites()
     CHECK(fileWriteInt16List(xf, shorts, 100) == 0);
 
     int longs[4096];
-    for (int i = 0; i < 4096; ++i) longs[i] = 0x01020304 + i * 0x01010101;
+    for (int i = 0; i < 4096; ++i) longs[i] = static_cast<int>(0x01020304u + static_cast<unsigned int>(i) * 0x01010101u);
     CHECK(_db_fwriteLongCount(xf, longs, 4096) == 0);
     CHECK(fileWriteInt32List(xf, longs, 16) == 0);
 
