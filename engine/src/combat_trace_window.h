@@ -42,11 +42,11 @@ struct CombatTraceWindow {
         }
     }
 
-    // TDD placeholder mirroring current behavior: consumes on any call once active.
+    // Consume once only when NOT in the player's own turn loop/run; player-phase
+    // animation frames leave the window active for the first NPC turn frame.
     bool consumeReport(unsigned int nowMs, bool inPlayerTurnRun, unsigned int* outTotalMs, unsigned int* outScriptMs, unsigned int* outAiMs)
     {
-        (void)inPlayerTurnRun;
-        if (!active) {
+        if (!active || inPlayerTurnRun) {
             return false;
         }
         if (outTotalMs != nullptr) {
