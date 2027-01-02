@@ -1182,6 +1182,9 @@ if(UNIX AND NOT ANDROID AND NOT IOS AND NOT CMAKE_SYSTEM_NAME MATCHES "Emscripte
     ce_add_test(sound_stream_lock_test "src/sound.cc" "src/sound_tempo.cc")
     target_include_directories(sound_stream_lock_test PRIVATE ${SDL2_INCLUDE_DIRS})
     target_link_libraries(sound_stream_lock_test PRIVATE ${SDL2_LIBRARIES})
+    ce_add_test(save_fast_policy_test)
+    ce_add_test(preview_png_fast_test "third_party/lodepng/lodepng.cpp")
+    target_include_directories(preview_png_fast_test PRIVATE "third_party/lodepng")
 
     add_custom_target(ce_unit_tests
         DEPENDS
@@ -1217,5 +1220,7 @@ if(UNIX AND NOT ANDROID AND NOT IOS AND NOT CMAKE_SYSTEM_NAME MATCHES "Emscripte
                 audio_engine_test
             audio_seek_test
             sound_stream_lock_test
+                save_fast_policy_test
+            preview_png_fast_test
 )
 endif()
