@@ -2116,7 +2116,7 @@ static int lsgPerformSaveGame(bool keepMusicPlaying)
 #ifdef __EMSCRIPTEN__
     int previousSession = gSaveCatalog.sessionTarget();
 #endif
-    bool saved = gSaveCatalog.write(_slot_cursor, []() {
+    bool saved = gSaveCatalog.write(_slot_cursor, [keepMusicPlaying]() {
         compatDirectoryEntryCacheClear();
         return lsgWriteGameFiles(keepMusicPlaying) == 0;
     });
