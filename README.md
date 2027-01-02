@@ -1,5 +1,8 @@
 # Fallout 2 Handheld (HF 1.6.2D 安卓掌机深度定制版) `v1.4.0`
 
+> ## 🎮 Nintendo Switch 用户看这里
+> 本仓库是 Switch 移植分支：**到 [Releases](https://github.com/dororo42/fallout2-handheld-NS/releases) 下载 `Fallout2-Handheld-v*-switch-sd-overlay.zip`，解压到 SD 卡根目录，再把自备的游戏本体（`master.dat`、`critter.dat`、`data/`、`sound/`、`fallout2.cfg`）放进 `sdmc:/switch/fallout2-handheld/`，按住 R 启动任一游戏进入 hbmenu 运行即可**（想要 HOME 菜单图标可用 Sphaira 创建转发器，不需要密钥）。完整说明见下方「Nintendo Switch 版」章节；下面的安卓 APK 内容与 Switch 无关。
+
 基于 `fallout2-ce`（Community Edition 移动端分支）重构定制的《辐射 2》Android 掌机版，专为 **5.5 英寸 1080p（16:9 横屏）内置实体手柄安卓掌机**、`4:3 / 3:2` 小屏复古掌机与 Android 平板优化，完整适配 **HF 1.6.2D**（RPU 2.4.34 + 拓展队友 + 语音头像包 + 中文整合）。
 
 - **当前版本**：`v1.4.0`（见 [VERSION](VERSION)，更新记录见 [CHANGELOG.md](CHANGELOG.md)，可直接前往 [GitHub Releases](https://github.com/haha2345/fallout2-handheld/releases) 下载编译签名好的 APK）

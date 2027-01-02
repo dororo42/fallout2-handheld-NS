@@ -77,16 +77,18 @@ exFAT/FAT32 卡非常慢；电脑 USB3 读卡器解压拷贝一两分钟即可�
   - 参考上游 Switch 方案，主菜单顶层按返回不会直接退出游戏；退出请用主菜单「更多」里的显式退出按钮（退出时卡卸载导致的黑屏已修复）。
   - 中文 UI（ce.dat 的 MiSans 字体与 ce.msg）与游戏 CHS 文本同源；首次进入主菜单请确认中文显示正常。
   - 屏幕键盘为 SDL2 英文 ASCII 布局：可输入英文角色名/存档名，暂不支持屏幕键盘直接输入中文姓名。
-  - 震动暂不可用；无安卓 OTA 更新与内置压缩包导入界面，游戏数据按上文手动放置。
+  - 震动暂不可用（Switch 的 SDL 驱动不支持，游戏内震动开关无效果）；无安卓 OTA 更新与内置压缩包导入界面，游戏数据按上文手动放置。
+  - 插拔底座（掌机↔电视）时的分辨率切换未做运行时重建：请在启动游戏前接好或拔掉底座；若运行中切换后画面比例异常，退出游戏重新进入即可。
+  - 界面密度按 6.2 英寸 720p 面板标定（1 dp ≈ 1.48 像素），HUD 按钮与菜单字号与手机掌机版设计尺寸一致；觉得偏大/偏小可在 fallout2.cfg 的 [touch] hud_scale（百分比）微调。
 
 七、存档与排障日志（反馈问题时发回这些文件）
 --------------------------------------------
   - 存档与配置：sdmc:/switch/fallout2-handheld/ 内的 SAVEGAME、fallout2.cfg 等。
   - 会话日志（已开启）：sdmc:/switch/fallout2-handheld/logs/session_latest.log（轮转旧文件 session_prev.log）
-  - 操作日志：         sdmc:/switch/fallout2-handheld/actions.log（旧文件 actions.log.old）
+  - 操作日志：         sdmc:/switch/fallout2-handheld/actions.log（旧文件 actions.log.old）——默认关闭；需要时在 fallout2.cfg 的 [debug] 段写 action_log=1 后重启（会随操作写卡，排障结束请改回 0）
   - std::terminate：   sdmc:/switch/fallout2-handheld/logs/crash_latest.log
   - 提示：Switch 无信号级崩溃捕获（SA_SIGINFO 不可用），硬崩时 crash_latest.log 可能不存在，
-    请把 logs/session_latest.log 和 actions.log 一起发回定位。
+    请把 logs/session_latest.log 发回定位（已开启 action_log 时连同 actions.log）。
 
 许可与版权
 ----------
